@@ -9,7 +9,7 @@ _spec.loader.exec_module(compiler)
 compile_json = compiler.compile_json
 plan_source = compiler.plan_source
 from sldb.store.query import load_runtime_documents
-from sldb.cli.model_utils import resolve_model_ref
+from sldb.api import resolve_model_ref
 
 
 def test_compile_json_generates_models_and_documents(tmp_path):
