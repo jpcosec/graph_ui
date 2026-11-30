@@ -253,8 +253,8 @@ def test_workspace_cycle_and_2hops_real_edges(test_env, server):
 def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # Store sin preparar: el indice de aristas de un documento atrasado (shard ausente)
-    from sldb.store.layout import edges_shards_dir
-    shard = edges_shards_dir(root / '.sldb', 'TaskCodeDoc') / f'{task_c}.yaml'
+    from sldb.api import StoreLocation
+    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task_c}.yaml'
     assert shard.is_file()
     shard.unlink()
     before = _store_snapshot(root)
@@ -278,8 +278,8 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     task_d = ops.create_task_bundle(dict(
         title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
         implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
-    from sldb.store.layout import edges_shards_dir
-    shard = edges_shards_dir(root / '.sldb', 'TaskCodeDoc') / f'{task_d}.yaml'
+    from sldb.api import StoreLocation
+    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task_d}.yaml'
     assert shard.is_file()
     shard.unlink()
     before = _store_snapshot(root)

@@ -81,14 +81,13 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     .sldb_cache ni el archivo de vista."""
     import hashlib
     from sldb.api import store_is_prepared
-    from sldb.store.io import load_semantic_index
     from sldb.store.io.utils import yaml_dump
-    from sldb.store.layout import semantic_index_path
+    from sldb.api import StoreLocation
 
     sldb_dir = Path(store.store)
     assert store_is_prepared(sldb_dir)
-    legacy = semantic_index_path(sldb_dir)
-    legacy.write_text(yaml_dump(load_semantic_index(sldb_dir).model_dump(mode='json')), encoding='utf-8')
+    legacy = StoreLocation.at(sldb_dir).semantic_index_path()
+    legacy.write_text(yaml_dump(StoreLocation.at(sldb_dir).load_semantic_index().model_dump(mode='json')), encoding='utf-8')
     assert not store_is_prepared(sldb_dir)
 
     def tree_state():

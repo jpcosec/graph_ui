@@ -499,9 +499,8 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
     store_no_preparado y no cambia ningún archivo de .sldb ni de .sldb_cache."""
     import hashlib
     from sldb.api import open_store, store_is_prepared
-    from sldb.store.io import load_semantic_index
     from sldb.store.io.utils import yaml_dump
-    from sldb.store.layout import semantic_index_path
+    from sldb.api import StoreLocation
 
     monkeypatch.setenv("GRAPH_UI_BACKEND", "local")
     store = tmp_path / ".sldb"
@@ -517,9 +516,9 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
                              "expected": doc["payload"], "payload": payload}],
                 "view": graph["view"], "viewRevision": graph["revision"]}
 
-        legacy = semantic_index_path(store)
+        legacy = StoreLocation.at(store).semantic_index_path()
         assert not legacy.exists()
-        legacy.write_text(yaml_dump(load_semantic_index(store).model_dump(mode="json")), encoding="utf-8")
+        legacy.write_text(yaml_dump(StoreLocation.at(store).load_semantic_index().model_dump(mode="json")), encoding="utf-8")
         assert not store_is_prepared(store)
 
         def tree_state() -> dict:

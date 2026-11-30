@@ -202,13 +202,12 @@ def _unprepare(store: Path) -> Path:
     test_listing_get_on_unprepared_store_is_503_and_writes_nothing: el índice semántico real del store,
     en su archivo único previo al sharding (PLAN 15 capa 5). _already_canonical lo rechaza."""
     from sldb.api import store_is_prepared
-    from sldb.store.io import load_semantic_index
     from sldb.store.io.utils import yaml_dump
-    from sldb.store.layout import semantic_index_path
+    from sldb.api import StoreLocation
 
-    legacy = semantic_index_path(store)
+    legacy = StoreLocation.at(store).semantic_index_path()
     assert not legacy.exists()
-    legacy.write_text(yaml_dump(load_semantic_index(store).model_dump(mode="json")), encoding="utf-8")
+    legacy.write_text(yaml_dump(StoreLocation.at(store).load_semantic_index().model_dump(mode="json")), encoding="utf-8")
     assert not store_is_prepared(store)
     return legacy
 

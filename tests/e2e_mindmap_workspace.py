@@ -628,8 +628,8 @@ def test_reader_warns_when_node_and_source_revisions_differ(reader_e2e_server, t
 def test_reader_unprepared_store_shows_rejection_in_graph_and_relations(reader_e2e_server):
     url, source_id, target_id = reader_e2e_server
     root = Path(os.environ['DESKOPS_ROOT'])
-    from sldb.store.layout import edges_shards_dir
-    shard = edges_shards_dir(root / '.sldb', 'TaskCodeDoc') / f'{target_id}.yaml'
+    from sldb.api import StoreLocation
+    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{target_id}.yaml'
     assert shard.is_file()
     shard.unlink()
     with sync_playwright() as pw:

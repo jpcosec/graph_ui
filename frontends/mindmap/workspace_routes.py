@@ -158,8 +158,8 @@ class WorkspaceRoutes:
     # ------------------------------------------------------------------
 
     def _indexed(self) -> list[dict[str, str]]:
-        from sldb.api.stores.indexed_documents import indexed_documents
-        return indexed_documents(self.store_path)
+        from sldb.api import StoreLocation
+        return StoreLocation.at(self.store_path).indexed_documents()
 
     def _fresh_listing(self) -> None:
         """Inicio de operacion de un listado por la lectura publica sldb.api.read_store: el catalogo

@@ -755,9 +755,8 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
     GET: /api/workspace/nodes y /api/workspace/explorer responden 503 con el texto de sldb y ningun
     archivo bajo .sldb cambia de sha256 ni de mtime."""
     from sldb.api import open_store, store_is_prepared
-    from sldb.store.io import load_semantic_index
     from sldb.store.io.utils import yaml_dump
-    from sldb.store.layout import semantic_index_path
+    from sldb.api import StoreLocation
 
     monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     monkeypatch.delenv('WORKSPACE_EXPLORER_ROOTS', raising=False)
@@ -772,9 +771,9 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
         assert get(srv.url, '/api/workspace/nodes')[0] == 200  # preparado: el listado funciona
         # Layout previo al sharding del indice semantico (PLAN 15 capa 5): el indice real del
         # store, en su archivo unico. _already_canonical lo rechaza y open_store lo migraria.
-        legacy = semantic_index_path(store)
+        legacy = StoreLocation.at(store).semantic_index_path()
         assert not legacy.exists()
-        legacy.write_text(yaml_dump(load_semantic_index(store).model_dump(mode='json')), encoding='utf-8')
+        legacy.write_text(yaml_dump(StoreLocation.at(store).load_semantic_index().model_dump(mode='json')), encoding='utf-8')
         assert not store_is_prepared(store)
 
         def store_state() -> dict:
