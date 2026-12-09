@@ -1,18 +1,22 @@
 ---
 # repo-xxx
-id: IR
+id: specir
 # Relative path to repository
-path: /mnt/ssd/proyectos/SLDB_1/IR
+path: ../../specir
 # active | maintenance | archived
 status: active
 # e.g., type:tool, layer:infra
 tags: []
+# Globs relative to the ecosystem root that this repo owns
+owns_paths: []
+# Topics this repo owns
+owns_topics: []
 ---
 
-# Repository: IR
+# Repository: specir
 
 ## Description
 
 _Describe the repository purpose, scope, and role in the ecosystem._
 
-IR: inventario de retiro de spec2viz (specir) del ecosistema SLDB_1
+Repository for specir.
