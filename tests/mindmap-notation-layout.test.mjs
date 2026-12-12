@@ -156,6 +156,22 @@ test('R2: una rama de vuelta listada primero sale por el lateral del rombo, no p
   assert.equal(ports.get(`${byLabel['[no]'].id}>source`), 'q#E');
 });
 
+test('R2: la rama que continúa la cadena se queda el vértice del flujo aunque sea [no] y venga segunda', () => {
+  // Cadena de decisiones sin vueltas: el [sí] lleva a un paso lateral que va pronto al fin y el
+  // [no] sigue la cadena; aunque el [sí] venga listado primero, el vértice del flujo es para el
+  // [no] (si lo toma la lateral, ELK rodea la cadena por arriba de todo el diagrama).
+  const view = {layout: {kind: 'graph', direction: 'TB'},
+    nodes: [{doc: 'i', shape: 'filled-circle', label: ''}, {doc: 'q', shape: 'diamond', label: '¿Sí?'},
+      {doc: 'lat', shape: 'box', label: 'Cierre'}, {doc: 'c', shape: 'diamond', label: '¿Otra?'},
+      {doc: 'd', shape: 'box', label: 'D'}, {doc: 'f', shape: 'bullseye', label: ''}],
+    links: [line('i', 'q'), line('q', 'lat', '[sí]'), line('q', 'c', '[no]'), line('lat', 'f'), line('c', 'd'), line('d', 'f')]};
+  const scene = buildScene(view);
+  const ports = diamondPorts(scene, 'TB');
+  const byLabel = Object.fromEntries(scene.edges.map(e => [e.label || `${e.source}>${e.target}`, e]));
+  assert.equal(ports.get(`${byLabel['[no]'].id}>source`), 'q#S');
+  assert.equal(ports.get(`${byLabel['[sí]'].id}>source`), 'q#E');
+});
+
 test('routeOf sigue las secciones en el orden en que se conectan', () => {
   const sections = [{id: 's1', incomingSections: ['s0'], startPoint: {x: 5, y: 0}, endPoint: {x: 5, y: 9}},
     {id: 's0', outgoingSections: ['s1'], startPoint: {x: 0, y: 0}, bendPoints: [{x: 5, y: 0}], endPoint: {x: 5, y: 0}}];

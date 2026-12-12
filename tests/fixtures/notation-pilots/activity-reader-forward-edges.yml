@@ -1,0 +1,82 @@
+id: activity.reader-forward-edges
+title: "Actividad sintética con cadena hacia adelante"
+type: activity
+version: "0.1"
+
+data:
+  start: decidir_a
+
+  steps:
+    decidir_a:
+      label: "¿válido?"
+      kind: decision
+      branches:
+        "sí": cierre_a
+        "no": decidir_b
+
+    cierre_a:
+      label: Cierre A
+      next: done
+
+    decidir_b:
+      label: "¿reintentar?"
+      kind: decision
+      branches:
+        "sí": cierre_b
+        "no": decidir_c
+
+    cierre_b:
+      label: Cierre B
+      next: done
+
+    decidir_c:
+      label: "¿confirmado?"
+      kind: decision
+      branches:
+        "sí": cierre_c
+        "no": tono
+
+    cierre_c:
+      label: Cierre C
+      next: done
+
+    tono:
+      label: Tono
+      next: paso_1
+
+    paso_1:
+      label: Paso 1
+      next: paso_2
+
+    paso_2:
+      label: Paso 2
+      next: paso_3
+
+    paso_3:
+      label: Paso 3
+      next: decidir_fin
+
+    decidir_fin:
+      label: "¿cómo termina?"
+      kind: decision
+      branches:
+        "tipo 1": alternativa_1
+        "tipo 2": alternativa_2
+        "tipo 3": alternativa_3
+
+    alternativa_1:
+      label: Alternativa 1
+      next: done
+
+    alternativa_2:
+      label: Alternativa 2
+      next: done
+
+    alternativa_3:
+      label: Alternativa 3
+      next: done
+
+    done:
+      label: Fin del trámite
+
+  end: done

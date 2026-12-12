@@ -157,6 +157,36 @@ test('actividad con decisiones: las aristas de vuelta no rodean el diagrama en e
   }
 });
 
+// Una cadena de decisiones sin ninguna arista de vuelta, con una salida lateral [sí] listada primero
+// en cada decisión: la cadena principal queda en orden del flujo y ninguna arista hacia adelante
+// rodea el diagrama (perímetro de sus extremos más el mismo margen declarado arriba).
+test('actividad con cadena hacia adelante: la cadena queda en orden y ninguna arista excede la medida', {skip: !elk && 'elkjs no está instalado'}, async () => {
+  const view = fixture('notation-view-activity-forward-edges.json');
+  const svg = await exportSvg(view, {measure, elk});
+  validSvg(svg);
+  const boxes = new Map(nodesOf(svg, 'nv-node', 'data-id').map(({key, a}) => [key,
+    {x: Number(a['data-x']), y: Number(a['data-y']), width: Number(a['data-w']), height: Number(a['data-h'])}]));
+  const edges = [...svg.matchAll(/<g class="nv-edge"([^>]*)><path d="([^"]*)"/g)].map(m => ({
+    a: Object.fromEntries([...m[1].matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])),
+    points: [...m[2].matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => ({x: Number(x), y: Number(y)}))}));
+  assert.equal(edges.length, view.links.length);
+  for (const {a, points} of edges) {
+    const src = boxes.get(a['data-source']), dst = boxes.get(a['data-target']);
+    assert.ok(src && dst && points.length >= 2, a['data-edge']);
+    const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
+    const perimeter = 2 * ((Math.max(src.x + src.width, dst.x + dst.width) - Math.min(src.x, dst.x))
+      + (Math.max(src.y + src.height, dst.y + dst.height) - Math.min(src.y, dst.y)));
+    assert.ok(length <= perimeter + EDGE_MARGIN,
+      `${a['data-edge']}: ${length.toFixed(0)} > perímetro ${perimeter.toFixed(0)} + ${EDGE_MARGIN}`);
+  }
+  // La cadena principal (TB) baja en el orden del flujo.
+  const el = id => boxes.get(`SpecNodeDoc:activity.reader-forward-edges.${id}`);
+  const chain = ['__initial', 'decidir_a', 'decidir_b', 'decidir_c', 'tono', 'paso_1', 'paso_2', 'paso_3', 'decidir_fin', 'done', '__final'];
+  const ys = chain.map(id => el(id)?.y);
+  assert.ok(ys.every(y => y !== undefined), `cadena presente: ${ys}`);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] >= ys[i - 1], `${chain[i]} (y=${ys[i]}) va antes que ${chain[i - 1]} (y=${ys[i - 1]})`);
+});
+
 test('el texto se escapa: un rótulo con < & " no rompe el SVG', async () => {
   const view = {...activity, nodes: activity.nodes.map(n => (n.doc === 'S.a' ? {...n, label: 'a<b & "c"'} : n))};
   const svg = await exportSvg(view, {measure});

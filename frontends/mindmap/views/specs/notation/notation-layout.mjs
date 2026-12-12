@@ -151,10 +151,12 @@ const VERTICAL = new Set(['TB', 'BT']);
 const vertex = (side, {width, height}) => ({N: {x: width / 2, y: 0}, S: {x: width / 2, y: height}, E: {x: width, y: height / 2}, W: {x: 0, y: height / 2}})[side];
 export const headerId = id => `${id}#title`;
 // Vértice de entrada y de salida de cada arista de un rombo según la dirección: se entra por el
-// vértice que mira al flujo y las ramas salen por los otros tres. La rama principal (la primera
-// que va hacia adelante en el orden del modelo) sale por el vértice del flujo; una rama de vuelta
-// —su destino va antes que la decisión en ese orden— sale por un vértice lateral, aunque venga
-// listada primero: si saliera por el del flujo, ELK la suele rodear por arriba de todo el diagrama.
+// vértice que mira al flujo y las ramas salen por los otros tres. La rama principal sale por el
+// vértice del flujo: es la que continúa la cadena —la de mayor profundidad aguas abajo— aunque se
+// llame [no] y venga después de una lateral [sí] que termina pronto (si la lateral se quedara el
+// vértice del flujo, ELK suele rodear la que sigue por arriba de todo el diagrama). Una rama de
+// vuelta —su destino va antes que la decisión en el orden del modelo— sale por un vértice lateral,
+// aunque venga listada primero: si saliera por el del flujo, ELK la suele rodear por arriba.
 const FLOW_SIDES = {TB: ['N', ['S', 'E', 'W']], BT: ['S', ['N', 'E', 'W']], LR: ['W', ['E', 'S', 'N']], RL: ['E', ['W', 'S', 'N']]};
 export function diamondPorts(scene, direction = 'TB') {
   const [inSide, outSides] = FLOW_SIDES[direction] || FLOW_SIDES.TB;
@@ -164,16 +166,31 @@ export function diamondPorts(scene, direction = 'TB') {
   for (const e of scene.edges) if (diamond.has(e.target)) ports.set(`${e.id}>target`, `${e.target}#${inSide}`);
   const out = new Map();
   for (const e of scene.edges) if (diamond.has(e.source)) out.set(e.source, [...(out.get(e.source) || []), e]);
+  // Profundidad aguas abajo de cada nodo: el camino más largo siguiendo aristas hacia adelante en
+  // el orden del modelo (sin vueltas: la posición crece, así que se memoiza). La rama de una
+  // decisión cuyo destino sigue la cadena es mucho más profunda que la que lleva a un paso lateral
+  // que pronto termina en el fin.
+  const downstream = new Map();
+  for (const e of scene.edges) if ((position.get(e.target) ?? Infinity) > (position.get(e.source) ?? -Infinity))
+    downstream.set(e.source, [...(downstream.get(e.source) || []), e.target]);
+  const memo = new Map();
+  const depth = id => {
+    if (!memo.has(id)) { memo.set(id, 0); memo.set(id, Math.max(0, ...(downstream.get(id) || []).map(t => 1 + depth(t)))); }
+    return memo.get(id);
+  };
   for (const [source, edges] of out) {
     const back = e => (position.get(e.target) ?? Infinity) <= (position.get(source) ?? -Infinity);
     const forward = edges.filter(e => !back(e)), backward = edges.filter(back);
-    // Prioridad de vértice: la primera rama hacia adelante se queda el del flujo; las de vuelta
-    // prefieren los laterales; el resto completa en el orden de la dirección.
+    // La rama principal es la más profunda hacia adelante (empate: la primera listada).
+    const main = forward.reduce((best, e) => (!best || depth(e.target) > depth(best.target) ? e : best), null);
+    const rest = forward.filter(e => e !== main);
+    // Prioridad de vértice: la rama principal se queda el del flujo; las de vuelta prefieren los
+    // laterales; el resto completa en el orden de la dirección.
     const flow = outSides[0], lateral = outSides.slice(1);
     const priority = [
-      ...forward.slice(0, 1).map(e => [e, [flow]]),
+      ...(main ? [[main, [flow]]] : []),
       ...backward.map(e => [e, [...lateral, flow]]),
-      ...forward.slice(1).map(e => [e, outSides]),
+      ...rest.map(e => [e, outSides]),
     ];
     const used = new Set();
     for (const [e, preference] of priority) {
