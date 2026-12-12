@@ -86,6 +86,24 @@ export function filterGraphEdges(edges = [], typeFilter = '') {
   return (edges || []).filter(e => (e.type || e.rel) === tf);
 }
 
+// Resumen de anclajes para el inspector: todo estado distinto de `intact` es una
+// alerta visible (changed/lost/…), nunca un error que oculte el resto.
+export function summarizeAnchors(anchors = []) {
+  const list = Array.isArray(anchors) ? anchors : [];
+  const alerts = list.filter(a => a && a.state && a.state !== 'intact');
+  return {total: list.length, alerts: alerts.length, alertStates: alerts.map(a => a.state)};
+}
+
+export function formatAnchorCoverage(coverage = []) {
+  const list = Array.isArray(coverage) ? coverage : [];
+  return list.map(entry => {
+    const byState = Object.entries(entry.by_state || {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([state, count]) => `${state} ${count}`).join(', ');
+    return `${entry.source}: ${entry.total} (${byState})`;
+  });
+}
+
 export function distinctEdgeTypes(edges = []) {
   const types = new Set();
   for (const e of edges || []) {

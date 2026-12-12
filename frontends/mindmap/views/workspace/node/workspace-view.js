@@ -10,7 +10,9 @@ import {
   parseCodeSnippet,
   formatProblems,
   filterGraphEdges,
-  distinctEdgeTypes
+  distinctEdgeTypes,
+  summarizeAnchors,
+  formatAnchorCoverage
 } from './workspace.mjs';
 import {
   createMarkdown,
@@ -501,6 +503,7 @@ function WorkspaceView() {
         },
         graph: projections.graph || {ok: false, nodes: [], edges: [], error: 'Sin datos de grafo'},
         code: projections.code || {ok: false, files: []},
+        anchors: projections.anchors || {ok: false, anchors: [], coverage: [], error: 'Sin proyección de anclajes.'},
         problems: context.problems_report || {ok: true, problems: []}
       });
     } catch (err) {
@@ -591,6 +594,7 @@ function WorkspaceView() {
   const edgeTypes = distinctEdgeTypes(graphEdges);
   const visibleGraphEdges = filterGraphEdges(graphEdges, edgeTypeFilter);
   const codeFiles = nodeData?.code?.files || [];
+  const anchorsInfo = summarizeAnchors(nodeData?.anchors?.anchors || []);
   const sections = source?.sections || [];
   const fields = source?.fields || [];
   const corr = correspondence(focus, {sections, fields, edges: graphEdges, files: codeFiles, docId: openDocId});
@@ -1090,6 +1094,34 @@ function WorkspaceView() {
                 ✓ Sin problemas detectados en el store.
               </div>
             `}
+          </section>
+
+          <section className="workspace-sidebar-section" data-testid="anchors-section">
+            <h3>Anclajes de código (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : anchorsInfo.total)})</h3>
+            ${unmodeled ? html`
+              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
+            ` : nodeLoading ? html`
+              <p className="workspace-empty" data-testid="panel-loading" data-panel="anchors">Cargando anclajes…</p>
+            ` : nodeData?.anchors?.ok === false ? html`
+              <div className="workspace-alert" role="status">No se pudieron leer los anclajes de código: ${nodeData.anchors.error || 'error desconocido'}</div>
+            ` : anchorsInfo.total ? html`
+              ${anchorsInfo.alerts ? html`<div className="workspace-alert" role="status" data-testid="anchors-alert">⚠ ${anchorsInfo.alerts} anclaje(s) no intacto(s) (${anchorsInfo.alertStates.join(', ')}): la fuente se movió respecto de lo anclado; es una alerta, no un error.</div>` : ''}
+              <ul className="workspace-rel-list">
+                ${(nodeData.anchors.anchors || []).map((a, idx) => html`
+                  <li key=${idx} data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
+                    <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
+                    <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
+                    <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
+                  </li>
+                `)}
+              </ul>
+              ${(nodeData.anchors.coverage || []).length ? html`
+                <h4>Cobertura por fuente</h4>
+                <ul className="workspace-rel-list">
+                  ${formatAnchorCoverage(nodeData.anchors.coverage).map((line, idx) => html`<li key=${idx} data-testid="anchor-coverage"><code>${line}</code></li>`)}
+                </ul>
+              ` : ''}
+            ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes de código.</p>`}
           </section>
         </aside>
       </div>

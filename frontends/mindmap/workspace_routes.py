@@ -439,6 +439,9 @@ class WorkspaceRoutes:
         # 3. Proyección Code (archivos y fragmentos referenciados de forma segura)
         code_proj = self._build_code_projection(payload, doc)
 
+        # 3b. Anclajes de código del documento: estado y cobertura, solo lectura.
+        anchors_proj = self._build_anchors_projection(canon_id, payload, doc)
+
         # 4. Contexto lateral
         content_hash = None
         content_hash_error = None
@@ -503,6 +506,7 @@ class WorkspaceRoutes:
                 'document': doc_proj,
                 'graph': graph_proj,
                 'code': code_proj,
+                'anchors': anchors_proj,
             },
             'context': context
         }
@@ -869,6 +873,103 @@ class WorkspaceRoutes:
             'total': len(inspected),
             'error': None
         }
+
+    def _build_anchors_projection(self, canon_id: str, payload: dict[str, Any], doc: Any) -> dict[str, Any]:
+        """Anclajes de código que cubren el documento, con estado y cobertura por fuente.
+
+        Solo lectura. El estado de cada ancla es el de ``check_one`` de sldb (el mismo
+        cálculo que ``GET /anchors``) y la cobertura se agrupa como
+        ``GET /anchors/coverage``, pero sin cargar el store entero: ``check_anchors`` /
+        ``anchors_resolve`` abren todos los documentos del runtime, también los que las
+        guardias del workspace prohiben abrir. Aquí la identidad sale del índice y cada
+        ``CodeAnchorDoc`` se lee solo tras ``_read_authorized``; la fuente de un ancla se
+        lee solo dentro del repo y fuera del gitignore. Cubre el documento en directo si
+        el documento es el propio ancla, o por ``tag:<t>`` si un tag del documento
+        alcanza al tag del ancla en el DAG semántico (la regla de ``anchors_resolve``).
+        Un ``changed`` es una alerta (``level: alert``), no un error: la proyección
+        responde ``ok: true`` igual. Nunca escribe anclajes.
+        """
+        try:
+            entries = [e for e in self._indexed() if e['model'] == 'CodeAnchorDoc']
+            if not entries:
+                return {'ok': True, 'anchors': [], 'coverage': [], 'error': None}
+            from sldb.api.anchors.check_anchors import check_one
+            from sldb.models.code_ref import parse_code_ref
+            from sldb.store.semantic_tags import payload_tags
+
+            selected_tags = set(payload_tags(payload)) | set(getattr(doc, 'semantic_tags', None) or [])
+            try:
+                from sldb.api.anchors.tag_reach import tag_reach
+                from sldb.store.io import load_semantic_dag
+                from sldb.store.semantic_dag_graph import dag_graph
+                dag = load_semantic_dag(self.store_path)
+                known = set(dag_graph(dag).nodes)
+                reaches = {t: tag_reach(dag, t) for t in sorted(selected_tags) if t in known}
+            except Exception:
+                reaches = {}
+            models: dict[str, Any] = {}
+            all_anchors: list[dict[str, Any]] = []
+            for entry in entries:
+                try:
+                    _, _, data = self._read_authorized(entry['path'], markdown_only=False)
+                    text, _ = self._decode(data)
+                    anchor_payload, _ = self._extract_payload('CodeAnchorDoc', text, models)
+                except Exception:
+                    continue
+                ref = str(anchor_payload.get('ref', ''))
+                parsed = parse_code_ref(ref)
+                source, symbol = parsed if parsed is not None else (ref, '')
+                report = self._anchor_report(check_one, entry['name'], ref, anchor_payload)
+                all_anchors.append({
+                    **report, 'source': source, 'symbol': symbol,
+                    'tags': set(payload_tags(anchor_payload)),
+                })
+            anchors: list[dict[str, Any]] = []
+            for anchor in all_anchors:
+                via = None
+                if canon_id == f"CodeAnchorDoc:{anchor['document']}":
+                    via = 'direct'
+                else:
+                    for tag in sorted(reaches):
+                        if anchor['tags'] & reaches[tag]:
+                            via = f'tag:{tag}'
+                            break
+                if via is None:
+                    continue
+                anchors.append({k: v for k, v in anchor.items() if k != 'tags'} | {'via': via})
+            sources = {a['source'] for a in anchors}
+            grouped: dict[str, dict[str, Any]] = {}
+            for anchor in all_anchors:
+                if anchor['source'] not in sources:
+                    continue
+                slot = grouped.setdefault(anchor['source'], {'source': anchor['source'], 'total': 0, 'by_state': {}})
+                slot['total'] += 1
+                slot['by_state'][anchor['state']] = slot['by_state'].get(anchor['state'], 0) + 1
+            coverage = [grouped[s] for s in sorted(grouped)]
+            return {'ok': True, 'anchors': anchors, 'coverage': coverage, 'error': None}
+        except Exception as exc:
+            return {'ok': False, 'anchors': [], 'coverage': [], 'error': str(exc)}
+
+    def _anchor_report(self, check_one: Any, name: str, ref: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Estado de un ancla ya leído con guardias; fuente protegida = ``unavailable`` sin abrirla."""
+        from sldb.models.code_ref import parse_code_ref
+
+        def unavailable(detail: str) -> dict[str, Any]:
+            return {'document': name, 'ref': ref, 'state': 'unavailable', 'level': 'error',
+                    'changed': [], 'to': None, 'candidates': [], 'detail': detail}
+
+        parsed = parse_code_ref(ref)
+        if parsed is not None and self.repo_root is not None:
+            full = (self.repo_root / parsed[0]).resolve()
+            if not full.is_relative_to(self.repo_root.resolve()):
+                return unavailable('fuente fuera del repo')
+            ignored, reason = self._is_gitignored(full)
+            if ignored:
+                return unavailable(reason or 'fuente ignorada por git')
+        try:
+            return check_one(self.repo_root, name, payload).as_dict()
+        except Exception as exc:
+            return unavailable(str(exc))
 
     def _is_gitignored(self, resolved: Path) -> tuple[bool, str]:
         """Verifica si un archivo está ignorado por git, distinguiendo repositorios válidos y fallando cerrado."""

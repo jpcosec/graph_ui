@@ -7,7 +7,9 @@ import {
   parseCodeSnippet,
   formatProblems,
   filterGraphEdges,
-  distinctEdgeTypes
+  distinctEdgeTypes,
+  summarizeAnchors,
+  formatAnchorCoverage
 } from '../frontends/mindmap/views/workspace/node/workspace.mjs';
 import {
   irSectionsWithCleanMeta,
@@ -148,6 +150,25 @@ test('filterGraphEdges and distinctEdgeTypes filter and extract relation types',
 
   const all = filterGraphEdges(edges, '');
   assert.equal(all.length, 3);
+});
+
+test('summarizeAnchors counts every non-intact anchor as a visible alert', () => {
+  assert.deepEqual(summarizeAnchors([]), {total: 0, alerts: 0, alertStates: []});
+  assert.deepEqual(summarizeAnchors(null), {total: 0, alerts: 0, alertStates: []});
+  const summary = summarizeAnchors([
+    {state: 'intact'},
+    {state: 'changed'},
+    {state: 'lost'}
+  ]);
+  assert.deepEqual(summary, {total: 3, alerts: 2, alertStates: ['changed', 'lost']});
+});
+
+test('formatAnchorCoverage renders source totals by state', () => {
+  assert.deepEqual(formatAnchorCoverage([]), []);
+  assert.deepEqual(
+    formatAnchorCoverage([{source: 'src/x.py', total: 2, by_state: {intact: 1, changed: 1}}]),
+    ['src/x.py: 2 (changed 1, intact 1)']
+  );
 });
 
 test('irSectionsWithCleanMeta extracts hierarchical IR structure with line spans', () => {
