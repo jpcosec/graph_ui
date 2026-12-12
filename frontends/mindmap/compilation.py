@@ -2,10 +2,10 @@
 import hashlib
 import json
 import threading
-from pathlib import Path
 
 from mindmap.compiler import CompileError, compile_json, plan_source, validate_source
 from mindmap.contract import validate
+from mindmap.sldb_adapter import is_sldb_store
 
 # Model imports used by the compiler have process-global caches.
 COMPILER_LOCK = threading.RLock()
@@ -18,7 +18,7 @@ class CompilationService:
     def _token(self, source):
         # Un store sin inicializar es un caso válido de planificación: se
         # tokeniza como KB vacía (mismo criterio que plan_source).
-        if (Path(self.adapter.store) / 'core' / 'store_index.yaml').exists():
+        if is_sldb_store(self.adapter.store):
             snapshot = {'source': source, 'graph': self.adapter.graph(),
                         'models': self.adapter.export_models()}
         else:

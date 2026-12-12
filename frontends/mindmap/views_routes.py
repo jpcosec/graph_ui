@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from mindmap.projection_views import VIEW_MODEL, ViewError, evaluate_view, find_view, list_views
-from mindmap.sldb_adapter import SLDBStoreError, ensure_model, write_document
+from mindmap.sldb_adapter import SLDBStoreError, ensure_model, is_sldb_store, write_document
 
 VIEW_MODEL_REF = 'sldb.models.notation.view_doc:ViewDoc'
 STORE_NO_PREPARADO = 'store_no_preparado'  # el mismo estado que workspace_routes
@@ -29,7 +29,7 @@ class RouteError(Exception):
 
 def _store(default: str | Path, requested: str | None) -> Path:
     store = Path(requested).expanduser() if requested else Path(default)
-    if not (store / 'core' / 'store_index.yaml').exists():
+    if not is_sldb_store(store):
         raise RouteError(f'{store} is not an sldb store', 404)
     return store
 

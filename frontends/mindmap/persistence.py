@@ -28,7 +28,7 @@ class EditorStore:
                 'semántica van por HTTP a sldb serve (POST /save, /models/*). '
                 'Úsalo solo con GRAPH_UI_BACKEND=local.')
         self.adapter = SldbAdapter(store)
-        # Una KB recién creada (sin core/store_index.yaml) se inicializa vacía:
+        # Una KB recién creada (sin store declarado) se inicializa vacía:
         # la UI la muestra como 'Tu KB está vacía' y permite importar un mapa.
         self.adapter.init_store()
         self.view_path = self.adapter.view_path

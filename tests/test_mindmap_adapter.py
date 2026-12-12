@@ -126,3 +126,34 @@ def test_graph_ui_takes_pythonpath_from_the_cli_and_the_environment(tmp_path):
     assert roots == [str((tmp_path / d).resolve()) for d in ("a", "b", "c")]
     assert rest == ["8090"]
     assert serve.import_roots(["8088"], {}) == ([], ["8088"])
+
+
+def test_a_prepared_store_is_recognized_without_store_index_yaml(tmp_path):
+    """Desde sldb 17e729e5c el índice vive en ``core/index.sqlite``: un store
+    preparado por ``init_store``/la compilación no tiene
+    ``core/store_index.yaml``, y aun así mindmap debe reconocerlo como store
+    en todos lados (``is_sldb_store``) y planificar contra él como existente."""
+    store = tmp_path / ".sldb"
+    _compile(store, tmp_path)
+    assert not (store / "core" / "store_index.yaml").exists()
+    assert adapter_mod.is_sldb_store(store)
+    assert not adapter_mod.is_sldb_store(tmp_path)
+
+    # views_routes acepta el store (sin el arreglo respondía 404) y rechaza
+    # una ruta que no es store.
+    from mindmap.views_routes import RouteError, _store
+    assert _store(store, None) == store
+    try:
+        _store(tmp_path, None)
+    except RouteError as exc:
+        assert exc.status == 404
+    else:
+        raise AssertionError("expected RouteError for a path that is not a store")
+
+    # El plan sobre el store ya compilado lo ve como existente: sin docs
+    # nuevos que crear ni conflictos (sin el arreglo todo eran altas).
+    cspec = importlib.util.spec_from_file_location("mindmap_compiler_plan", MINDMAP / "compiler.py")
+    compiler = importlib.util.module_from_spec(cspec)
+    cspec.loader.exec_module(compiler)
+    plan = compiler.plan_source(FIXTURE, store)
+    assert plan["creates"] == [] and plan["conflicts"] == [] and plan["unknown_models"] == []

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from mindmap import contract as kb_contract
-from mindmap.sldb_adapter import AdapterError, SldbAdapter
+from mindmap.sldb_adapter import AdapterError, SldbAdapter, is_sldb_store
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -160,7 +160,7 @@ def plan_source(source: str | Path | dict[str, Any], store: str | Path) -> dict[
     kb_contract.validate(spec)
     store_path = Path(store).resolve()
     adapter = SldbAdapter(store_path)
-    if (store_path / "core" / "store_index.yaml").exists():
+    if is_sldb_store(store_path):
         existing = {d.name: d for d in adapter.documents()}
         registered_models = adapter.model_refs()
         declarations = {m['name']: m for m in adapter.export_models()}
@@ -288,7 +288,7 @@ def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, modu
     sys.modules.pop(module_name, None)
 
     # ---- Fase 1: resolver refs y prevalidar TODO sin tocar el store. ----
-    store_existed = (store_path / "core" / "store_index.yaml").exists()
+    store_existed = is_sldb_store(store_path)
     registered: dict[str, str] = SldbAdapter(store_path).model_refs() if store_existed else {}
     for raw in models:
         model = _ensure_object(raw, "Cada model")

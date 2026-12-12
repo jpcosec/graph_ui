@@ -32,6 +32,22 @@ VIEW_FILENAME = "mindmap-view.json"
 QUICK_CAPTURE_TITLE = "Captura rápida"
 
 
+def is_sldb_store(store: str | Path) -> bool:
+    """True cuando en esa ruta hay un store declarado (``store.yaml``).
+
+    Es la única señal de «hay store» en todo mindmap: ``sldb.api`` expone
+    ``store_is_prepared`` (declarado y con el índice construido), pero ninguna
+    operación para preguntar si una ruta es un store sin más; y un store
+    recién clonado tiene ``store.yaml`` pero todavía no el índice derivado.
+    ``store.yaml`` es lo que escribe ``sldb.api.stores.init_store`` y lo que
+    esta UI ya miraba en ``_initialized``/``init_store``; desde sldb
+    17e729e5c el índice vive en ``core/index.sqlite``, así que ningún archivo
+    bajo ``core/`` sirve como señal. Si un store está *preparado* para leer
+    sin migrar lo decide ``sldb.api.read_store`` en cada lectura, no esto.
+    """
+    return (Path(store) / "store.yaml").is_file()
+
+
 def id_prefix_candidate(model_name: str) -> str:
     """Prefijo de id que se prueba cuando un modelo rechaza el id sin prefijo.
 
@@ -170,7 +186,7 @@ class SldbAdapter:
     def _initialized(self) -> bool:
         """Un store sin ``store.yaml`` todavía no tiene KB: es el
         estado inicial válido que muestra la UI como 'Tu KB está vacía'."""
-        return (Path(self.store) / "store.yaml").exists()
+        return is_sldb_store(self.store)
 
     @staticmethod
     def serialize(doc: Any) -> dict[str, Any]:
@@ -343,7 +359,7 @@ class SldbAdapter:
     def init_store(self) -> None:
         """Local-only: crea el store si no existe (KB vacía). En remote el store
         lo administra sldb serve (``/stores*``)."""
-        if not (self.store / "store.yaml").exists():            # sldb movió la creación de store: `_create_store` en
+        if not is_sldb_store(self.store):            # sldb movió la creación de store: `_create_store` en
             # `cli.commands.store_init` dejó de existir el 2026-09-20; la puerta
             # es `sldb.api.stores.init_store` (recibe la raíz del proyecto).
             from sldb.api.stores.init_store import init_store
