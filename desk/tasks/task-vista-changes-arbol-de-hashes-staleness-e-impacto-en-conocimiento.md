@@ -1,15 +1,13 @@
 ---
 sldb:
   by: agent
-  at: '2026-11-16T12:43:55Z'
+  at: '2026-12-12T20:28:39Z'
   authority: generated
   via: save_document_payload
 id: task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento
 status: draft
 summary: ''
 tags:
-- workspace:desk
-- artifact:task
 - host:robocop2
 current_node: ritual-execution
 history: []
@@ -19,7 +17,7 @@ references:
 - desk/tasks/task-decisión-de-jp-el-workspace-de-graph-ui-edita-y-ancla-código-softfactory-k03-k05-k12-o-solo-muestra.md
 - ../../sldb/docs/architecture/code-anchoring.md
 depends_on:
-- task-workspace-inspect-mostrar-los-anclajes-de-código-de-un-documento-y-su-estado-leídos-de-codeanchordoc
+- task-workspace-inspect-mostrar-los-anclajes-de-codigo-de-un-documento-y-su-estado-leidos-de-codeanchordoc
 pills:
 - desk/contexts/pill-guardrail-no-mocks-no-stubs-no-fake-data-in-deliverables.md
 files:
@@ -29,6 +27,7 @@ files:
 - tests/test_mindmap_changes.py
 - tests/e2e_mindmap_workspace.py
 - docs/workspace-ui.md
+pointers: []
 task_type: task.code
 inherits_from: []
 inherit_acceptance_context: false
