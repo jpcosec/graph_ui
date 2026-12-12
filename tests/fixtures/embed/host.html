@@ -1,14 +1,19 @@
 <!DOCTYPE html>
-<!-- Página ajena mínima que embebe la vista de notación con una llamada a mount().
-     No es el shell de mindmap: no hay topbar, router ni diálogos, solo un
-     contenedor con tamaño y el importmap que la página anfitriona pone (el
-     mismo de frontends/mindmap/index.html: react, react-dom, @xyflow/react,
-     htm, elkjs —incluido elkjs/lib/elk-api.js— y lucide). La hoja de estilos
-     de @xyflow/react también la enlaza la anfitriona; las hojas propias de
-     la vista (skins y notation.css) las inyecta mount() desde baseUrl.
+<!-- Página ajena mínima que embebe una vista con una llamada a mount().
+     No es el shell de mindmap: no hay topbar ni router, solo un contenedor
+     con tamaño y el importmap que la página anfitriona pone (el mismo de
+     frontends/mindmap/index.html: react, react-dom, @xyflow/react, htm,
+     elkjs —incluido elkjs/lib/elk-api.js—, dagre, lucide y markdown-it). La
+     hoja de estilos de @xyflow/react también la enlaza la anfitriona; las
+     hojas propias de graph_ui (skins, base.css y la de la vista) las
+     inyecta mount() desde baseUrl.
      Parámetros opcionales de la query para reutilizar el fixture:
+       sin view: la vista de notación, como siempre —
      ?baseUrl=<origen de graph_ui>&spec=<SpecDoc o ViewDoc>&theme=light|dark&storageKey=<prefijo>
-     (mount queda en window.__mountNotation para montar un segundo panel) -->
+       con view: cualquier vista registrada vía embed/view.js —
+     ?view=<id o facet/id, p. ej. documents/map>&baseUrl=...&theme=...&storageKey=...
+     (mount queda en window.__mountNotation / window.__mountView para
+     montar un segundo panel o cambiar de vista en la misma página) -->
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,13 +26,26 @@
 <script type="module">
 const params = new URLSearchParams(location.search);
 const baseUrl = params.get('baseUrl') || '';
-const {mount} = await import((baseUrl || '') + '/embed/notation.js');
-window.__mountNotation = mount;
-window.__notationEmbed = mount(document.getElementById('embed'), {
-  baseUrl,
-  spec: params.get('spec') || 'state.diagram-sync-lifecycle',
-  theme: params.get('theme') || 'light',
-  storageKey: params.get('storageKey') || undefined,
-});
+if (params.has('view')) {
+  const {mount} = await import((baseUrl || '') + '/embed/view.js');
+  const el = document.getElementById('embed');
+  window.__mountView = mount;
+  window.__viewEmbed = mount(el, {
+    baseUrl,
+    view: params.get('view'),
+    spec: params.get('spec') || undefined,
+    theme: params.get('theme') || 'light',
+    storageKey: params.get('storageKey') || undefined,
+  });
+} else {
+  const {mount} = await import((baseUrl || '') + '/embed/notation.js');
+  window.__mountNotation = mount;
+  window.__notationEmbed = mount(document.getElementById('embed'), {
+    baseUrl,
+    spec: params.get('spec') || 'state.diagram-sync-lifecycle',
+    theme: params.get('theme') || 'light',
+    storageKey: params.get('storageKey') || undefined,
+  });
+}
 </script>
 </body></html>

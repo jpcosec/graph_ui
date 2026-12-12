@@ -133,7 +133,7 @@ function FlowCanvas({skin}) {
           onNodeClick=${(_,n)=>setSelected(n.id===selected?null:n.id)} onPaneClick=${()=>setSelected(null)}
           minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin||'light'}>
           <${Controls} showInteractive=${false}/>
-          <${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.data.node.doc.model_name).slot)} ariaLabel="Vista general del flujo"/>
+          <${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.data.node.doc.model_name).slot, skin)} ariaLabel="Vista general del flujo"/>
         </${ReactFlow}>`:html`<div className="state"><h2>Este store no tiene documentos</h2></div>`}
       </div>
       ${selectedDoc?html`<aside className="flow-inspector" aria-label="Inspector de documento">

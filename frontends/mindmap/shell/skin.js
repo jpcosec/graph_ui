@@ -22,11 +22,17 @@ export function setSkin(name) {
 
 // Memoized per (skin, token) so a skin switch is the only thing that
 // invalidates a cached read; components re-render and call this again.
+// `skin` (the caller's own, e.g. the prop mount() passes to an embedded
+// view) selects which [data-skin] element to read from: in the shell that
+// is <html>, in an embedded panel it is that panel's container, so two
+// panels with different themes resolve their MiniMap colors correctly.
+// Without it, the historical <html> lookup applies.
 const cache = new Map();
-export function resolveToken(name) {
-  const key = `${document.documentElement.dataset.skin || getSkin()}|${name}`;
+export function resolveToken(name, skin) {
+  const el = (SKINS.includes(skin) && document.querySelector(`[data-skin="${skin}"]`)) || document.documentElement;
+  const key = `${el.dataset.skin || skin || getSkin()}|${name}`;
   if (cache.has(key)) return cache.get(key);
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const value = getComputedStyle(el).getPropertyValue(name).trim();
   cache.set(key, value);
   return value;
 }

@@ -130,7 +130,7 @@ function SchemaCanvas({skin,onModalChange}) {
         minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin||'light'}
         onNodeDoubleClick=${(_,n)=>onEditClass(n.id)}>
         <${Controls} showInteractive=${false}/>
-        <${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.id).slot)} ariaLabel="Vista general del diagrama"/>
+        <${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.id).slot, skin)} ariaLabel="Vista general del diagrama"/>
       </${ReactFlow}>
       <div className="schema-legend"><span><i className="legend-contain"></i>◆ Contención: la flecha sale del campo que guarda los IDs de la clase destino</span>
         <span><i className="legend-relation"></i>Relación: tipo declarado por un RelationTypeDoc y/u observado en documentos de relación (sldb), cabecera a cabecera; punteada = declarada pero sin instancias</span>
