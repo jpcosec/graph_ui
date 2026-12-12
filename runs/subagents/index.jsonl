@@ -66,3 +66,4 @@
 {"task_id": "task-las-pruebas-de-workspace-de-graph-ui-des-preparan-el-store-y-dejan-documentos-stale-con-sldb-api-sin", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-demas-vistas-de-mindmap-tambien-se-montan-embebidas-con-mount", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-export-del-modo-lector-no-da-rodeos-largos-en-aristas-de-vuelta-de-una-actividad-con-decisiones", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-el-export-del-modo-lector-no-da-rodeos-en-aristas-hacia-adelante-de-una-cadena-de-decisiones-con-sal", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
