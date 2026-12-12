@@ -208,6 +208,7 @@ include:
   - desk/tasks/task-la-vista-de-notacion-relee-el-store-antes-de-resolver-la-vista.md
   - desk/tasks/task-partition-lanes-toma-el-carril-de-la-caja-que-contiene-al-nodo.md
   - desk/tasks/task-las-vistas-drawer-e-inbox-de-graph-ui-siguen-mostrando-el-desk-despues-de-que-deskops-las-sirve-desd.md
+  - desk/tasks/task-las-pruebas-y-fixtures-de-graph-ui-sincronizan-specs-con-una-notacion-explicita-ahora-que-sldb-no-tr.md
 - model: RuleDoc
   paths:
   - desk/lifecycle/rule-activation-task-aggregate.md
