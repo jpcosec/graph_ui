@@ -197,18 +197,12 @@ def test_a_view_another_process_saves_is_seen_by_the_next_read_of_this_one(tmp_p
     assert find_view(store, "ViewDoc:herencia")["relations"] == ["inherits"]
 
 
-def _unprepare(store: Path) -> Path:
-    """Deja el store con layout no canónico, como tests/test_mindmap_workspace_explorer.py::
-    test_listing_get_on_unprepared_store_is_503_and_writes_nothing: sin el índice derivado
-    `core/index.sqlite`, que es lo que `store_is_prepared` mira. sldb.api no ofrece una
-    operación para des-preparar un store, así que se borra el derivado (y su wal/shm)."""
-    from sldb.api import store_is_prepared
-    index = store / "core" / "index.sqlite"
-    assert index.is_file()
-    for path in (index, index.with_name(index.name + "-wal"), index.with_name(index.name + "-shm")):
-        path.unlink(missing_ok=True)
+def _unprepare(store: Path) -> None:
+    """Deja el store sin preparar por la puerta pública de sldb.api, como
+    tests/test_mindmap_workspace_explorer.py::test_listing_get_on_unprepared_store_is_503_and_writes_nothing."""
+    from sldb.api import store_is_prepared, unprepare_store
+    unprepare_store(store)
     assert not store_is_prepared(store)
-    return index
 
 
 def _tree_state(*roots: Path) -> dict:
@@ -233,7 +227,7 @@ def test_views_get_on_an_unprepared_store_is_503_and_writes_nothing(tmp_path, mo
     try:
         assert store_is_prepared(store)
         assert _call(f"{url}/api/views/evaluate", {"view": INHERITS})[0] == 200  # preparado: evalúa
-        index = _unprepare(store)
+        _unprepare(store)
         cache = store.parent / ".sldb_cache"
         for method, route, body in (("GET", "/api/views", None),
                                     ("GET", "/api/views/evaluate?view=ViewDoc:herencia", None),
@@ -244,9 +238,9 @@ def test_views_get_on_an_unprepared_store_is_503_and_writes_nothing(tmp_path, mo
             assert data["ok"] is False and data["estado"] == "store_no_preparado", data
             assert "store not prepared" in data["error"], data
             assert _tree_state(store, cache) == before, f"{method} {route} cambió archivos del store"
-        assert not index.exists() and not store_is_prepared(store)  # nada lo preparó
+        assert not store_is_prepared(store)  # nada lo preparó
     finally:
         httpd.shutdown()
         httpd.server_close()
     open_store(store)  # control: la apertura que sí prepara reconstruye el mismo store
-    assert store_is_prepared(store) and index.exists()
+    assert store_is_prepared(store)

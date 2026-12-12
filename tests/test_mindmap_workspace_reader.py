@@ -479,38 +479,31 @@ def test_get_leaves_store_documents_and_git_unchanged_canonical(committed, serve
     assert node['context']['relations_state']['ok'] is True
 
 
-def _shard_present(shard: Path) -> bool:
-    """El shard de aristas como registro de `core/index.sqlite` (ya no es un archivo YAML):
-    sigue nombbrandose por la ruta virtual que sldb usa de clave."""
-    from sldb.store.io.shards import shard_exists
-    return shard_exists(shard)
+def _document_is_stale(root: Path, export_id: str) -> bool:
+    """Si el export id figura entre los stale del índice de aristas (puerta pública)."""
+    from sldb.api import load_edge_index
+    return export_id in load_edge_index(root / '.sldb', include_linked=False).stale
 
 
-def make_stale(root: Path, task_b: str) -> Path:
-    """Deja el indice de aristas de un documento atrasado (el shard de su documento falta),
-    que es como sldb documenta un store al que se escribio desde fuera.
-
-    No hay puerta publica en sldb.api para borrar el shard de un documento: el registro se
-    borra por su ruta virtual, el equivalente al unlink del YAML que habia antes de la
-    sqlite (ver la nota a sldb en la entrega)."""
-    from sldb.api import StoreLocation
-    from sldb.store.io.shards import delete_shard
-    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task_b}.yaml'
-    assert _shard_present(shard)
-    delete_shard(shard)
-    assert not _shard_present(shard)
-    return shard
+def make_stale(root: Path, task_b: str) -> str:
+    """Deja el indice de aristas de un documento atrasado por la puerta pública de
+    sldb.api (su shard falta hasta un rebuild), que es como sldb documenta un store
+    al que se escribio desde fuera. Devuelve el export id del documento."""
+    from sldb.api import mark_document_stale
+    export_id = mark_document_stale(root / '.sldb', 'TaskCodeDoc', task_b)
+    assert _document_is_stale(root, export_id)
+    return export_id
 
 
 def test_get_on_stale_store_rejects_observably_and_never_rebuilds(committed, server):
     root, task_a, task_b = committed
-    shard = make_stale(root, task_b)
+    stale_id = make_stale(root, task_b)
     expected_stale = f'TaskCodeDoc:{task_b}'
     for url in READ_URLS(task_a, task_b):
         before = full_state(root)
         status, data = get(server, url)
         assert full_state(root) == before, f'GET modifico el store desactualizado: {url}'
-        assert not _shard_present(shard), f'GET reconstruyo el shard: {url}'
+        assert _document_is_stale(root, stale_id), f'GET reconstruyo el shard: {url}'
     # rechazo observable en graph y contexto de /node
     status, node = get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=2')
     assert status == 200
@@ -532,7 +525,7 @@ def test_get_on_stale_store_rejects_observably_and_never_rebuilds(committed, ser
     assert status == 200 and any(n['id'] == f'TaskCodeDoc:{task_a}' and n['title'] == 'Tarea A' for n in nodes['nodes'])
     # la preparacion es explicita y externa al request: despues de ella el grafo responde
     rebuild_edges(root / '.sldb', pythonpath=str(root), wait=True)
-    assert _shard_present(shard)
+    assert not _document_is_stale(root, stale_id)
     status, node = get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
     assert node['projections']['graph']['ok'] is True and node['projections']['graph']['stale'] == []
     assert any(e['target'] == f'TaskCodeDoc:{task_b}' for e in node['context']['outgoing_relations'])

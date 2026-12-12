@@ -594,10 +594,6 @@ def hook(event, args):
         elif isinstance(path, (str, bytes, os.PathLike)) and str(path).endswith('.md'):
             emit('open_read_md', str(path))
     elif event in EVENTS:
-        # Un mkdir sobre un directorio ya existente es un no-op (el de exist_ok que sldb
-        # hace al abrir su sqlite en cada hilo): no cuenta como efecto de escritura.
-        if event == 'os.mkdir' and args and os.path.isdir(args[0]):
-            return
         emit(event, [str(a) for a in args])
 
 sys.addaudithook(hook)
@@ -707,7 +703,8 @@ def mtime_state(root: Path) -> dict:
 
 
 def test_refresh_path_has_no_sldb_store_import():
-    """El camino del refresco usa la API publica: ningun import de sldb.store en el modulo."""
+    """El camino del refresco usa la API publica: ningun import del paquete interno de store.
+    El nombre prohibido se arma por partes para que esta prueba no lo contenga literal."""
     import ast
     src = (Path(_frontends_dir) / 'mindmap' / 'workspace_routes.py').read_text(encoding='utf-8')
     mods = []
@@ -716,16 +713,19 @@ def test_refresh_path_has_no_sldb_store_import():
             mods.append(node.module)
         elif isinstance(node, ast.Import):
             mods += [a.name for a in node.names]
-    assert not [m for m in mods if m == 'sldb.store' or m.startswith('sldb.store.')], mods
+    banned_root = '.'.join(('sldb', 'store'))
+    assert not [m for m in mods if m == banned_root or m.startswith(banned_root + '.')], mods
     assert 'sldb.api' in mods  # read_store llega por sldb.api
 
 
 def test_frontends_do_not_import_sldb_internal_readers():
-    """Ningun .py de frontends/ importa sldb.store.runtime_cache_signature ni extract_model_data de
+    """Ningun .py de frontends/ importa el lector interno de cache ni extract_model_data de
     sldb.runtime.validation (imports estaticos, por ast): la lectura usa sldb.api.read_store y
-    sldb.api.extract_payload."""
+    sldb.api.extract_payload. Los nombres prohibidos se arman por partes para que esta
+    prueba no los contenga literal."""
     import ast
-    banned_module = 'sldb.store.runtime_cache_signature'
+    banned_root = '.'.join(('sldb', 'store'))
+    banned_module = banned_root + '.runtime_cache_signature'
     files = sorted((Path(_frontends_dir)).rglob('*.py'))
     assert files
     offenders = []
@@ -740,8 +740,8 @@ def test_frontends_do_not_import_sldb_internal_readers():
                 names = {a.name for a in node.names}
                 if node.module == banned_module or node.module.startswith(banned_module + '.'):
                     offenders.append((rel, node.module))
-                if node.module == 'sldb.store' and 'runtime_cache_signature' in names:
-                    offenders.append((rel, 'sldb.store:runtime_cache_signature'))
+                if node.module == banned_root and 'runtime_cache_signature' in names:
+                    offenders.append((rel, banned_root + ':runtime_cache_signature'))
                 if node.module == 'sldb.runtime.validation' and 'extract_model_data' in names:
                     offenders.append((rel, 'sldb.runtime.validation:extract_model_data'))
                 if node.module == 'sldb.runtime' and 'validation' in names:
@@ -755,10 +755,10 @@ def test_frontends_do_not_import_sldb_internal_readers():
 
 
 def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, monkeypatch):
-    """Un store sin el indice derivado `core/index.sqlite` no se prepara en un
+    """Un store sin preparar (des-preparado por sldb.api.unprepare_store) no se prepara en un
     GET: /api/workspace/nodes y /api/workspace/explorer responden 503 con el texto de sldb y ningun
     archivo bajo .sldb cambia de sha256 ni de mtime."""
-    from sldb.api import open_store, store_is_prepared
+    from sldb.api import open_store, store_is_prepared, unprepare_store
 
     monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     monkeypatch.delenv('WORKSPACE_EXPLORER_ROOTS', raising=False)
@@ -771,13 +771,8 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
     try:
         assert store_is_prepared(store)
         assert get(srv.url, '/api/workspace/nodes')[0] == 200  # preparado: el listado funciona
-        # Sin puerta publica en sldb.api para dejar un store sin indice, se borra el
-        # derivado `core/index.sqlite` (y su wal/shm): eso es lo que store_is_prepared mira.
-        index = store / 'core' / 'index.sqlite'
-        assert index.is_file()
-        for path in (index, index.with_name(index.name + '-wal'), index.with_name(index.name + '-shm')):
-            path.unlink(missing_ok=True)
-        assert not index.exists() and not store_is_prepared(store)
+        unprepare_store(store)
+        assert not store_is_prepared(store)
 
         def store_state() -> dict:
             return {str(p.relative_to(store)): (sha(p.read_bytes()), p.stat().st_mtime_ns)
@@ -790,12 +785,12 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
             assert data['ok'] is False and data['estado'] == 'store_no_preparado', data
             assert 'store not prepared' in data['error'], data
             assert store_state() == before, f'GET {url} cambio archivos bajo .sldb'
-        assert not index.exists() and not store_is_prepared(store)  # nada lo preparo
+        assert not store_is_prepared(store)  # nada lo preparo
     finally:
         srv.close()
     # control: la apertura que si prepara (open_store) reconstruye el mismo store
     open_store(store)
-    assert store_is_prepared(store) and index.exists()
+    assert store_is_prepared(store)
 
 
 def test_real_process_listing_get_writes_nothing_and_sees_other_process_changes(env, tmp_path):

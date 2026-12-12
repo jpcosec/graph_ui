@@ -80,15 +80,11 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     de sldb.api.read_store a SaveError 503 'store_no_preparado' antes de escribir nada en .sldb,
     .sldb_cache ni el archivo de vista."""
     import hashlib
-    from sldb.api import store_is_prepared
+    from sldb.api import store_is_prepared, unprepare_store
 
     sldb_dir = Path(store.store)
     assert store_is_prepared(sldb_dir)
-    # Sin puerta publica en sldb.api para des-preparar: se borra el indice derivado.
-    index = sldb_dir / 'core' / 'index.sqlite'
-    assert index.is_file()
-    for path in (index, index.with_name(index.name + '-wal'), index.with_name(index.name + '-shm')):
-        path.unlink(missing_ok=True)
+    unprepare_store(sldb_dir)
     assert not store_is_prepared(sldb_dir)
 
     def tree_state():
@@ -101,4 +97,4 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     assert error.value.status == 503 and error.value.estado == 'store_no_preparado'
     assert 'store not prepared' in str(error.value)
     assert tree_state() == before
-    assert not index.exists() and not store_is_prepared(sldb_dir)
+    assert not store_is_prepared(sldb_dir)

@@ -216,7 +216,7 @@ def test_workspace_node_success(test_env, server):
 def _store_snapshot(root):
     import hashlib
     # El -shm de WAL cambia con cada lectura (contadores de memoria compartida), sin ser
-    # estado del store: fuera del snapshot; el index.sqlite si va hasheado.
+    # estado del store: fuera del snapshot; el resto del índice si va hasheado.
     return {
         str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted((root / '.sldb').rglob('*')) if p.is_file() and not p.name.endswith('-shm')
@@ -252,22 +252,17 @@ def test_workspace_cycle_and_2hops_real_edges(test_env, server):
     assert _store_snapshot(root) == before
 
 
-def _delete_edges_shard(root: Path, task: str) -> Path:
-    """Borra el shard de aristas de un documento: desde la sqlite de sldb es un registro de
-    `core/index.sqlite` nombrado por su ruta virtual, no un YAML en disco. Sin puerta
-    publica en sldb.api para esto, se borra el registro por su nombre."""
-    from sldb.api import StoreLocation
-    from sldb.store.io.shards import delete_shard, shard_exists
-    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task}.yaml'
-    assert shard_exists(shard)
-    delete_shard(shard)
-    assert not shard_exists(shard)
-    return shard
+def _mark_stale(root: Path, task: str) -> str:
+    """Deja un documento stale por la puerta pública de sldb.api y devuelve su export id."""
+    from sldb.api import mark_document_stale
+    export_id = mark_document_stale(root / '.sldb', 'TaskCodeDoc', task)
+    assert _document_is_stale(root, export_id)
+    return export_id
 
 
-def _shard_present(shard: Path) -> bool:
-    from sldb.store.io.shards import shard_exists
-    return shard_exists(shard)
+def _document_is_stale(root: Path, export_id: str) -> bool:
+    from sldb.api import load_edge_index
+    return export_id in load_edge_index(root / '.sldb', include_linked=False).stale
 
 
 def _hand_edit_is_error(root: Path) -> None:
@@ -284,7 +279,7 @@ def _hand_edit_is_error(root: Path) -> None:
 def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # Store sin preparar: el indice de aristas de un documento atrasado (shard ausente)
-    shard = _delete_edges_shard(root, task_c)
+    stale_id = _mark_stale(root, task_c)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=2')
     assert status == 200
@@ -294,7 +289,7 @@ def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, s
     assert data['context']['relations_state']['estado'] == 'store_no_preparado'
     assert data['context']['incoming_relations'] is None
     # nada se escribio: ni el shard ni ningun otro archivo del store
-    assert not _shard_present(shard)
+    assert _document_is_stale(root, stale_id)
     assert _store_snapshot(root) == before
 
 
@@ -306,7 +301,7 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     task_d = ops.create_task_bundle(dict(
         title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
         implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
-    shard = _delete_edges_shard(root, task_d)
+    stale_id = _mark_stale(root, task_d)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
     assert status == 200
@@ -319,7 +314,7 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     assert data['context']['incoming_relations'] is None
     status, src = http_get(server, f'/api/workspace/source?id=TaskDoc:{task_a}')
     assert src['context']['relations_state']['estado'] == 'store_no_preparado'
-    assert not _shard_present(shard)
+    assert _document_is_stale(root, stale_id)
     assert _store_snapshot(root) == before
 
 

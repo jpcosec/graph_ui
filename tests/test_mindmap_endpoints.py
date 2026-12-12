@@ -498,7 +498,7 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
     persistence.save traduce el 'store not prepared' de sldb.api.read_store a 503
     store_no_preparado y no cambia ningún archivo de .sldb ni de .sldb_cache."""
     import hashlib
-    from sldb.api import open_store, store_is_prepared
+    from sldb.api import open_store, store_is_prepared, unprepare_store
 
     monkeypatch.setenv("GRAPH_UI_BACKEND", "local")
     store = tmp_path / ".sldb"
@@ -514,11 +514,7 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
                              "expected": doc["payload"], "payload": payload}],
                 "view": graph["view"], "viewRevision": graph["revision"]}
 
-        # Sin puerta publica en sldb.api para des-preparar: se borra el indice derivado.
-        index = store / "core" / "index.sqlite"
-        assert index.is_file()
-        for path in (index, index.with_name(index.name + "-wal"), index.with_name(index.name + "-shm")):
-            path.unlink(missing_ok=True)
+        unprepare_store(store)
         assert not store_is_prepared(store)
 
         def tree_state() -> dict:
@@ -531,8 +527,8 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
         assert data["ok"] is False and data["estado"] == "store_no_preparado", data
         assert "store not prepared" in data["error"] and data["completed"] == [], data
         assert tree_state() == before, "POST /api/save cambió archivos del store"
-        assert not index.exists() and not store_is_prepared(store)  # nada lo preparó
+        assert not store_is_prepared(store)  # nada lo preparó
     finally:
         env.stop()
     open_store(store)  # control: la apertura que sí prepara reconstruye el mismo store
-    assert store_is_prepared(store) and index.exists()
+    assert store_is_prepared(store)

@@ -104,19 +104,29 @@ def test_an_unimportable_model_is_reported_not_fatal(tmp_path):
     keeps the other models and carries the real error for the broken one."""
     store = tmp_path / ".sldb"
     _compile(store, tmp_path)
-    # El registro de modelos ya no es un YAML en disco: es el registro `store_index` de
-    # `core/index.sqlite`. Se reescribe su model_ref por la misma puerta de sldb.store.io
-    # que lo persiste (no hay operacion publica para registrar un modelo inexistente).
-    from sldb.store.io import load_store_index, save_store_index
-    store_index = load_store_index(store)
-    entry = next(m for m in store_index.models if m.name == "TaskDoc")
-    entry.model_ref = "nowhere_pkg.models:TaskDoc"
-    save_store_index(store, store_index)
+    # No hay operacion publica para reescribir el model_ref de un modelo ya registrado,
+    # pero si para registrar uno nuevo (sldb.api.add_model): se registra un modelo cuyo
+    # modulo vive en un archivo propio y despues se borra ese archivo, que es la rotura
+    # externa que deja un modelo no importable sin tocar el registro del store.
+    import sys
+    from sldb.api import add_model
+    module = tmp_path / "broken_models.py"
+    module.write_text(
+        "from pydantic import Field\n"
+        "from sldb import StructuredNLDoc\n\n\n"
+        "class BrokenDoc(StructuredNLDoc):\n"
+        "    __template__ = '# ⸢rev•title⸥'\n"
+        "    title: str = Field(description='Broken title.')\n",
+        encoding="utf-8")
+    add_model(store, "broken_models:BrokenDoc", str(tmp_path))
+    module.unlink()
+    sys.modules.pop("broken_models", None)  # en un proceso nuevo el import ya no lo encuentra
 
     models = {m["id"]: m for m in SldbAdapter(store).schema()}
-    assert "nowhere_pkg" in models["TaskDoc"]["import_error"]
-    assert models["TaskDoc"]["fields"] == []
+    assert "broken_models" in models["BrokenDoc"]["import_error"]
+    assert models["BrokenDoc"]["fields"] == []
     assert "import_error" not in models["BoardDoc"] and models["BoardDoc"]["fields"]
+    assert "import_error" not in models["TaskDoc"] and models["TaskDoc"]["fields"]
 
 
 def test_graph_ui_takes_pythonpath_from_the_cli_and_the_environment(tmp_path):
@@ -131,13 +141,15 @@ def test_graph_ui_takes_pythonpath_from_the_cli_and_the_environment(tmp_path):
 
 
 def test_a_prepared_store_is_recognized_without_yaml_index(tmp_path):
-    """Desde sldb 17e729e5c el índice vive en ``core/index.sqlite``: un store
-    preparado por ``init_store``/la compilación no tiene ningún índice YAML
-    en ``core/``, y aun así mindmap debe reconocerlo como store
-    en todos lados (``is_sldb_store``) y planificar contra él como existente."""
+    """Desde sldb 17e729e5c el índice derivado no es un YAML en disco: un store
+    preparado por ``init_store``/la compilación está preparado (lo que mira
+    ``store_is_prepared``) sin ningún índice YAML en ``core/``, y aun así mindmap
+    debe reconocerlo como store en todos lados (``is_sldb_store``) y planificar
+    contra él como existente."""
+    from sldb.api import store_is_prepared
     store = tmp_path / ".sldb"
     _compile(store, tmp_path)
-    assert (store / "core" / "index.sqlite").is_file()
+    assert store_is_prepared(store)
     assert not list((store / "core").glob("*.yaml"))
     assert adapter_mod.is_sldb_store(store)
     assert not adapter_mod.is_sldb_store(tmp_path)
