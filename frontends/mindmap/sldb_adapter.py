@@ -33,19 +33,16 @@ QUICK_CAPTURE_TITLE = "Captura rápida"
 
 
 def is_sldb_store(store: str | Path) -> bool:
-    """True cuando en esa ruta hay un store declarado (``store.yaml``).
+    """True cuando en esa ruta hay un store declarado, aunque todavía no tenga índice.
 
-    Es la única señal de «hay store» en todo mindmap: ``sldb.api`` expone
-    ``store_is_prepared`` (declarado y con el índice construido), pero ninguna
-    operación para preguntar si una ruta es un store sin más; y un store
-    recién clonado tiene ``store.yaml`` pero todavía no el índice derivado.
-    ``store.yaml`` es lo que escribe ``sldb.api.stores.init_store`` y lo que
-    esta UI ya miraba en ``_initialized``/``init_store``; desde sldb
-    17e729e5c el índice vive en ``core/index.sqlite``, así que ningún archivo
-    bajo ``core/`` sirve como señal. Si un store está *preparado* para leer
-    sin migrar lo decide ``sldb.api.read_store`` en cada lectura, no esto.
+    Es la única señal de «hay store» en todo mindmap y la responde sldb
+    (``sldb.api.store_exists``): un store recién clonado está declarado pero
+    sin el índice derivado. Si un store está *preparado* para leer sin migrar
+    lo decide ``sldb.api.read_store`` en cada lectura, no esto.
     """
-    return (Path(store) / "store.yaml").is_file()
+    from sldb.api import store_exists
+
+    return store_exists(Path(store))
 
 
 def id_prefix_candidate(model_name: str) -> str:
