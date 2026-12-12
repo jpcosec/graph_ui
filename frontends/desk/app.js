@@ -4,8 +4,10 @@
 // Screens live in board.js, task.js, drawer.js, inbox.js and agents.js; main.js starts it.
 'use strict';
 
-const INSPECT_BASE = 'http://127.0.0.1:8090/';
-const WORKBENCH_BASE = 'http://127.0.0.1:5174/';
+// External bases served by the server at /api/config (env-configurable there);
+// loadConfig fills these before the first render, so no URL is fixed here.
+let INSPECT_BASE = '';
+let WORKBENCH_BASE = '';
 const DISABLED_ACTIONS = [
   ['Iniciar ejecución', 'Llega con runtime dispatch (fábrica E3).'],
   ['Promover a atom', 'Requiere operación de graduación (no existe).'],
@@ -192,6 +194,18 @@ async function postJSON(url, body) {
 }
 
 // ------------------------------------------------------------------ loading
+async function loadConfig() {
+  try {
+    const config = await getJSON('/api/config');
+    const base = (url) => (typeof url === 'string' && url ? (url.endsWith('/') ? url : `${url}/`) : '');
+    INSPECT_BASE = base(config.inspect_url);
+    WORKBENCH_BASE = base(config.workbench_url);
+  } catch {
+    // Without the served config the external links keep an empty base; the
+    // rest of the shell still renders from its views.
+  }
+}
+
 async function loadDesks() {
   try {
     state.desks = await getJSON('/api/desks');

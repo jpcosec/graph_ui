@@ -44,6 +44,26 @@ SLDB_VIEWS = ('board', 'task')
 STATIC_SUFFIXES = {'.html', '.js', '.css'}
 INBOX_ACTIONS = {'/api/inbox/ack': 'ack', '/api/inbox/promote': 'promote'}
 MAX_BODY = 8192
+DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:5174/'
+DEFAULT_INSPECT_URL = 'http://127.0.0.1:8090/'
+
+
+def _base_url(value: str | None, default: str) -> str:
+    url = (value or default).rstrip()
+    return url if url.endswith('/') else f'{url}/'
+
+
+def ui_config() -> dict[str, str]:
+    """External bases the shell links to, configurable by environment.
+
+    ``DESK_UI_WORKBENCH_URL`` and ``DESK_UI_INSPECT_URL`` override the defaults
+    (the historical fixed bases), served at ``/api/config`` so no external URL
+    is baked into the static shell files.
+    """
+    return {
+        'workbench_url': _base_url(os.environ.get('DESK_UI_WORKBENCH_URL'), DEFAULT_WORKBENCH_URL),
+        'inspect_url': _base_url(os.environ.get('DESK_UI_INSPECT_URL'), DEFAULT_INSPECT_URL),
+    }
 
 
 class DeskUIError(Exception):
@@ -154,6 +174,8 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
             self.path = '/' + name
             return super().do_GET()
         try:
+            if route == '/api/config':
+                return self.json_response(ui_config())
             if route == '/api/desks':
                 return self.json_response(self.catalog.desks())
             if route.startswith('/api/view/'):

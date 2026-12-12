@@ -18,6 +18,7 @@ document.addEventListener('keydown', (event) => {
 
 (async function start() {
   document.getElementById('main').replaceChildren(h('p', { class: 'loading' }, 'Cargando el desk…'));
+  await loadConfig();
   await loadDesks();
   await loadViews();
   const { screen: name, params } = route();

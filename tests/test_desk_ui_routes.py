@@ -250,6 +250,23 @@ def test_shell_files_are_served_and_have_no_external_urls(server):
     assert status == 404
 
 
+def test_ui_config_serves_env_bases_with_current_defaults(server, monkeypatch):
+    _, base = server
+    monkeypatch.delenv('DESK_UI_WORKBENCH_URL', raising=False)
+    monkeypatch.delenv('DESK_UI_INSPECT_URL', raising=False)
+    status, data = _request(f'{base}/api/config')
+    assert status == 200
+    assert data == {'workbench_url': 'http://127.0.0.1:5174/', 'inspect_url': 'http://127.0.0.1:8090/'}
+    monkeypatch.setenv('DESK_UI_WORKBENCH_URL', 'http://127.0.0.1:9999/wb')
+    monkeypatch.setenv('DESK_UI_INSPECT_URL', 'http://127.0.0.1:8888/inspect/')
+    status, data = _request(f'{base}/api/config')
+    assert status == 200
+    assert data == {'workbench_url': 'http://127.0.0.1:9999/wb/', 'inspect_url': 'http://127.0.0.1:8888/inspect/'}
+    for name in ('app.js', 'index.html'):
+        text = (DESK_DIR / name).read_text(encoding='utf-8')
+        assert '127.0.0.1:5174' not in text and '127.0.0.1:8090' not in text, name
+
+
 # ---------------------------------------------------------------- inbox actions (UI05)
 @pytest.fixture
 def inbox_env(tmp_path, monkeypatch):

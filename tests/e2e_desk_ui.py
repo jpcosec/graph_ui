@@ -193,6 +193,10 @@ def test_task_page_sections_inheritance_and_advance(desk, browser_page):
     for item in view['validation']:
         expect(page.get_by_test_id('section-validation')).to_contain_text(item)
     expect(page.get_by_test_id('frontmatter')).to_contain_text(f"current_node: {view['current_node']}")
+    # The Workbench link points at the served base with this task as doc.
+    workbench_base = desk_serve.ui_config()['workbench_url']
+    expect(page.get_by_test_id('workbench-link')).to_have_attribute(
+        'href', f'{workbench_base}#/workbench?doc=TaskDoc%3A{second}&lens=fierros')
     _no_stitch(page)
 
     link = page.get_by_test_id('depends-link')
