@@ -1,5 +1,10 @@
 ---
-# unclear | suggestion
+sldb:
+  by: agent
+  at: '2026-12-12T21:48:26Z'
+  authority: generated
+  via: save_document_payload
+# unclear | suggestion | alert
 kind: unclear
 # e.g., other_repo
 sender_project: graph_ui
@@ -8,11 +13,15 @@ target_project: graph_ui
 # ISO 8601 timestamp
 created_at: '2026-12-09T17:02:53'
 # open | closed
-status: open
+status: closed
 # project identity that acknowledged the note
+acknowledged_by: graph_ui
 # ISO 8601 timestamp, set when acknowledged
+acknowledged_at: '2026-12-12T18:48:25'
 # why the note was acknowledged; empty when no reason was given
-ack_reason: ''
+ack_reason: El arranque sobre un store sin core/store_index.yaml quedó resuelto con
+  sldb.api.store_exists (b75c32a, antes bed1d4a). graph-ui --help y un puerto inválido
+  dan un mensaje legible (cd24f02).
 # conversation thread/message the note came from, e.g. #hilo/1234
 ---
 
