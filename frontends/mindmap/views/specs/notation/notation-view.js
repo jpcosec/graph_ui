@@ -8,6 +8,8 @@ import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from './notation-dr
 import {bestLayout, pathOf, POINT_SHAPES} from './notation-layout.mjs';
 import {glyphVars, paletteInk, themed, innerVars, containerOutline} from './notation-style.mjs';
 import {GlyphIcon, ShapeOutline, NotationLegend, useIcons} from './notation-style.js';
+import {exportSvg} from './notation-svg.mjs';
+import {exportHtml} from './notation-html.mjs';
 
 // Vista genérica de notación: dibuja un spec del store tal como lo resuelve
 // GET /api/notation/view (resolve_view de sldb.api.notations). Nada aquí distingue UML,
@@ -313,9 +315,29 @@ function NotationCanvas({skin, initialSpec}) {
   const ink = paletteInk(kb.documents.working.documents, state.view?.palette);
   const styledNodes = useMemo(() => flowNodes.map(n => ({...n, data: {...n.data, skin: skin || 'light', ink}})), [flowNodes, skin, ink]);
   const [hoveredEdge, setHoveredEdge] = useState(null);
+  const [exporting, setExporting] = useState(null);
+  const [exportError, setExportError] = useState(null);
 
   const choose = id => { setSpecId(id); try { localStorage.setItem(STORAGE_KEY, id); } catch {} };
   const view = state.view;
+  // Exportar (G-B2): el cliente genera con el mismo layout y la misma medida que la vista
+  // (canvasMeasure sobre este lienzo) y descarga el archivo; el HTML es autocontenido (notation-html.mjs).
+  const exportMode = async fmt => {
+    if (!view || exporting) return;
+    setExporting(fmt); setExportError(null);
+    try {
+      const el = canvasRef.current, box = el?.getBoundingClientRect();
+      const svg = await exportSvg(view, {elk: scene?.kind === 'graph' && !scene.lanes?.length ? await elkReady() : null,
+        measure: canvasMeasure(el || document.body), canvas: box ? {width: box.width, height: box.height} : {width: 1200, height: 900},
+        skin: skin || 'light', documents: kb.documents.working.documents});
+      const text = fmt === 'html' ? exportHtml(svg, {title: view.title, spec: current}) : svg;
+      const url = URL.createObjectURL(new Blob([text], {type: fmt === 'html' ? 'text/html' : 'image/svg+xml'}));
+      const a = document.createElement('a');
+      a.href = url; a.download = `${String(current || 'notacion').replace(/[^A-Za-z0-9._-]+/g, '-')}.${fmt}`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch (error) { setExportError(error?.message || 'No se pudo exportar el spec'); }
+    finally { setExporting(null); }
+  };
   return html`<div className="notation" aria-label="Vista de notación">
     <nav className="notation-catalog" aria-label="Specs del store">
       ${catalog.map(group => html`<section key=${group.category}><h3>${group.category}</h3><ul>
@@ -332,7 +354,10 @@ function NotationCanvas({skin, initialSpec}) {
           <button type="button" className="notation-actual-size" aria-pressed=${laneFit ? 'false' : 'true'} onClick=${() => setLaneFit(false)}>100 %</button>` : ''}
         ${!scene || scene.kind === 'graph' ? html`<button type="button" onClick=${() => fitAll()}>⛶ Ver todo</button>
           <button type="button" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
+        ${view ? html`<button type="button" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
+          <button type="button" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
       </div>
+      ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
       ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>

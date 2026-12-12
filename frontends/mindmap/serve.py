@@ -27,6 +27,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,6 +144,48 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             self.json_response(self.editor_store.notation_view(spec))
         except self.save_error as exc:
             self.json_response({'ok': False, 'error': str(exc)}, getattr(exc, 'status', 500))
+
+    def _api_notation_export(self):
+        """GET /api/notation/export?spec=<SpecDoc>&format=svg|html[&skin=light|dark]: el modo lector
+        autocontenido (notation-export.mjs corre exportSvg de G-B1 vía node, con el elkjs vendorizado;
+        el HTML envuelve el SVG con zoom/arrastre inline y se abre como file://, sin servidor).
+        Solo modo local, como /api/notation/view (resolve_view necesita el store en disco)."""
+        if self.backend_mode == 'remote':
+            return self.json_response({'ok': False, 'error': 'La exportación de notación solo existe en modo local: resolve_view necesita el store en disco.'}, 501)
+        query = parse_qs(urlparse(self.path).query)
+        spec = (query.get('spec') or [None])[0]
+        if not spec:
+            return self.json_response({'ok': False, 'error': 'spec es obligatorio'}, 400)
+        fmt = (query.get('format') or ['html'])[0]
+        if fmt not in ('svg', 'html'):
+            return self.json_response({'ok': False, 'error': 'format debe ser svg o html'}, 400)
+        skin = (query.get('skin') or ['light'])[0]
+        if skin not in ('light', 'dark'):
+            return self.json_response({'ok': False, 'error': 'skin debe ser light o dark'}, 400)
+        try:
+            view = self.editor_store.notation_view(spec)
+        except self.save_error as exc:
+            return self.json_response({'ok': False, 'error': str(exc)}, getattr(exc, 'status', 500))
+        node = shutil.which('node')
+        if not node:
+            return self.json_response({'ok': False, 'error': 'node no está en el PATH: la exportación corre exportSvg vía node.'}, 501)
+        script = MINDMAP_DIR / 'views' / 'specs' / 'notation' / 'notation-export.mjs'
+        try:
+            proc = subprocess.run([node, str(script), '--format', fmt, '--skin', skin, '--spec', spec],
+                                  input=json.dumps(view).encode(), capture_output=True, timeout=60)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return self.json_response({'ok': False, 'error': f'No se pudo exportar el spec: {exc}'}, 500)
+        if proc.returncode != 0:
+            detail = proc.stderr.decode(errors='replace').strip()
+            return self.json_response({'ok': False, 'error': detail or f'exportSvg salió con {proc.returncode}'}, 500)
+        filename = re.sub(r'[^A-Za-z0-9._-]+', '-', spec).strip('-') or 'notacion'
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/svg+xml; charset=utf-8' if fmt == 'svg' else 'text/html; charset=utf-8')
+        self.send_header('Content-Disposition', f'attachment; filename="{filename}.{fmt}"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(proc.stdout)))
+        self.end_headers()
+        self.wfile.write(proc.stdout)
 
     def _api_views(self, method, body):
         """/api/views*: projection views (mindmap.views_routes), local mode only like notation."""
@@ -328,6 +371,9 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             return
         if route == '/api/notation/view':
             self._api_notation_view()
+            return
+        if route == '/api/notation/export':
+            self._api_notation_export()
             return
         if route == '/api/views' or route.startswith('/api/views/'):
             self._api_views('GET', None)
