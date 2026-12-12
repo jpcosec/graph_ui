@@ -587,6 +587,14 @@ def main(argv=None):
     for root in reversed(roots):
         if root not in sys.path:
             sys.path.insert(0, root)
+    if argv and argv[0] in ('-h', '--help'):
+        print('uso: graph-ui [--pythonpath RUTA ...] [PUERTO]\n'
+              'Sirve graph_ui en http://127.0.0.1:PUERTO/ (8088 por defecto).\n'
+              'El store sale de SLDB_STORE.')
+        return 0
+    if argv and not argv[0].isdigit():
+        print(f'graph-ui: puerto inválido {argv[0]!r}; uso: graph-ui [PUERTO] (o --help)', file=sys.stderr)
+        raise SystemExit(2)
     port = int(argv[0]) if argv else 8088
     try:
         server = make_server(port)
