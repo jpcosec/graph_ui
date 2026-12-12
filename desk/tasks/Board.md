@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-12T23:35:34Z'
+  at: '2026-12-12T23:41:39Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -14,7 +14,6 @@ tasks:
 - desk/tasks/task-decisión-de-jp-el-workspace-de-graph-ui-edita-y-ancla-código-softfactory-k03-k05-k12-o-solo-muestra.md
 - desk/tasks/task-partition-lanes-toma-el-carril-de-la-caja-que-contiene-al-nodo.md
 - desk/tasks/task-las-vistas-drawer-e-inbox-de-graph-ui-siguen-mostrando-el-desk-despues-de-que-deskops-las-sirve-desd.md
-- desk/tasks/task-las-pruebas-y-fixtures-de-graph-ui-sincronizan-specs-con-una-notacion-explicita-ahora-que-sldb-no-tr.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -51,4 +50,3 @@ _Generated from the task references above._
 - Decisión de JP: ¿el workspace de graph_ui edita y ancla código (softfactory K03/K05/K12) o solo muestra el estado de los CodeAnchorDoc de sldb? [draft] - Una decisión escrita de JP, con una de tres opciones: (A) graph_ui solo muestra, en la vista inspect, los anclajes de código de un documento y su estado (intact/changed/lost) leyendo CodeAnchorDoc por la API de sldb, sin editar código; (B) además edita fragmentos de código anclados desde el workspace (K05), con escritura y reanclaje por sldb; (C) nada de código en graph_ui; el tema pasa a la UI de deskops o se descarta.
 - partition-lanes toma el carril de la caja que contiene al nodo [draft] - Que una notación con layout partition-lanes pueda declarar que el carril sale de la caja contenedora (layout.by: parent), y una spec de componentes con zonas se dibuje en carriles sin convertir nada.
 - las vistas drawer e inbox de graph_ui siguen mostrando el desk después de que deskops las sirve desde sus ViewDoc [draft] - Una prueba e2e que abra las vistas drawer e inbox de graph_ui sobre un desk sintético con candidatos y notas y compruebe que aparecen.
-- las pruebas y fixtures de graph_ui sincronizan specs con una notación explícita ahora que sldb no trae builtin [draft] - Que toda prueba o fixture de graph_ui que sincroniza una spec declare su notación, con notaciones sintéticas o sembradas desde specIR, y vuelvan a pasar.

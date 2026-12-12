@@ -74,3 +74,4 @@
 {"task_id": "task-la-vista-de-notacion-abre-un-nodo-y-navega-a-sus-refs-y-atoms", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-vista-de-notacion-relee-el-store-antes-de-resolver-la-vista", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-las-pruebas-y-fixtures-de-graph-ui-sincronizan-specs-con-una-notacion-explicita-ahora-que-sldb-no-tr", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
