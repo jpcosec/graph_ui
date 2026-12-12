@@ -68,6 +68,15 @@ def test_every_var_reference_is_defined_in_the_skins():
     assert not missing, f"var(--x) referenced but not defined by the skins: {missing}"
 
 
+def test_skin_selector_matches_any_container_not_only_root():
+    # El panel embebido pone data-skin en su contenedor, no en <html>: el
+    # selector tiene que valer para cualquier elemento con el atributo.
+    for name in ("light", "dark"):
+        text = (SKINS_DIR / f"{name}.css").read_text(encoding="utf-8")
+        assert f"[data-skin={name}]" in text, f"{name}.css sin selector [data-skin={name}]"
+        assert f":root[data-skin={name}]" not in text, f"{name}.css sigue atado a :root"
+
+
 def test_class_slots_and_fallback_slots_are_in_range():
     text = (MINDMAP / "shared" / "classes.mjs").read_text(encoding="utf-8")
     slots = [int(n) for n in re.findall(r'slot\s*:\s*(\d+)', text)]

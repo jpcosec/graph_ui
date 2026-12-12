@@ -2,7 +2,9 @@
    change. Class-identity slots are recolored (lighter/more saturated) so
    each hue still reads on a dark surface; the slot -> class mapping itself
    lives in shared/classes.mjs, not here. */
-:root[data-skin=dark]{
+/* Sin :root: casa el <html> del shell y el contenedor de un panel
+   embebido (embed/notation.js), y los tokens se heredan a sus descendientes. */
+[data-skin=dark]{
   color-scheme:dark;
 
   /* Surfaces */

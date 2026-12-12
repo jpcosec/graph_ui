@@ -26,11 +26,18 @@
 // Opciones:
 //   baseUrl  origen/prefijo del servidor de graph_ui ('' = mismo origen).
 //   spec     SpecDoc (o ViewDoc) a mostrar al montar; sin él manda lo último
-//            elegido en este navegador (kb-notation-spec), como en el shell.
+//            elegido en este navegador, como en el shell.
 //   view     alias de spec: un ViewDoc a dibujar al montar.
-//   theme    'light' | 'dark': se aplica como data-skin en <html> (los tokens
-//            de skin cuelgan de ahí) y como colorMode de React Flow; sin él se
-//            respeta el data-skin que ya tenga la página.
+//   theme    'light' | 'dark': se aplica como data-skin en el contenedor (los
+//            tokens de skin cuelgan de cualquier elemento con data-skin, no
+//            solo de <html>) y como colorMode de React Flow; sin él se respeta
+//            el data-skin que ya tenga el contenedor o la página. Nunca se
+//            toca el <html> de la anfitriona.
+//   storageKey  prefijo de las claves de localStorage de esta instancia
+//            (default 'kb', las claves de siempre de graph_ui:
+//            kb-notation-spec, kb-notation-minimap, kb-projection…). Dos
+//            paneles en la misma página pasan prefijos distintos para no
+//            pisarse el spec elegido ni las demás preferencias.
 //
 // La vista es de solo lectura (nodesConnectable=false, sin diálogos de
 // edición): montar no abre ninguna superficie de escritura.
@@ -60,12 +67,17 @@ function ensureStyles(viewContext) {
 
 const roots = new WeakMap();
 
-export function mount(container, {baseUrl = '', spec, view, theme} = {}) {
+export function mount(container, {baseUrl = '', spec, view, theme, storageKey = 'kb'} = {}) {
   if (!container) throw new Error('mount: falta el contenedor donde montar la vista de notación');
   if (roots.has(container)) unmount(container);
-  const skin = SKINS.includes(theme) ? theme : (SKINS.includes(document.documentElement.dataset.skin) ? document.documentElement.dataset.skin : 'light');
-  // Los tokens de skin cuelgan de :root[data-skin]: sin ese atributo no hay colores.
-  document.documentElement.dataset.skin = skin;
+  const prefix = typeof storageKey === 'string' && storageKey ? storageKey : 'kb';
+  const skin = SKINS.includes(theme) ? theme
+    : (SKINS.includes(container.dataset.skin) ? container.dataset.skin
+    : (SKINS.includes(document.documentElement.dataset.skin) ? document.documentElement.dataset.skin : 'light'));
+  // Los tokens cuelgan de [data-skin]: alcanza con ponerlo en el contenedor y
+  // se heredan a todo el panel; el <html> de la anfitriona queda intacto.
+  const prevSkin = container.dataset.skin;
+  container.dataset.skin = skin;
   const viewContext = createViewContext(baseUrl || '');
   ensureStyles(viewContext);
   container.textContent = '';
@@ -75,9 +87,9 @@ export function mount(container, {baseUrl = '', spec, view, theme} = {}) {
   const prevDisplay = container.style.display, prevFlexDirection = container.style.flexDirection;
   if (getComputedStyle(container).display !== 'flex') { container.style.display = 'flex'; container.style.flexDirection = 'column'; }
   const root = createRoot(container);
-  roots.set(container, {root, prevDisplay, prevFlexDirection});
+  roots.set(container, {root, prevDisplay, prevFlexDirection, prevSkin});
   root.render(
-    html`<${ViewContext.Provider} value=${viewContext}><${SourceProvider} request=${viewContext.request}><${notationView.component} skin=${skin} initialSpec=${view || spec || undefined}/></${SourceProvider}></${ViewContext.Provider}>`
+    html`<${ViewContext.Provider} value=${viewContext}><${SourceProvider} request=${viewContext.request} storageKey=${prefix}><${notationView.component} skin=${skin} storageKey=${prefix} initialSpec=${view || spec || undefined}/></${SourceProvider}></${ViewContext.Provider}>`
   );
   return {unmount: () => unmount(container)};
 }
@@ -90,4 +102,5 @@ export function unmount(container) {
   container.textContent = '';
   container.style.display = entry.prevDisplay;
   container.style.flexDirection = entry.prevFlexDirection;
+  if (entry.prevSkin === undefined) delete container.dataset.skin; else container.dataset.skin = entry.prevSkin;
 }

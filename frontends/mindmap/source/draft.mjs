@@ -6,16 +6,16 @@ import {slugify, quickPayload, quickCapturable, quickId} from '../shared/documen
 
 export const DRAFT_KEY = 'kb-brainstorm-draft-v1';
 
-export function readDraft() {
+export function readDraft(key = DRAFT_KEY) {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : null;
     return Array.isArray(parsed?.ideas) ? parsed.ideas : null;
   } catch { return null; }
 }
 
-export function writeDraft(ideas) {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify({ideas, savedAt: Date.now()}));
+export function writeDraft(ideas, key = DRAFT_KEY) {
+  localStorage.setItem(key, JSON.stringify({ideas, savedAt: Date.now()}));
 }
 
 export const IDEA_EMOJIS = ['💡', '📌', '🔍', '🧠', '🌱', '⚡', '🎯', '❓'];

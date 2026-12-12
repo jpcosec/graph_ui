@@ -5,9 +5,10 @@ import {readDraft, writeDraft, brainstormIssues, brainstormToSource} from './dra
 // plan+compile conversion into real SLDB documents. Moved out of the
 // Brainstorm tree view's own state (state + convert()); messages/texts stay
 // in the view, this only returns structured results.
-export function useDraftFacet(request, models, documents) {
-  const [ideas, setIdeas] = useState(() => readDraft() || []);
-  useEffect(() => { writeDraft(ideas); }, [ideas]);
+export function useDraftFacet(request, models, documents, storageKey = 'kb') {
+  const draftKey = `${storageKey}-brainstorm-draft-v1`;
+  const [ideas, setIdeas] = useState(() => readDraft(draftKey) || []);
+  useEffect(() => { writeDraft(ideas, draftKey); }, [ideas, draftKey]);
 
   const issues = brainstormIssues(ideas, models.models);
   const pending = ideas.filter(i => !i.convertedDocId).length;

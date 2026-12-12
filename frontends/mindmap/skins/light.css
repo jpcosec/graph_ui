@@ -2,7 +2,10 @@
    byte-identical to the pre-skin baseline (before tokens were extracted).
    Do not "improve" these values without also regenerating the pixel
    baseline in /tmp/kbshots/base. */
-:root[data-skin=light]{
+/* Sin :root: el selector casa tanto el <html> del shell como el contenedor
+   de un panel embebido (embed/notation.js pone data-skin en el contenedor),
+   y los tokens se heredan a sus descendientes. */
+[data-skin=light]{
   color-scheme:light;
 
   /* Surfaces */

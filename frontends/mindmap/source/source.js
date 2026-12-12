@@ -9,11 +9,14 @@ const SourceContext = createContext(null);
 // Composes the data facets (documents/models/draft/projections) behind a
 // single context so App (and any future view) consumes one source layer
 // instead of owning fetch/mutation state itself.
-export function SourceProvider({request, children}) {
+// storageKey es el prefijo de las claves de localStorage de esta instancia
+// ('kb' por defecto = las claves de siempre de graph_ui; un panel embebido
+// pasa el suyo para no pisar a la anfitriona ni a otro panel).
+export function SourceProvider({request, storageKey = 'kb', children}) {
   const documents = useDocumentsFacet(request);
   const models = useModelsFacet(request, documents);
-  const draft = useDraftFacet(request, models, documents);
-  const projections = useProjectionsFacet(documents);
+  const draft = useDraftFacet(request, models, documents, storageKey);
+  const projections = useProjectionsFacet(documents, storageKey);
 
   useEffect(() => { documents.reload(); }, [documents.reload]);
 

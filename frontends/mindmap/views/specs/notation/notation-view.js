@@ -16,8 +16,11 @@ import {exportHtml} from './notation-html.mjs';
 // statechart o secuencia: la forma viene del glifo y el trazo del link. El
 // layout lo calcula ELK (notation-layout.mjs, jerárquico), nunca coordenadas del
 // store: posiciones y plegado son estado de la superficie (contrato §7).
-const STORAGE_KEY = 'kb-notation-spec';
-const MINIMAP_KEY = 'kb-notation-minimap';
+// Claves por instancia: el prefijo es `kb` en graph_ui (las claves de
+// siempre) y el que pasa mount() en un panel embebido (storageKey), para que
+// dos paneles en la misma página no se pisen el spec ni el minimapa.
+const specKeyFor = prefix => `${prefix}-notation-spec`;
+const minimapKeyFor = prefix => `${prefix}-notation-minimap`;
 // MiniMap de React Flow: 200x150 abajo a la derecha, a 15 px del borde.
 const MINIMAP = {width: 200, height: 150, margin: 15};
 const FIT_PADDING = 0.03, FIT_MARGIN = 16;
@@ -218,7 +221,9 @@ function edgesOf(edges, selected, hovered, setHovered, skin = 'light') {
   });
 }
 
-function NotationCanvas({skin, initialSpec}) {
+function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
+  const prefix = storageKey || 'kb';
+  const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
   const {request} = useViewContext();
   const kb = useSource();
   const catalog = useMemo(() => specCatalog(kb.documents.working.documents), [kb.documents.working.documents]);

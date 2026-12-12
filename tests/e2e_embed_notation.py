@@ -62,6 +62,70 @@ def _start_server(store, port=PORT):
     raise AssertionError("el servidor del editor nunca respondió")
 
 
+def test_two_embedded_panels_keep_their_theme_and_spec_without_touching_html():
+    if sync_playwright is None:
+        pytest.skip("playwright no está instalado")
+    server = _start_server(_store())
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 1400, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            page.route("**/host.html*", lambda route: route.fulfill(
+                content_type="text/html", body=HOST.read_text(encoding="utf-8")))
+            page.goto(f"http://127.0.0.1:{PORT}/host.html?spec=state.diagram-sync-lifecycle&theme=dark&storageKey=panel-a")
+            page.wait_for_selector("#embed .notation-canvas .glyph", timeout=20000)
+            page.wait_for_timeout(700)
+
+            # Segundo panel en la misma página: tema y prefijo propios.
+            page.evaluate("""() => {
+              const div = document.createElement('div');
+              div.id = 'embed-b'; div.style.height = '600px';
+              document.body.appendChild(div);
+              window.__mountB = window.__mountNotation(div, {
+                spec: 'class.sldb-models', theme: 'light', storageKey: 'panel-b'});
+            }""")
+            page.wait_for_selector('#embed-b [data-doc="SpecNodeDoc:class.sldb-models.SpecDoc"]', timeout=20000)
+            page.wait_for_timeout(700)
+
+            # El tema vive en cada contenedor; el <html> de la anfitriona no cambia.
+            skins = page.evaluate("""() => ({
+              html: document.documentElement.dataset.skin || null,
+              a: document.getElementById('embed').dataset.skin,
+              b: document.getElementById('embed-b').dataset.skin,
+              panelA: getComputedStyle(document.querySelector('#embed .notation-catalog')).getPropertyValue('--surface-panel').trim(),
+              panelB: getComputedStyle(document.querySelector('#embed-b .notation-catalog')).getPropertyValue('--surface-panel').trim(),
+            })""")
+            assert skins == {"html": None, "a": "dark", "b": "light", "panelA": "#1a2233", "panelB": "#fff"}, skins
+            assert page.locator('#embed [data-doc="SpecNodeDoc:state.diagram-sync-lifecycle.syncing"]').count() == 1
+
+            # Cada panel elige un spec distinto y ambos quedan activos a la vez:
+            # ninguno pisa al otro, y nada se escribió en las claves `kb-` de siempre.
+            page.locator('#embed [data-spec="class.sldb-models"]').click()
+            page.locator('#embed-b [data-spec="state.diagram-sync-lifecycle"]').click()
+            page.wait_for_selector('#embed [data-doc="SpecNodeDoc:class.sldb-models.SpecDoc"]', timeout=20000)
+            page.wait_for_selector('#embed-b [data-doc="SpecNodeDoc:state.diagram-sync-lifecycle.syncing"]', timeout=20000)
+            page.locator("#embed .notation-minimap-toggle").click()
+            page.wait_for_timeout(300)
+            stored = page.evaluate("""() => Object.fromEntries(
+              Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]))""")
+            assert stored.get("panel-a-notation-spec") == "class.sldb-models", stored
+            assert stored.get("panel-b-notation-spec") == "state.diagram-sync-lifecycle", stored
+            assert stored.get("panel-a-notation-minimap") == "1", stored
+            assert "panel-b-notation-minimap" not in stored, stored
+            assert "panel-a-brainstorm-draft-v1" in stored and "panel-b-brainstorm-draft-v1" in stored, stored
+            assert not [k for k in stored if k.startswith("kb-")], stored
+            assert page.locator("#embed .notation-catalog button.active").get_attribute("data-spec") == "class.sldb-models"
+            assert page.locator("#embed-b .notation-catalog button.active").get_attribute("data-spec") == "state.diagram-sync-lifecycle"
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
 def test_embedded_notation_view_lists_draws_switches_and_fits_without_shell():
     if sync_playwright is None:
         pytest.skip("playwright no está instalado")

@@ -7,7 +7,8 @@
      de @xyflow/react también la enlaza la anfitriona; las hojas propias de
      la vista (skins y notation.css) las inyecta mount() desde baseUrl.
      Parámetros opcionales de la query para reutilizar el fixture:
-     ?baseUrl=<origen de graph_ui>&spec=<SpecDoc o ViewDoc>&theme=light|dark -->
+     ?baseUrl=<origen de graph_ui>&spec=<SpecDoc o ViewDoc>&theme=light|dark&storageKey=<prefijo>
+     (mount queda en window.__mountNotation para montar un segundo panel) -->
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,10 +22,12 @@
 const params = new URLSearchParams(location.search);
 const baseUrl = params.get('baseUrl') || '';
 const {mount} = await import((baseUrl || '') + '/embed/notation.js');
+window.__mountNotation = mount;
 window.__notationEmbed = mount(document.getElementById('embed'), {
   baseUrl,
   spec: params.get('spec') || 'state.diagram-sync-lifecycle',
   theme: params.get('theme') || 'light',
+  storageKey: params.get('storageKey') || undefined,
 });
 </script>
 </body></html>
