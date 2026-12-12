@@ -362,6 +362,18 @@ test('G-D: la spec de actividad de 13 nodos no pasa del tope de corridas de ELK 
   assert.ok(elk.runs <= 56, `corridas de ELK: ${elk.runs}`);
 });
 
+test('el flujo no se pliega en dos columnas (wrapping) mientras se lea en una sola', async () => {
+  // Cadena de flujo con salidas que convergen en un único fin: el candidato con wrapping da más
+  // zoom en un lienzo panorámico, pero parte la cadena en dos columnas y ELK rodea el diagrama
+  // con las aristas al fin. Sin wrapping y legible, ese candidato va primero.
+  const scene = buildScene(flowView);
+  const fake = {layout: async graph => (graph.layoutOptions['elk.layered.wrapping.strategy']
+    ? {width: 400, height: 300, children: [], edges: []} : {width: 700, height: 500, children: [], edges: []})};
+  const best = await bestLayout(fake, scene, {measure, canvas: {width: 1200, height: 900}});
+  assert.ok(best.candidate.ordered && !best.candidate.options?.['elk.layered.wrapping.strategy'], JSON.stringify(best.candidate));
+  assert.ok(best.zoom >= legibleZoom, `zoom ${best.zoom}`);
+});
+
 test('G-D: una spec que ya sale bien conserva el candidato de mayor zoom (no se corta en el primero limpio)', async () => {
   const scene = buildScene(containerView(['a', 'b', 'c', 'd']));
   // El primer candidato es limpio y legible pero ancho; el tercero encuadra mejor: gana el de más zoom.

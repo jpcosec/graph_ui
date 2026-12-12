@@ -1,0 +1,715 @@
+{
+ "spec": "SpecDoc:activity.reader-converging",
+ "title": "Actividad sintética con decisiones que convergen en un único fin",
+ "diagram_type": "activity",
+ "style": null,
+ "notation": "NotationDoc:activity",
+ "palette": "",
+ "level": "types",
+ "layout": {
+  "kind": "graph",
+  "direction": "TB"
+ },
+ "nodes": [
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.inicio",
+   "element": "inicio",
+   "title": "Inicio",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "decidir_1"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Inicio",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.decidir_1",
+   "element": "decidir_1",
+   "title": "¿primera?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "sí": "cierre_1",
+     "no": "decidir_2"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿primera?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.cierre_1",
+   "element": "cierre_1",
+   "title": "Cierre 1",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Cierre 1",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.decidir_2",
+   "element": "decidir_2",
+   "title": "¿segunda?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "sí": "cierre_2",
+     "no": "decidir_3"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿segunda?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.cierre_2",
+   "element": "cierre_2",
+   "title": "Cierre 2",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Cierre 2",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.decidir_3",
+   "element": "decidir_3",
+   "title": "¿tercera?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "sí": "cierre_3",
+     "no": "decidir_4"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿tercera?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.cierre_3",
+   "element": "cierre_3",
+   "title": "Cierre 3",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Cierre 3",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.decidir_4",
+   "element": "decidir_4",
+   "title": "¿cómo sigue?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "a": "vía_1",
+     "b": "vía_2",
+     "c": "vía_3"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿cómo sigue?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.vía_1",
+   "element": "vía_1",
+   "title": "Vía 1",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Vía 1",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.vía_2",
+   "element": "vía_2",
+   "title": "Vía 2",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Vía 2",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.vía_3",
+   "element": "vía_3",
+   "title": "Vía 3",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "fin"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Vía 3",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.fin",
+   "element": "fin",
+   "title": "Fin del trámite",
+   "kind": "",
+   "collection": "steps",
+   "data": {},
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Fin del trámite",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.__initial",
+   "element": "__initial",
+   "title": "start",
+   "kind": "start",
+   "collection": "steps",
+   "data": {
+    "initial": true
+   },
+   "glyph": "GlyphDoc:activity.start",
+   "shape": "filled-circle",
+   "function": "start",
+   "label": "",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-converging.__final",
+   "element": "__final",
+   "title": "end",
+   "kind": "end",
+   "collection": "steps",
+   "data": {
+    "final": true
+   },
+   "glyph": "GlyphDoc:activity.end",
+   "shape": "bullseye",
+   "function": "end",
+   "label": "",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  }
+ ],
+ "links": [
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.__initial",
+   "target": "SpecNodeDoc:activity.reader-converging.inicio",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.01-__initial__next__inicio",
+   "order": 1,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.inicio",
+   "target": "SpecNodeDoc:activity.reader-converging.decidir_1",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.02-inicio__next__decidir_1",
+   "order": 2,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_1",
+   "target": "SpecNodeDoc:activity.reader-converging.cierre_1",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.03-decidir_1__branch__cierre_1",
+   "order": 3,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_1",
+   "target": "SpecNodeDoc:activity.reader-converging.decidir_2",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.04-decidir_1__branch__decidir_2",
+   "order": 4,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.cierre_1",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.05-cierre_1__next__fin",
+   "order": 5,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_2",
+   "target": "SpecNodeDoc:activity.reader-converging.cierre_2",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.06-decidir_2__branch__cierre_2",
+   "order": 6,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_2",
+   "target": "SpecNodeDoc:activity.reader-converging.decidir_3",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.07-decidir_2__branch__decidir_3",
+   "order": 7,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.cierre_2",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.08-cierre_2__next__fin",
+   "order": 8,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_3",
+   "target": "SpecNodeDoc:activity.reader-converging.cierre_3",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.09-decidir_3__branch__cierre_3",
+   "order": 9,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_3",
+   "target": "SpecNodeDoc:activity.reader-converging.decidir_4",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.10-decidir_3__branch__decidir_4",
+   "order": 10,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.cierre_3",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.11-cierre_3__next__fin",
+   "order": 11,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_4",
+   "target": "SpecNodeDoc:activity.reader-converging.vía_1",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.12-decidir_4__branch__vía_1",
+   "order": 12,
+   "condition": "",
+   "data": {
+    "branch": "a"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[a]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_4",
+   "target": "SpecNodeDoc:activity.reader-converging.vía_2",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.13-decidir_4__branch__vía_2",
+   "order": 13,
+   "condition": "",
+   "data": {
+    "branch": "b"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[b]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.decidir_4",
+   "target": "SpecNodeDoc:activity.reader-converging.vía_3",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-converging.14-decidir_4__branch__vía_3",
+   "order": 14,
+   "condition": "",
+   "data": {
+    "branch": "c"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[c]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.vía_1",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.15-vía_1__next__fin",
+   "order": 15,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.vía_2",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.16-vía_2__next__fin",
+   "order": 16,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.vía_3",
+   "target": "SpecNodeDoc:activity.reader-converging.fin",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.17-vía_3__next__fin",
+   "order": 17,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-converging.fin",
+   "target": "SpecNodeDoc:activity.reader-converging.__final",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-converging.18-fin__next____final",
+   "order": 18,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  }
+ ],
+ "fragments": [],
+ "skipped": [],
+ "gaps": [],
+ "legend": {
+  "glyphs": [
+   {
+    "glyph": "GlyphDoc:activity.start",
+    "title": "Start",
+    "shape": "filled-circle",
+    "function": "start",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.end",
+    "title": "End",
+    "shape": "bullseye",
+    "function": "end",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.decision",
+    "title": "Decision",
+    "shape": "diamond",
+    "function": "decision",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.merge",
+    "title": "Merge",
+    "shape": "diamond",
+    "function": "merge",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.action",
+    "title": "Action",
+    "shape": "rounded-box",
+    "function": "action",
+    "style": {}
+   }
+  ],
+  "links": [
+   {
+    "link": "LinkDoc:activity.next",
+    "title": "Flow",
+    "relation": "next",
+    "draw": "line",
+    "line": "solid",
+    "source_end": "none",
+    "target_end": "open-arrow",
+    "color": null
+   },
+   {
+    "link": "LinkDoc:activity.branch",
+    "title": "Branch",
+    "relation": "branch",
+    "draw": "line",
+    "line": "solid",
+    "source_end": "none",
+    "target_end": "open-arrow",
+    "color": null
+   }
+  ],
+  "kinds": []
+ }
+}

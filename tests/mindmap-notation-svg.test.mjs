@@ -187,6 +187,43 @@ test('actividad con cadena hacia adelante: la cadena queda en orden y ninguna ar
   for (let i = 1; i < ys.length; i++) assert.ok(ys[i] >= ys[i - 1], `${chain[i]} (y=${ys[i]}) va antes que ${chain[i - 1]} (y=${ys[i - 1]})`);
 });
 
+// La forma real que las fixtures anteriores no tenían: todas las salidas laterales y finales de la
+// cadena de decisiones convergen en UN único fin. La cadena tiene que quedar en una sola columna
+// (orden monótono sobre el eje del flujo y desvío lateral acotado) y ninguna arista puede rodear
+// el diagrama (perímetro de sus extremos más el margen declarado).
+test('actividad con salidas convergentes: la cadena no se parte en dos columnas y ninguna arista rodea el diagrama', {skip: !elk && 'elkjs no está instalado'}, async () => {
+  const view = fixture('notation-view-activity-converging.json');
+  const svg = await exportSvg(view, {measure, elk});
+  validSvg(svg);
+  const boxes = new Map(nodesOf(svg, 'nv-node', 'data-id').map(({key, a}) => [key,
+    {x: Number(a['data-x']), y: Number(a['data-y']), width: Number(a['data-w']), height: Number(a['data-h'])}]));
+  const edges = [...svg.matchAll(/<g class="nv-edge"([^>]*)><path d="([^"]*)"/g)].map(m => ({
+    a: Object.fromEntries([...m[1].matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])),
+    points: [...m[2].matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => ({x: Number(x), y: Number(y)}))}));
+  assert.equal(edges.length, view.links.length);
+  for (const {a, points} of edges) {
+    const src = boxes.get(a['data-source']), dst = boxes.get(a['data-target']);
+    assert.ok(src && dst && points.length >= 2, a['data-edge']);
+    const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
+    const perimeter = 2 * ((Math.max(src.x + src.width, dst.x + dst.width) - Math.min(src.x, dst.x))
+      + (Math.max(src.y + src.height, dst.y + dst.height) - Math.min(src.y, dst.y)));
+    assert.ok(length <= perimeter + EDGE_MARGIN,
+      `${a['data-edge']}: ${length.toFixed(0)} > perímetro ${perimeter.toFixed(0)} + ${EDGE_MARGIN}`);
+  }
+  const el = id => boxes.get(`SpecNodeDoc:activity.reader-converging.${id}`);
+  const chain = ['__initial', 'inicio', 'decidir_1', 'decidir_2', 'decidir_3', 'decidir_4', 'fin', '__final'];
+  const chainBoxes = chain.map(el);
+  assert.ok(chainBoxes.every(b => b), `cadena presente: ${chain}`);
+  // Eje del flujo: el que más separa el primer y el último eslabón de la cadena.
+  const cx = b => b.x + b.width / 2, cy = b => b.y + b.height / 2;
+  const alongX = Math.abs(cx(chainBoxes.at(-1)) - cx(chainBoxes[0])) > Math.abs(cy(chainBoxes.at(-1)) - cy(chainBoxes[0]));
+  const along = chainBoxes.map(alongX ? cx : cy), across = chainBoxes.map(alongX ? cy : cx);
+  const step = Math.sign(along.at(-1) - along[0]) || 1;
+  for (let i = 1; i < along.length; i++) assert.ok(step * along[i] >= step * along[i - 1], `${chain[i]} va antes que ${chain[i - 1]} sobre el eje del flujo`);
+  const lateral = Math.max(...across) - Math.min(...across);
+  assert.ok(lateral <= 200, `la cadena se parte en columnas: desvío lateral ${lateral.toFixed(0)} px en ${chain.join(',')}`);
+});
+
 test('el texto se escapa: un rótulo con < & " no rompe el SVG', async () => {
   const view = {...activity, nodes: activity.nodes.map(n => (n.doc === 'S.a' ? {...n, label: 'a<b & "c"'} : n))};
   const svg = await exportSvg(view, {measure});

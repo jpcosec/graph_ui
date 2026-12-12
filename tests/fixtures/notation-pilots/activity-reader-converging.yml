@@ -1,0 +1,70 @@
+id: activity.reader-converging
+title: "Actividad sintética con decisiones que convergen en un único fin"
+type: activity
+version: "0.1"
+
+data:
+  start: inicio
+
+  steps:
+    inicio:
+      label: Inicio
+      next: decidir_1
+
+    decidir_1:
+      label: "¿primera?"
+      kind: decision
+      branches:
+        "sí": cierre_1
+        "no": decidir_2
+
+    cierre_1:
+      label: Cierre 1
+      next: fin
+
+    decidir_2:
+      label: "¿segunda?"
+      kind: decision
+      branches:
+        "sí": cierre_2
+        "no": decidir_3
+
+    cierre_2:
+      label: Cierre 2
+      next: fin
+
+    decidir_3:
+      label: "¿tercera?"
+      kind: decision
+      branches:
+        "sí": cierre_3
+        "no": decidir_4
+
+    cierre_3:
+      label: Cierre 3
+      next: fin
+
+    decidir_4:
+      label: "¿cómo sigue?"
+      kind: decision
+      branches:
+        "a": vía_1
+        "b": vía_2
+        "c": vía_3
+
+    vía_1:
+      label: Vía 1
+      next: fin
+
+    vía_2:
+      label: Vía 2
+      next: fin
+
+    vía_3:
+      label: Vía 3
+      next: fin
+
+    fin:
+      label: Fin del trámite
+
+  end: fin

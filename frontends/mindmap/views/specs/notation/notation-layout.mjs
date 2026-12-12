@@ -610,7 +610,7 @@ const usable = (scene, candidates) => (scene.diagramType === 'deployment'
   ? candidates.filter(c => !c.ordered && !c.options?.['elk.layered.wrapping.strategy']) : candidates);
 
 async function bestIn(elk, scene, {measure, canvas, candidates}) {
-  let best = null, bestOrdered = null;
+  let best = null, bestOrdered = null, bestFlow = null;
   for (const candidate of usable(scene, candidates)) {
     const built = elkGraph(scene, {measure, ...candidate});
     let result;
@@ -624,9 +624,16 @@ async function bestIn(elk, scene, {measure, canvas, candidates}) {
     const better = (a, b) => !b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom + 1e-6);
     if (better(layout, best)) best = layout;
     if (candidate.ordered && better(layout, bestOrdered)) bestOrdered = layout;
+    // La columna del flujo ordenada y sin plegar (wrapping): ver la elección al volver.
+    if (candidate.ordered && !candidate.options?.['elk.layered.wrapping.strategy'] && better(layout, bestFlow)) bestFlow = layout;
     // No se corta en el primer candidato limpio: el puntaje premia el que mejor encuadra (más zoom) y cortar
     // antes cambiaba el layout de specs que ya salían bien. El ahorro está en los pases de rescate (allIn).
   }
+  // El flujo principal no se pliega en dos columnas mientras se lea en una sola: con todas las
+  // salidas convergiendo en un único fin, el wrapping parte la cadena en columnas y ELK rodea el
+  // diagrama con las aristas que van al fin, aunque ese candidato encuadre mejor. Si la columna
+  // única no llega a leerse, el plegado sigue rescatando vía bestOrdered/best.
+  if (bestFlow && bestFlow.zoom >= legibleZoom && bestFlow.issues.total <= best.issues.total) return bestFlow;
   return bestOrdered && bestOrdered.zoom >= legibleZoom && bestOrdered.issues.total <= best.issues.total ? bestOrdered : best;
 }
 
