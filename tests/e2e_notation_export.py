@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from e2e_notation_legibility import _serve, sync_playwright
+from notation_sync import sync_specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "notation-activity" / "activity-lanes.yml"
@@ -37,7 +38,7 @@ def store(tmp_path_factory):
     root = tmp_path_factory.mktemp("notation-export")
     shutil.copy(FIXTURE, root / FIXTURE.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", "--spec", FIXTURE.name, "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, [FIXTURE])
     return root / ".sldb"
 
 

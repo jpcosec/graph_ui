@@ -403,7 +403,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
         ${!current && kb.documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${kb.documents.error}</p></div>`
-          : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --store .sldb</code>.</p></div>`
+          : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
           : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
           : state.phase === 'loading' || !scene ? html`<div className="state"><p>Resolviendo la notación…</p></div>`
           : scene.kind === 'lanes' ? html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`

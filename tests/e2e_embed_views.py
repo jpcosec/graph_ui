@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from notation_sync import sync_specs
+
 ROOT = Path(__file__).resolve().parents[1]
 MINDMAP = ROOT / "frontends" / "mindmap"
 PILOTS = ROOT / "tests" / "fixtures" / "notation-pilots"
@@ -52,8 +54,7 @@ def _store():
     pilots = [PILOTS / "state-diagram-sync-lifecycle.yml", PILOTS / "class-sldb-models.yml"]
     for pilot in pilots:
         shutil.copy(pilot, root / pilot.name)
-    subprocess.run(["sldb", "notations", "sync", *[a for p in pilots for a in ("--spec", p.name)], "--store", ".sldb"],
-                   cwd=root, check=True, capture_output=True)
+    sync_specs(root, pilots)
     # El workspace lee el índice preparado y nunca lo reconstruye (ver
     # workspace_routes): sin esto /api/workspace/nodes responde store_no_preparado.
     subprocess.run(["sldb", "stores", "update"], cwd=root, check=True, capture_output=True)

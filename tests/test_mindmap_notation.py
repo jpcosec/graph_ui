@@ -20,6 +20,8 @@ import pytest
 
 from sldb.api.notations import resolve_view
 
+from notation_sync import sync_specs
+
 MINDMAP = Path(__file__).resolve().parents[1] / "frontends/mindmap"
 PILOTS = Path(__file__).resolve().parent / "fixtures/notation-pilots"
 STATECHART = "state.diagram-sync-lifecycle"
@@ -40,8 +42,7 @@ def store(tmp_path_factory):
     for pilot in pilots:
         shutil.copy(pilot, root / pilot.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for p in pilots for a in ("--spec", p.name)], "--store", ".sldb"],
-                   cwd=root, check=True, capture_output=True)
+    sync_specs(root, pilots)
     return root / ".sldb"
 
 

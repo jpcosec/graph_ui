@@ -33,6 +33,8 @@ from pathlib import Path
 
 import pytest
 
+from notation_sync import sync_specs
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # pragma: no cover
@@ -133,7 +135,7 @@ def _store(root: Path, pilots: list[str]) -> Path:
     for pilot in pilots:
         shutil.copy(PILOTS / pilot, root / pilot)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for p in pilots for a in ("--spec", p)], "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, pilots)
     return root / ".sldb"
 
 

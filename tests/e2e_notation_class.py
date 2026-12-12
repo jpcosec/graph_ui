@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from e2e_notation_legibility import FRAMED, _measure, _round_two, _serve, assert_nodes_framed, sync_playwright
+from notation_sync import sync_specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "notation-class"
@@ -53,7 +54,7 @@ def store(tmp_path_factory):
     for spec in specs:
         shutil.copy(spec, root / spec.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for s in specs for a in ("--spec", s.name)], "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, specs)
     return root / ".sldb"
 
 
@@ -209,7 +210,7 @@ def packages_store(tmp_path_factory):
     root = tmp_path_factory.mktemp("packages")
     shutil.copy(PACKAGES / "class.packages.yml", root / "class.packages.yml")
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", "--spec", "class.packages.yml", "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, [PACKAGES / "class.packages.yml"])
     return root / ".sldb"
 
 

@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from e2e_notation_legibility import _serve, sync_playwright
+from notation_sync import sync_specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "notation-sequence"
@@ -103,7 +104,7 @@ def store(tmp_path_factory):
     for spec in specs:
         shutil.copy(spec, root / spec.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for s in specs for a in ("--spec", s.name)], "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, specs)
     return root / ".sldb"
 
 

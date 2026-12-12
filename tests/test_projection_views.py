@@ -17,6 +17,8 @@ import pytest
 
 from mindmap.projection_views import ViewError, evaluate_view
 
+from notation_sync import sync_specs
+
 MINDMAP = Path(__file__).resolve().parents[1] / "frontends/mindmap"
 PILOTS = Path(__file__).resolve().parent / "fixtures/notation-pilots"
 INHERITS = {"nodes": [{"model": "SpecNodeDoc", "where": ""}], "relations": ["inherits"]}
@@ -26,7 +28,7 @@ def _store(root: Path, pilots: list[str]) -> Path:
     for pilot in pilots:
         shutil.copy(PILOTS / pilot, root / pilot)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for p in pilots for a in ("--spec", p)], "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, pilots)
     return root / ".sldb"
 
 

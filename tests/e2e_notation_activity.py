@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from e2e_notation_legibility import _measure, _round_two, _serve, sync_playwright
+from notation_sync import sync_specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "notation-activity"
@@ -123,7 +124,7 @@ def store(tmp_path_factory):
     for spec in specs:
         shutil.copy(spec, root / spec.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for s in specs for a in ("--spec", s.name)], "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, specs)
     return root / ".sldb"
 
 
@@ -221,7 +222,7 @@ def flow_store(tmp_path_factory):
     root = tmp_path_factory.mktemp("activity-flow")
     shutil.copy(FLOW_FIXTURE, root / FLOW_FIXTURE.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", "--spec", FLOW_FIXTURE.name, "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, [FLOW_FIXTURE])
     return root / ".sldb"
 
 

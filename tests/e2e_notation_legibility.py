@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pytest
 
+from notation_sync import sync_specs
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # pragma: no cover
@@ -168,7 +170,7 @@ def store(tmp_path_factory):
     for spec in (FIXTURE, DENSE, ACTIVITY):
         shutil.copy(spec, root / spec.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", "--spec", FIXTURE.name, "--spec", DENSE.name, "--spec", ACTIVITY.name, "--store", ".sldb"], cwd=root, check=True, capture_output=True)
+    sync_specs(root, [FIXTURE, DENSE, ACTIVITY])
     return root / ".sldb"
 
 

@@ -21,6 +21,16 @@ const doc = name => `SpecNodeDoc:${SPEC}.${name}`;
 // Lo que declara el fixture: core > billing > Invoice, Payment; core > identity > User; shared > AuditLog.
 const CONTAINS = {core: ['billing', 'identity'], billing: ['Invoice', 'Payment'], identity: ['User'], shared: ['AuditLog']};
 
+// sldb ya no trae notaciones builtin: la del tipo del spec la pone specIR
+// (default_notation_for_spec, como en specIR 25017be); graph_ui no es dueño de notaciones.
+function specirNotation(specPath) {
+  const py = process.env.PYTHON || 'python3';
+  const run = spawnSync(py, ['-c', "import sys;from specir.own_notations import default_notation_for_spec;print(default_notation_for_spec(sys.argv[1]))", specPath], {encoding: 'utf8'});
+  assert.ok(!run.error, `python no está disponible: ${run.error}`);
+  assert.equal(run.status, 0, `specir no resolvió la notación: ${run.stderr}`);
+  return run.stdout.trim();
+}
+
 function sldb(args, cwd) {
   const run = spawnSync('sldb', args, {cwd, encoding: 'utf8'});
   assert.ok(!run.error, `sldb no está disponible: ${run.error}`);
@@ -33,7 +43,7 @@ function resolvedView() {
   try {
     copyFileSync(FIXTURE, join(root, 'class.packages.yml'));
     sldb(['stores', 'init', '--path', root], root);
-    sldb(['notations', 'sync', '--spec', 'class.packages.yml', '--store', '.sldb'], root);
+    sldb(['notations', 'sync', '--spec', 'class.packages.yml', '--notation', specirNotation(FIXTURE), '--store', '.sldb'], root);
     return JSON.parse(sldb(['notations', 'view', SPEC, '--store', '.sldb'], root));
   } finally {
     rmSync(root, {recursive: true, force: true});

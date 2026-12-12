@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from notation_sync import sync_specs
+
 MINDMAP = Path(__file__).parents[1] / "frontends" / "mindmap"
 PILOTS = Path(__file__).resolve().parent / "fixtures" / "notation-pilots"
 MATRIX = PILOTS / "matrix.quotation-view.yml"
@@ -42,8 +44,7 @@ def _store(pilots=None):
     for pilot in pilots:
         shutil.copy(pilot, root / pilot.name)
     subprocess.run(["sldb", "stores", "init", "--path", str(root)], check=True, capture_output=True)
-    subprocess.run(["sldb", "notations", "sync", *[a for p in pilots for a in ("--spec", p.name)], "--store", ".sldb"],
-                   cwd=root, check=True, capture_output=True)
+    sync_specs(root, pilots)
     return root / ".sldb"
 
 

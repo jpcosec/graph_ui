@@ -3,3 +3,6 @@
 # needs structuredLanguageDB>=0.1.13, which is not on PyPI.
 structuredLanguageDB @ git+https://github.com/jpcosec/sldb@main
 deskops @ git+https://github.com/jpcosec/opsys@main
+# Las pruebas que sincronizan specs pasan la notación de specIR por tipo
+# (tests/notation_sync.py): sldb ya no trae notaciones builtin.
+specir @ git+https://github.com/jpcosec/specir@main
