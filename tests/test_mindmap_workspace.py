@@ -215,9 +215,11 @@ def test_workspace_node_success(test_env, server):
 
 def _store_snapshot(root):
     import hashlib
+    # El -shm de WAL cambia con cada lectura (contadores de memoria compartida), sin ser
+    # estado del store: fuera del snapshot; el index.sqlite si va hasheado.
     return {
         str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted((root / '.sldb').rglob('*')) if p.is_file()
+        for p in sorted((root / '.sldb').rglob('*')) if p.is_file() and not p.name.endswith('-shm')
     }
 
 
@@ -250,13 +252,39 @@ def test_workspace_cycle_and_2hops_real_edges(test_env, server):
     assert _store_snapshot(root) == before
 
 
+def _delete_edges_shard(root: Path, task: str) -> Path:
+    """Borra el shard de aristas de un documento: desde la sqlite de sldb es un registro de
+    `core/index.sqlite` nombrado por su ruta virtual, no un YAML en disco. Sin puerta
+    publica en sldb.api para esto, se borra el registro por su nombre."""
+    from sldb.api import StoreLocation
+    from sldb.store.io.shards import delete_shard, shard_exists
+    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task}.yaml'
+    assert shard_exists(shard)
+    delete_shard(shard)
+    assert not shard_exists(shard)
+    return shard
+
+
+def _shard_present(shard: Path) -> bool:
+    from sldb.store.io.shards import shard_exists
+    return shard_exists(shard)
+
+
+def _hand_edit_is_error(root: Path) -> None:
+    """Declara en el store que editar un documento a mano es error (`policy:` de store.yaml):
+    sin esa declaracion sldb absorbe la edicion externa al abrir el store y el documento
+    nunca queda stale, que es el estado que estas pruebas ejercitan."""
+    import yaml
+    store_yaml = root / '.sldb' / 'store.yaml'
+    declaration = yaml.safe_load(store_yaml.read_text(encoding='utf-8')) or {}
+    declaration.setdefault('policy', {})['TaskCodeDoc'] = {'data-mutation': 'error'}
+    store_yaml.write_text(yaml.safe_dump(declaration, allow_unicode=True, sort_keys=False), encoding='utf-8')
+
+
 def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # Store sin preparar: el indice de aristas de un documento atrasado (shard ausente)
-    from sldb.api import StoreLocation
-    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task_c}.yaml'
-    assert shard.is_file()
-    shard.unlink()
+    shard = _delete_edges_shard(root, task_c)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=2')
     assert status == 200
@@ -266,7 +294,7 @@ def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, s
     assert data['context']['relations_state']['estado'] == 'store_no_preparado'
     assert data['context']['incoming_relations'] is None
     # nada se escribio: ni el shard ni ningun otro archivo del store
-    assert not shard.exists()
+    assert not _shard_present(shard)
     assert _store_snapshot(root) == before
 
 
@@ -278,10 +306,7 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     task_d = ops.create_task_bundle(dict(
         title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
         implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
-    from sldb.api import StoreLocation
-    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{task_d}.yaml'
-    assert shard.is_file()
-    shard.unlink()
+    shard = _delete_edges_shard(root, task_d)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
     assert status == 200
@@ -294,7 +319,7 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     assert data['context']['incoming_relations'] is None
     status, src = http_get(server, f'/api/workspace/source?id=TaskDoc:{task_a}')
     assert src['context']['relations_state']['estado'] == 'store_no_preparado'
-    assert not shard.exists()
+    assert not _shard_present(shard)
     assert _store_snapshot(root) == before
 
 
@@ -319,6 +344,7 @@ def test_workspace_ambiguous_name_resolution(test_env, server):
 def test_workspace_broken_ir_keeps_graph(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # Escribir documento con frontmatter pero sin headings requeridos para que document_ir falle de forma natural (validation error)
+    _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_b}.md'
     broken_doc.write_text(f'''---
 id: {task_b}
@@ -487,6 +513,7 @@ def test_workspace_broken_and_healthy_docs_coexistence(test_env, server):
         title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
         implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
     # Corromper task_c en disco
+    _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'
     broken_doc.write_text('---\nid: invalid\nstatus: active\n---\nSin titulo\n', encoding='utf-8')
 
@@ -532,6 +559,7 @@ def test_workspace_relations_state_scoped_like_the_graph(test_env, server):
         implementation_path='D', validation=['pytest'], done_when='D lista',
         depends_on=[task_a])).task_id
     # Edición externa de task_c: desde sldb GO04 deja stale su documento (su nodo sigue en el índice).
+    _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'
     broken_doc.write_text('---\nid: invalid\nstatus: active\n---\nSin titulo\n', encoding='utf-8')
     stale_c = f'TaskCodeDoc:{task_c}'

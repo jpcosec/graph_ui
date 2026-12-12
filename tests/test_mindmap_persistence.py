@@ -81,18 +81,19 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     .sldb_cache ni el archivo de vista."""
     import hashlib
     from sldb.api import store_is_prepared
-    from sldb.store.io.utils import yaml_dump
-    from sldb.api import StoreLocation
 
     sldb_dir = Path(store.store)
     assert store_is_prepared(sldb_dir)
-    legacy = StoreLocation.at(sldb_dir).semantic_index_path()
-    legacy.write_text(yaml_dump(StoreLocation.at(sldb_dir).load_semantic_index().model_dump(mode='json')), encoding='utf-8')
+    # Sin puerta publica en sldb.api para des-preparar: se borra el indice derivado.
+    index = sldb_dir / 'core' / 'index.sqlite'
+    assert index.is_file()
+    for path in (index, index.with_name(index.name + '-wal'), index.with_name(index.name + '-shm')):
+        path.unlink(missing_ok=True)
     assert not store_is_prepared(sldb_dir)
 
     def tree_state():
         return {str(p): (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
-                for p in sorted(store.root.rglob('*')) if p.is_file()}
+                for p in sorted(store.root.rglob('*')) if p.is_file() and not p.name.endswith('-shm')}
 
     before = tree_state()
     with pytest.raises(persistence.SaveError) as error:
@@ -100,4 +101,4 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     assert error.value.status == 503 and error.value.estado == 'store_no_preparado'
     assert 'store not prepared' in str(error.value)
     assert tree_state() == before
-    assert legacy.exists() and not store_is_prepared(sldb_dir)
+    assert not index.exists() and not store_is_prepared(sldb_dir)

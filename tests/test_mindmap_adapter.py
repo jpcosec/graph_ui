@@ -1,7 +1,6 @@
 """Tests del adaptador único de SLDB (paso 2 del plan de finalización)."""
 import importlib.util
 import json
-import re
 from pathlib import Path
 
 MINDMAP = Path(__file__).parents[1] / "frontends" / "mindmap"
@@ -105,11 +104,14 @@ def test_an_unimportable_model_is_reported_not_fatal(tmp_path):
     keeps the other models and carries the real error for the broken one."""
     store = tmp_path / ".sldb"
     _compile(store, tmp_path)
-    index = store / "core" / "store_index.yaml"
-    text = index.read_text(encoding="utf-8")
-    broken = re.sub(r"model_ref: \S+:TaskDoc", "model_ref: nowhere_pkg.models:TaskDoc", text)
-    assert broken != text
-    index.write_text(broken, encoding="utf-8")
+    # El registro de modelos ya no es un YAML en disco: es el registro `store_index` de
+    # `core/index.sqlite`. Se reescribe su model_ref por la misma puerta de sldb.store.io
+    # que lo persiste (no hay operacion publica para registrar un modelo inexistente).
+    from sldb.store.io import load_store_index, save_store_index
+    store_index = load_store_index(store)
+    entry = next(m for m in store_index.models if m.name == "TaskDoc")
+    entry.model_ref = "nowhere_pkg.models:TaskDoc"
+    save_store_index(store, store_index)
 
     models = {m["id"]: m for m in SldbAdapter(store).schema()}
     assert "nowhere_pkg" in models["TaskDoc"]["import_error"]
@@ -128,14 +130,15 @@ def test_graph_ui_takes_pythonpath_from_the_cli_and_the_environment(tmp_path):
     assert serve.import_roots(["8088"], {}) == ([], ["8088"])
 
 
-def test_a_prepared_store_is_recognized_without_store_index_yaml(tmp_path):
+def test_a_prepared_store_is_recognized_without_yaml_index(tmp_path):
     """Desde sldb 17e729e5c el índice vive en ``core/index.sqlite``: un store
-    preparado por ``init_store``/la compilación no tiene
-    ``core/store_index.yaml``, y aun así mindmap debe reconocerlo como store
+    preparado por ``init_store``/la compilación no tiene ningún índice YAML
+    en ``core/``, y aun así mindmap debe reconocerlo como store
     en todos lados (``is_sldb_store``) y planificar contra él como existente."""
     store = tmp_path / ".sldb"
     _compile(store, tmp_path)
-    assert not (store / "core" / "store_index.yaml").exists()
+    assert (store / "core" / "index.sqlite").is_file()
+    assert not list((store / "core").glob("*.yaml"))
     assert adapter_mod.is_sldb_store(store)
     assert not adapter_mod.is_sldb_store(tmp_path)
 

@@ -178,8 +178,9 @@ def get(server, path):
 
 
 def _is_cache(path) -> bool:
-    """`.sldb_cache/` es cache derivada (H11 la escribe en lecturas), no estado del store ni de los documentos."""
-    return '.sldb_cache' in Path(str(path)).parts
+    """`.sldb_cache/` es cache derivada (H11 la escribe en lecturas), no estado del store ni de los documentos.
+    El `-shm` de WAL idem: memoria compartida de la sqlite, cambia en cada lectura sin ser estado."""
+    return '.sldb_cache' in Path(str(path)).parts or Path(str(path)).name.endswith('-shm')
 
 
 def full_state(root: Path) -> dict:
@@ -593,6 +594,10 @@ def hook(event, args):
         elif isinstance(path, (str, bytes, os.PathLike)) and str(path).endswith('.md'):
             emit('open_read_md', str(path))
     elif event in EVENTS:
+        # Un mkdir sobre un directorio ya existente es un no-op (el de exist_ok que sldb
+        # hace al abrir su sqlite en cada hilo): no cuenta como efecto de escritura.
+        if event == 'os.mkdir' and args and os.path.isdir(args[0]):
+            return
         emit(event, [str(a) for a in args])
 
 sys.addaudithook(hook)
@@ -750,13 +755,10 @@ def test_frontends_do_not_import_sldb_internal_readers():
 
 
 def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, monkeypatch):
-    """Un store con layout no canonico (lo que sldb.store.migration._already_canonical rechaza:
-    el indice semantico de archivo unico, anterior al sharding, sigue presente) no se migra en un
+    """Un store sin el indice derivado `core/index.sqlite` no se prepara en un
     GET: /api/workspace/nodes y /api/workspace/explorer responden 503 con el texto de sldb y ningun
     archivo bajo .sldb cambia de sha256 ni de mtime."""
     from sldb.api import open_store, store_is_prepared
-    from sldb.store.io.utils import yaml_dump
-    from sldb.api import StoreLocation
 
     monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     monkeypatch.delenv('WORKSPACE_EXPLORER_ROOTS', raising=False)
@@ -769,16 +771,17 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
     try:
         assert store_is_prepared(store)
         assert get(srv.url, '/api/workspace/nodes')[0] == 200  # preparado: el listado funciona
-        # Layout previo al sharding del indice semantico (PLAN 15 capa 5): el indice real del
-        # store, en su archivo unico. _already_canonical lo rechaza y open_store lo migraria.
-        legacy = StoreLocation.at(store).semantic_index_path()
-        assert not legacy.exists()
-        legacy.write_text(yaml_dump(StoreLocation.at(store).load_semantic_index().model_dump(mode='json')), encoding='utf-8')
-        assert not store_is_prepared(store)
+        # Sin puerta publica en sldb.api para dejar un store sin indice, se borra el
+        # derivado `core/index.sqlite` (y su wal/shm): eso es lo que store_is_prepared mira.
+        index = store / 'core' / 'index.sqlite'
+        assert index.is_file()
+        for path in (index, index.with_name(index.name + '-wal'), index.with_name(index.name + '-shm')):
+            path.unlink(missing_ok=True)
+        assert not index.exists() and not store_is_prepared(store)
 
         def store_state() -> dict:
             return {str(p.relative_to(store)): (sha(p.read_bytes()), p.stat().st_mtime_ns)
-                    for p in sorted(store.rglob('*')) if p.is_file()}
+                    for p in sorted(store.rglob('*')) if p.is_file() and not p.name.endswith('-shm')}
 
         for url in ('/api/workspace/nodes', '/api/workspace/explorer'):
             before = store_state()
@@ -787,12 +790,12 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
             assert data['ok'] is False and data['estado'] == 'store_no_preparado', data
             assert 'store not prepared' in data['error'], data
             assert store_state() == before, f'GET {url} cambio archivos bajo .sldb'
-        assert legacy.exists() and not store_is_prepared(store)  # nada lo migro
+        assert not index.exists() and not store_is_prepared(store)  # nada lo preparo
     finally:
         srv.close()
-    # control: la apertura que si migra (open_store) prepara el mismo store
+    # control: la apertura que si prepara (open_store) reconstruye el mismo store
     open_store(store)
-    assert store_is_prepared(store) and not legacy.exists()
+    assert store_is_prepared(store) and index.exists()
 
 
 def test_real_process_listing_get_writes_nothing_and_sees_other_process_changes(env, tmp_path):
