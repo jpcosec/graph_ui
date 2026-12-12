@@ -207,7 +207,6 @@ include:
   - desk/tasks/task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento.md
   - desk/tasks/task-el-panel-embebido-lleva-el-tema-y-el-localstorage-con-alcance-a-su-contenedor.md
   - desk/tasks/task-las-demas-vistas-de-mindmap-tambien-se-montan-embebidas-con-mount.md
-  - desk/tasks/task-graph-ui-exporta-un-html-autocontenido-del-modo-lector-que-se-abre-sin-servidor.md
   - desk/tasks/task-las-pruebas-de-workspace-de-graph-ui-des-preparan-el-store-y-dejan-documentos-stale-con-sldb-api-sin.md
 - model: RuleDoc
   paths:

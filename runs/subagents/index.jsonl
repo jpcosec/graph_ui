@@ -61,3 +61,4 @@
 {"task_id": "task-graph-ui-reconoce-un-store-preparado-sin-buscar-core-store-index-yaml-que-sldb-ya-no-escribe", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-vista-de-notacion-de-graph-ui-se-monta-en-cualquier-pagina-con-mount-contenedor-opciones-sin-el-c", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-pruebas-de-workspace-de-graph-ui-preparan-y-ensucian-el-store-con-el-layout-sqlite-de-sldb-no-co", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-graph-ui-exporta-un-html-autocontenido-del-modo-lector-que-se-abre-sin-servidor", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
