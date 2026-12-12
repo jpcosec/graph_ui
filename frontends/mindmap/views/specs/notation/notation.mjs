@@ -19,6 +19,31 @@ const UNCATEGORIZED = 'Sin categoría';
 // `category` van en su propio grupo. Dentro de un grupo, por `nav` y luego título.
 export const VIEWS_GROUP = 'Vistas';
 export const isViewRef = id => String(id || '').startsWith('ViewDoc:');
+
+// La dirección abre la spec: /specs/notation?spec=<id> (como las demás vistas
+// toman su ruta). Solo esa ruta lee/escribe el parámetro: un panel embebido en
+// una página anfitriona no le roba su ?spec= ni le reescribe la URL — ahí manda
+// el `spec` de mount() (initialSpec). Orden al montar: dirección > initialSpec
+// > última elegida (localStorage); el id que no está en el catálogo se salta.
+export const NOTATION_ROUTE = '/specs/notation';
+export const isNotationRoute = pathname => {
+  const path = String(pathname || '');
+  return path === NOTATION_ROUTE || path.endsWith(NOTATION_ROUTE);
+};
+export function specFromRoute(pathname, search) {
+  if (!isNotationRoute(pathname)) return null;
+  return new URLSearchParams(search || '').get('spec') || null;
+}
+export function resolveSpecId(ids, candidates = []) {
+  const list = ids || [];
+  for (const candidate of candidates) if (candidate && list.includes(candidate)) return candidate;
+  return list[0] || null;
+}
+export function urlWithSpec(href, id) {
+  const url = new URL(href);
+  if (id) url.searchParams.set('spec', id); else url.searchParams.delete('spec');
+  return url.pathname + url.search + url.hash;
+}
 export function specCatalog(documents) {
   const docs = (documents || []).filter(Boolean);
   const specs = docs.filter(d => d.model_name === 'SpecDoc').map(d => {

@@ -3,7 +3,7 @@ import {ReactFlow, ReactFlowProvider, Controls, MiniMap, Handle, Position, useRe
 import {html} from '../../../shared/html.js';
 import {useViewContext} from '../../../shell/view-context.js';
 import {useSource} from '../../../source/source.js';
-import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale} from './notation.mjs';
+import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale, specFromRoute, isNotationRoute, resolveSpecId, urlWithSpec} from './notation.mjs';
 import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from './notation-draw.mjs';
 import {bestLayout, pathOf, POINT_SHAPES} from './notation-layout.mjs';
 import {glyphVars, paletteInk, themed, innerVars, containerOutline} from './notation-style.mjs';
@@ -228,9 +228,12 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const kb = useSource();
   const catalog = useMemo(() => specCatalog(kb.documents.working.documents), [kb.documents.working.documents]);
   const specIds = catalog.flatMap(g => g.specs.map(s => s.id));
-  // initialSpec (quien monta la vista, p. ej. embed/notation.js) manda sobre lo último elegido en este navegador.
-  const [specId, setSpecId] = useState(() => initialSpec || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
-  const current = specIds.includes(specId) ? specId : specIds[0] || null;
+  // La dirección manda: /specs/notation?spec=<id> abre esa spec (enlazable en
+  // una nota, exportable en lote). Sin parámetro —o embebida, donde la URL es
+  // de la anfitriona— manda initialSpec (quien monta la vista, p. ej.
+  // embed/notation.js) y luego lo último elegido en este navegador.
+  const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
+  const current = resolveSpecId(specIds, [specId]);
   const [state, setState] = useState({phase: 'idle', view: null, error: null});
   const {fitView, setViewport, getNodes, getNodesBounds} = useReactFlow();
   const nodesMeasured = useNodesInitialized();
@@ -323,7 +326,25 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState(null);
 
-  const choose = id => { setSpecId(id); try { localStorage.setItem(STORAGE_KEY, id); } catch {} };
+  // Cambiar de spec actualiza la dirección (con pushState: atrás/adelante
+  // vuelven a cada spec), solo en la ruta de la vista: un panel embebido no
+  // reescribe la URL de la página anfitriona.
+  const choose = id => {
+    setSpecId(id);
+    try { localStorage.setItem(STORAGE_KEY, id); } catch {}
+    try { if (isNotationRoute(location.pathname)) history.pushState(null, '', urlWithSpec(location.href, id)); } catch {}
+  };
+  // Atrás/adelante: la dirección vuelve a nombrar su spec.
+  useEffect(() => {
+    const onPopState = () => {
+      const fromRoute = specFromRoute(location.pathname, location.search);
+      if (!fromRoute) return;
+      setSpecId(fromRoute);
+      try { localStorage.setItem(STORAGE_KEY, fromRoute); } catch {}
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [STORAGE_KEY]);
   const view = state.view;
   // Exportar (G-B2): el cliente genera con el mismo layout y la misma medida que la vista
   // (canvasMeasure sobre este lienzo) y descarga el archivo; el HTML es autocontenido (notation-html.mjs).
