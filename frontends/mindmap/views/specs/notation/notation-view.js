@@ -370,7 +370,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
         ${group.specs.map(s => html`<li key=${s.id}><button type="button" className=${s.id === current ? 'active' : ''} aria-current=${s.id === current ? 'true' : undefined}
           title=${s.summary || s.title} data-spec=${s.id} data-kind=${s.kind} onClick=${() => choose(s.id)}><strong>${s.nav}</strong><small>${s.kind === 'view' ? 'vista' : s.diagramType}${s.notation ? '' : ' · sin notación'}</small></button></li>`)}
       </ul></section>`)}
-      ${state.view?.legend ? html`<${NotationLegend} legend=${state.view.legend} skin=${skin || 'light'} ink=${ink} notation=${state.view.notation}/>` : ''}
+      ${state.view?.legend ? html`<${NotationLegend} legend=${state.view.legend} nodes=${state.view.nodes || []} skin=${skin || 'light'} ink=${ink} notation=${state.view.notation}/>` : ''}
     </nav>
     <div className="notation-main">
       <div className="notation-bar" role="toolbar" aria-label="Herramientas de la vista">

@@ -139,6 +139,21 @@ const terminal = end => (TERMINALS.includes(end) ? end : null);
 // Trazo de un link (LinkDoc.line); el mismo en el diagrama y en la muestra de la leyenda.
 export const dash = line => (line === 'dashed' ? '6 4' : line === 'dotted' ? '2 3' : undefined);
 
+// Leyenda visible: el rótulo de cada kind es su `label` de style.kinds cuando
+// el resolver lo trae (si no, su nombre técnico), y un glifo que usan todos
+// los nodos no aparece — no distingue nada. Sin nodos no hay evidencia de
+// que un glifo sea común y la leyenda queda como viene.
+export function visibleLegend(legend, nodes) {
+  const glyphs = legend?.glyphs || [], links = legend?.links || [], kinds = legend?.kinds || [];
+  const list = nodes || [];
+  const common = list.length && list.every(n => n?.glyph && n.glyph === list[0].glyph) ? list[0].glyph : null;
+  return {
+    glyphs: common ? glyphs.filter(g => g.glyph !== common) : glyphs,
+    links,
+    kinds: kinds.map(k => ({...k, title: k.label || k.title || k.kind})),
+  };
+}
+
 // Escena: nodos con su contenedor (draw: nest → el destino vive dentro del
 // origen), aristas dibujables y avisos. Un link cuyo `draw` no está soportado
 // se dibuja como línea y se avisa; nunca se descarta en silencio.

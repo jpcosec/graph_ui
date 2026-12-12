@@ -2,7 +2,7 @@
 import {useEffect, useState} from 'react';
 import {html} from '../../../shared/html.js';
 import {OUTLINES, OUTLINE_SHAPES, glyphVars, iconKey, themed} from './notation-style.mjs';
-import {TERMINALS, dash} from './notation.mjs';
+import {TERMINALS, dash, visibleLegend} from './notation.mjs';
 
 // La punta de un extremo, con el mismo <marker> que usa el diagrama (TerminalDefs).
 const marker = end => (TERMINALS.includes(end) ? `url(#nv-${end})` : undefined);
@@ -38,9 +38,10 @@ export function ShapeOutline({shape}) {
 }
 
 // Leyenda de la notación (legend del resolver, ya resuelta): glifo -> forma, color, ícono, rótulo;
-// relación -> trazo y color; kinds con estilo del spec o de la paleta.
-export function NotationLegend({legend, skin, ink, notation}) {
-  const glyphs = legend?.glyphs || [], links = legend?.links || [], kinds = legend?.kinds || [];
+// relación -> trazo y color; kinds con estilo del spec o de la paleta. visibleLegend pone el label
+// de cada kind como rótulo y retira el glifo que usan todos los nodos (no distingue nada).
+export function NotationLegend({legend, skin, ink, notation, nodes}) {
+  const {glyphs, links, kinds} = visibleLegend(legend, nodes);
   const icons = useIcons([...glyphs.map(g => g.style?.icon), ...kinds.map(k => k.icon)]);
   if (!glyphs.length && !links.length && !kinds.length) return '';
   const swatch = (shape, style) => html`<span className=${'legend-swatch glyph shape-' + shape} style=${glyphVars(style, skin, ink)}>
@@ -51,7 +52,7 @@ export function NotationLegend({legend, skin, ink, notation}) {
         data-fill=${themed(g.style?.fill, skin) || ''} data-stroke=${themed(g.style?.stroke, skin) || ''} data-icon=${g.style?.icon || ''}>
       ${swatch(g.shape, g.style)}<${GlyphIcon} icons=${icons} name=${g.style?.icon}/><span className="legend-title">${g.title}</span><small>${g.shape}</small></li>`)}
     ${kinds.map(k => html`<li key=${'kind:' + k.kind} className="legend-kind" data-kind=${k.kind} data-fill=${themed(k.fill, skin) || ''}>
-      ${swatch(k.shape || 'box', k)}<${GlyphIcon} icons=${icons} name=${k.icon}/><span className="legend-title">${k.kind}</span><small>kind</small></li>`)}
+      ${swatch(k.shape || 'box', k)}<${GlyphIcon} icons=${icons} name=${k.icon}/><span className="legend-title">${k.title}</span><small>kind</small></li>`)}
     ${links.map(l => html`<li key=${l.link} className="legend-link" data-link=${l.link} data-color=${themed(l.color, skin) || ''}>
       <svg className="legend-line" width="34" height="14" aria-hidden="true"><line x1="3" y1="7" x2="31" y2="7"
         style=${{stroke: themed(l.color, skin) || 'var(--edge)'}} strokeDasharray=${dash(l.line)}
