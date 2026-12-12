@@ -216,12 +216,13 @@ function edgesOf(edges, selected, hovered, setHovered, skin = 'light') {
   });
 }
 
-function NotationCanvas({skin}) {
+function NotationCanvas({skin, initialSpec}) {
   const {request} = useViewContext();
   const kb = useSource();
   const catalog = useMemo(() => specCatalog(kb.documents.working.documents), [kb.documents.working.documents]);
   const specIds = catalog.flatMap(g => g.specs.map(s => s.id));
-  const [specId, setSpecId] = useState(() => { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } });
+  // initialSpec (quien monta la vista, p. ej. embed/notation.js) manda sobre lo último elegido en este navegador.
+  const [specId, setSpecId] = useState(() => initialSpec || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
   const current = specIds.includes(specId) ? specId : specIds[0] || null;
   const [state, setState] = useState({phase: 'idle', view: null, error: null});
   const {fitView, setViewport, getNodes, getNodesBounds} = useReactFlow();

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Página ajena mínima que embebe la vista de notación con una llamada a mount().
+     No es el shell de mindmap: no hay topbar, router ni diálogos, solo un
+     contenedor con tamaño y el importmap que la página anfitriona pone (el
+     mismo de frontends/mindmap/index.html: react, react-dom, @xyflow/react,
+     htm, elkjs —incluido elkjs/lib/elk-api.js— y lucide). La hoja de estilos
+     de @xyflow/react también la enlaza la anfitriona; las hojas propias de
+     la vista (skins y notation.css) las inyecta mount() desde baseUrl.
+     Parámetros opcionales de la query para reutilizar el fixture:
+     ?baseUrl=<origen de graph_ui>&spec=<SpecDoc o ViewDoc>&theme=light|dark -->
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Página ajena · notación embebida</title>
+<script type="importmap">{"imports":{"react":"https://esm.sh/react@18.3.1","react/":"https://esm.sh/react@18.3.1/","react-dom":"https://esm.sh/react-dom@18.3.1?deps=react@18.3.1","react-dom/client":"https://esm.sh/react-dom@18.3.1/client?deps=react@18.3.1","@xyflow/react":"https://esm.sh/@xyflow/react@12.11.5?external=react,react-dom","htm":"https://esm.sh/htm@3.1.1","dagre":"https://esm.sh/dagre@0.8.5","elkjs":"https://esm.sh/elkjs@0.11.1/lib/elk.bundled.js","elkjs/lib/elk-api.js":"https://esm.sh/elkjs@0.11.1/lib/elk-api.js","lucide":"https://esm.sh/lucide@0.577.0","markdown-it":"https://esm.sh/markdown-it@14.1.0"}}</script>
+<link rel="stylesheet" href="https://esm.sh/@xyflow/react@12.11.5/dist/style.css">
+<style>html,body{height:100%;margin:0}#embed{height:100%}</style>
+</head><body>
+<div id="embed"></div>
+<script type="module">
+const params = new URLSearchParams(location.search);
+const baseUrl = params.get('baseUrl') || '';
+const {mount} = await import((baseUrl || '') + '/embed/notation.js');
+window.__notationEmbed = mount(document.getElementById('embed'), {
+  baseUrl,
+  spec: params.get('spec') || 'state.diagram-sync-lifecycle',
+  theme: params.get('theme') || 'light',
+});
+</script>
+</body></html>
