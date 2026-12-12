@@ -18,6 +18,12 @@
 .notation-notices{padding:6px 18px;background:var(--warning-soft);border-bottom:1px solid var(--warning-border);color:var(--text);font-size:11.5px}
 .notation-notices p{margin:2px 0}
 .notation-canvas{position:relative;flex:1;min-height:0}
+/* Panel del nodo seleccionado: sus refs/atoms resueltos, cada uno abre su documento (solo navegación). */
+.notation-node-panel{flex:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:8px 18px;background:var(--surface-panel);border-bottom:1px solid var(--border);font-size:12px}
+.notation-node-panel ul{display:flex;gap:12px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.notation-node-panel li{display:flex;gap:4px;align-items:baseline}
+.notation-node-panel small{color:var(--text-muted);font-size:10px}
+.notation-node-panel p{margin:0;color:var(--text-muted)}
 .notation-defs{position:absolute;width:0;height:0;overflow:hidden}
 /* La punta toma el color de su línea (link.color o el del tema). */
 .notation-terminal path,.notation-terminal circle{stroke:context-stroke;stroke-width:1.3}

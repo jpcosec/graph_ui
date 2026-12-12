@@ -3,7 +3,7 @@ import {ReactFlow, ReactFlowProvider, Controls, MiniMap, Handle, Position, useRe
 import {html} from '../../../shared/html.js';
 import {useViewContext} from '../../../shell/view-context.js';
 import {useSource} from '../../../source/source.js';
-import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale, specFromRoute, isNotationRoute, resolveSpecId, urlWithSpec} from './notation.mjs';
+import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale, specFromRoute, isNotationRoute, resolveSpecId, urlWithSpec, nodeDocumentLinks, documentHref} from './notation.mjs';
 import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from './notation-draw.mjs';
 import {bestLayout, pathOf, POINT_SHAPES} from './notation-layout.mjs';
 import {glyphVars, paletteInk, themed, innerVars, containerOutline} from './notation-style.mjs';
@@ -221,10 +221,24 @@ function edgesOf(edges, selected, hovered, setHovered, skin = 'light') {
   });
 }
 
+// Panel del nodo seleccionado (solo navegación): lista los documentos que la
+// vista resuelta trae en sus refs/atoms y cada uno abre su documento en el
+// workspace; sin enlazados lo dice, no inventa ninguno.
+function NodeLinksPanel({node, resolveUrl}) {
+  if (!node) return '';
+  const links = nodeDocumentLinks(node);
+  const href = ref => resolveUrl ? resolveUrl(documentHref(ref)) : documentHref(ref);
+  return html`<aside className="notation-node-panel" aria-label="Documentos del nodo seleccionado" data-node=${node.doc || ''}>
+    <strong>${node.label || node.title || node.doc}</strong>
+    ${links.length ? html`<ul>${links.map(l => html`<li key=${l.ref}><a href=${href(l.ref)} data-ref=${l.ref} data-kind=${l.kind}>${l.label}</a> <small>${l.kind === 'atom' ? 'atom' : 'ref'}</small></li>`)}</ul>`
+      : html`<p>Sin refs ni atoms.</p>`}
+  </aside>`;
+}
+
 function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
-  const {request} = useViewContext();
+  const {request, resolveUrl} = useViewContext();
   const kb = useSource();
   const catalog = useMemo(() => specCatalog(kb.documents.working.documents), [kb.documents.working.documents]);
   const specIds = catalog.flatMap(g => g.specs.map(s => s.id));
@@ -385,6 +399,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
       </div>
       ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
       ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
+      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
         ${!current && kb.documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${kb.documents.error}</p></div>`

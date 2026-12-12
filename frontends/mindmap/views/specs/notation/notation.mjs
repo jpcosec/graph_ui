@@ -67,6 +67,30 @@ export function specCatalog(documents) {
     .map(([category, items]) => ({category, specs: items.sort((x, y) => x.nav.localeCompare(y.nav))}));
 }
 
+// Documentos enlazados de un nodo, tal como los trae la vista resuelta: `refs`
+// ya mezcla las refs del elemento con sus atoms como `AtomDoc:<atom>`
+// (sldb node_view: payload.refs + payload.atom_refs). Se aceptan también
+// `atom_refs`/`atoms` sueltos (payload de un SpecNodeDoc), sin duplicar.
+// Un atom se distingue por su modelo AtomDoc; el rótulo es el nombre tras `:`.
+export function nodeDocumentLinks(node) {
+  const seen = new Set(), links = [];
+  const add = (value, atom = false) => {
+    const raw = typeof value === 'string' ? value : value?.ref || value?.id || value?.doc || '';
+    const ref = String(raw || '').trim();
+    if (!ref || seen.has(ref)) return;
+    seen.add(ref);
+    links.push({ref, kind: atom || ref.startsWith('AtomDoc:') ? 'atom' : 'ref',
+      label: ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : ref});
+  };
+  for (const r of node?.refs || []) add(r);
+  for (const r of node?.atom_refs || []) add(r, true);
+  for (const a of node?.atoms || []) add(typeof a === 'string' && !a.includes(':') ? `AtomDoc:${a}` : a, true);
+  return links;
+}
+// Abrir un documento: la ruta del workspace lee `?id=<ModelDoc:nombre>`
+// (targetFromSearch en workspace/node/reader.mjs), como al seguir un enlace del inspector.
+export const documentHref = ref => `/workspace/node?id=${encodeURIComponent(ref)}`;
+
 // GET /api/views/evaluate (ViewDoc evaluada) -> la forma de GET /api/notation/view, para que la
 // dibuje el mismo camino (sceneFor + layout). Único punto de adaptación: los nodos son documentos
 // `Model:name` con su glifo ya resuelto por sldb (notation.nodes por id) y las aristas llevan su link
@@ -82,7 +106,8 @@ export function viewAsNotation(evaluated, ref = '') {
     if (!g || !g.shape) { skipped.push(n.id); continue; }
     nodes.push({doc: plainDoc(n.id), element: n.name, title: n.title, kind: n.model, collection: n.model, data: n.payload || {},
       glyph: g.glyph || '', shape: g.shape, function: g.function || '', label: g.label || n.title || n.name,
-      label_style: '', keyword: g.keyword || '', style: g.style || {}, compartments: [], markers: [], refs: []});
+      label_style: '', keyword: g.keyword || '', style: g.style || {}, compartments: [], markers: [],
+      refs: nodeDocumentLinks(n.payload || {}).map(l => l.ref)});
   }
   const links = [];
   (evaluated.edges || []).forEach((e, i) => {
