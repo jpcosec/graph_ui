@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-12T21:48:55Z'
+  at: '2026-12-12T23:07:08Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -13,7 +13,6 @@ tasks:
 - desk/tasks/task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento.md
 - desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
 - desk/tasks/task-decisión-de-jp-el-workspace-de-graph-ui-edita-y-ancla-código-softfactory-k03-k05-k12-o-solo-muestra.md
-- desk/tasks/task-workspace-inspect-mostrar-los-anclajes-de-codigo-de-un-documento-y-su-estado-leidos-de-codeanchordoc.md
 - desk/tasks/task-la-vista-specs-abre-la-spec-que-nombra-la-direccion.md
 - desk/tasks/task-la-vista-de-notacion-relee-el-store-antes-de-resolver-la-vista.md
 - desk/tasks/task-la-leyenda-de-specs-usa-el-texto-de-cada-kind-y-no-lista-glifos-que-no-distinguen-nada.md
@@ -55,7 +54,6 @@ _Generated from the task references above._
 - Vista Changes: arbol de hashes, staleness e impacto en conocimiento [draft] - Añadir en /workspace la pestaña Changes y la sección Integrity del panel Context: listan los documentos que sldb reporta como cambiados o stale y los anclajes de código que no están intact, y para cada uno los documentos que dependen de él a 1-2 saltos en el índice de relaciones, marcados como potencialmente obsoletos. Todo de solo lectura.
 - Edicion contextual de relaciones y campos con control de concurrencia [draft] - En el workspace de Mindmap (/workspace/node, puerto 8088; no el visor standalone de solo lectura de frontends/workspace en el 8090) se puede editar un campo de un documento desde 'Campos del Documento (IR)' de la proyección Documento y agregar o quitar una relación válida según el modelo desde el panel 'Contexto y Relaciones'. Cada escritura lleva la revisión del documento (su source_hash) y el servidor la rechaza con 409 si el documento cambió desde que se leyó, sin perder lo que el usuario escribió.
 - Decisión de JP: ¿el workspace de graph_ui edita y ancla código (softfactory K03/K05/K12) o solo muestra el estado de los CodeAnchorDoc de sldb? [draft] - Una decisión escrita de JP, con una de tres opciones: (A) graph_ui solo muestra, en la vista inspect, los anclajes de código de un documento y su estado (intact/changed/lost) leyendo CodeAnchorDoc por la API de sldb, sin editar código; (B) además edita fragmentos de código anclados desde el workspace (K05), con escritura y reanclaje por sldb; (C) nada de código en graph_ui; el tema pasa a la UI de deskops o se descarta.
-- workspace inspect: mostrar los anclajes de código de un documento y su estado, leídos de CodeAnchorDoc [draft] - Que el inspector del workspace muestre, para el documento seleccionado, sus anclajes de código (archivo, rango o símbolo) y el estado de cada uno (intact, changed, lost), leídos de sldb.
 - la vista Specs abre la spec que nombra la dirección [draft] - Que /specs/notation?spec=<id> (y la ruta equivalente) abra esa spec, como las demás vistas toman su ruta.
 - la vista de notación relee el store antes de resolver la vista [draft] - Que /api/notation/view devuelva lo que hay en el store ahora, sin reiniciar.
 - la leyenda de Specs usa el texto de cada kind y no lista glifos que no distinguen nada [draft] - Que cada kind de style.kinds pueda traer label y la leyenda lo use, y que un glifo que usan todos los nodos no aparezca.

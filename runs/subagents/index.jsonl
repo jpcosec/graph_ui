@@ -68,3 +68,4 @@
 {"task_id": "task-el-export-del-modo-lector-no-da-rodeos-largos-en-aristas-de-vuelta-de-una-actividad-con-decisiones", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-export-del-modo-lector-no-da-rodeos-en-aristas-hacia-adelante-de-una-cadena-de-decisiones-con-sal", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-export-del-modo-lector-no-parte-en-dos-columnas-una-cadena-de-decisiones-cuyas-salidas-convergen", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-workspace-inspect-mostrar-los-anclajes-de-codigo-de-un-documento-y-su-estado-leidos-de-codeanchordoc", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}

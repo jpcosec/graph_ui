@@ -205,7 +205,6 @@ include:
   paths:
   - desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
   - desk/tasks/task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento.md
-  - desk/tasks/task-workspace-inspect-mostrar-los-anclajes-de-codigo-de-un-documento-y-su-estado-leidos-de-codeanchordoc.md
   - desk/tasks/task-la-vista-specs-abre-la-spec-que-nombra-la-direccion.md
   - desk/tasks/task-la-vista-de-notacion-relee-el-store-antes-de-resolver-la-vista.md
   - desk/tasks/task-la-leyenda-de-specs-usa-el-texto-de-cada-kind-y-no-lista-glifos-que-no-distinguen-nada.md
