@@ -5,8 +5,25 @@
 export const TABS = [
   { id: 'document', label: 'Documento' },
   { id: 'graph', label: 'Grafo Local' },
-  { id: 'code', label: 'Código' }
+  { id: 'code', label: 'Código' },
+  { id: 'changes', label: 'Changes' }
 ];
+
+// Tarjetas de cambio de sldb (stale / data_mutation / anchor): sin resumir, tal cual llegan.
+export function summarizeChanges(changes = []) {
+  const list = Array.isArray(changes) ? changes : [];
+  const bySource = {};
+  for (const change of list) {
+    if (change && change.source) bySource[change.source] = (bySource[change.source] || 0) + 1;
+  }
+  return {total: list.length, bySource};
+}
+
+export function changesForDocument(changes = [], documentId = '') {
+  const list = Array.isArray(changes) ? changes : [];
+  if (!documentId) return [];
+  return list.filter(change => change && change.document === documentId);
+}
 
 export function filterCatalog(nodes = [], query = '', model = '') {
   const q = (query || '').trim().toLowerCase();

@@ -9,16 +9,31 @@ import {
   filterGraphEdges,
   distinctEdgeTypes,
   summarizeAnchors,
-  formatAnchorCoverage
+  formatAnchorCoverage,
+  summarizeChanges,
+  changesForDocument
 } from '../frontends/mindmap/views/workspace/node/workspace.mjs';
 import {
   irSectionsWithCleanMeta,
   irFields
 } from '../frontends/mindmap/shared/document-ir.mjs';
 
-test('TABS contains document, graph, and code projections', () => {
+test('TABS contains document, graph, code, and changes projections', () => {
   const ids = TABS.map(t => t.id);
-  assert.deepEqual(ids, ['document', 'graph', 'code']);
+  assert.deepEqual(ids, ['document', 'graph', 'code', 'changes']);
+});
+
+test('changesForDocument and summarizeChanges keep every sldb source', () => {
+  const changes = [
+    {document: 'TaskCodeDoc:a', source: 'data_mutation'},
+    {document: 'TaskCodeDoc:a', source: 'stale'},
+    {document: 'CodeAnchorDoc:watch', source: 'anchor'},
+  ];
+  assert.deepEqual(changesForDocument(changes, 'TaskCodeDoc:a'), changes.slice(0, 2));
+  assert.deepEqual(changesForDocument(changes, ''), []);
+  assert.deepEqual(changesForDocument(null, 'TaskCodeDoc:a'), []);
+  assert.deepEqual(summarizeChanges(changes), {total: 3, bySource: {data_mutation: 1, stale: 1, anchor: 1}});
+  assert.deepEqual(summarizeChanges([]), {total: 0, bySource: {}});
 });
 
 test('filterCatalog filters by query and model without modifying input', () => {

@@ -857,6 +857,27 @@
   border: 1px solid var(--warning-border);
 }
 
+.workspace-change-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.workspace-change-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.workspace-change-detail {
+  max-height: 220px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
 .workspace-relations-notice {
   margin-bottom: 12px;
   font-size: 12px;

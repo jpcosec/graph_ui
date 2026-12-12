@@ -69,6 +69,7 @@ Tanto `frontends/mindmap/workspace_routes.py` como `frontends/workspace/serve.py
 - `GET /api/workspace/overview` *(servidor paralelo `8090`)*: Resumen global del store, board, workers, runs, git changes e historial.
 - `GET /api/workspace/nodes`: Catálogo de nodos del store (`{ ok: true, nodes: [...] }`, más `category_counts` y `model_counts` en `8090`).
 - `GET /api/workspace/node?id=<Model:name>&depth=1|2`: Proyecciones `document`, `graph`, `code` (y `changes` + `sections_prose` en `8090`) junto con `context`.
+- `GET /api/workspace/changes[?id=<Model:name>]`: Tarjetas de cambio que sldb ya reporta, solo lectura y sin resumir: `stale` del índice de aristas, `data_mutation` (Finding `store/data-mutation` de `check_store`) y anclas de código no intactas (`anchor_status` tras las guardias). Cada tarjeta trae sus dependientes a 1-2 saltos (aristas entrantes del índice) como potencialmente obsoletos. Con `id`, solo las tarjetas de ese documento y de las anclas que lo cubren (sección Integrity del panel Context). La pestaña **Changes** y la sección **Integrity** de `/workspace/node` consumen este endpoint; graph_ui no guarda línea base propia ni repara/reancla. Nota: una edición manual válida la absorbe la primera lectura que abre el store (`stale_refresh` de sldb reindexa), así que la `data_mutation` se lee antes de abrir el índice de aristas.
 
 ---
 

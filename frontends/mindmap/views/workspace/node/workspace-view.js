@@ -12,7 +12,9 @@ import {
   filterGraphEdges,
   distinctEdgeTypes,
   summarizeAnchors,
-  formatAnchorCoverage
+  formatAnchorCoverage,
+  summarizeChanges,
+  changesForDocument
 } from './workspace.mjs';
 import {
   createMarkdown,
@@ -285,6 +287,33 @@ function describeSourceError(err) {
   return estado ? `${err.message} [${estado}]` : (err.message || 'Error al cargar el documento');
 }
 
+function ChangeCard({change, onOpen}) {
+  const detail = change.detail;
+  const detailText = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+  return html`
+    <article className="workspace-change-card" data-testid="changes-card" data-document=${change.document || ''} data-source=${change.source || ''}>
+      <div className="workspace-change-head">
+        <code>${change.document || '?'}</code>
+        <span className="workspace-badge workspace-badge-warn" data-testid="change-source">${change.source || '?'}</span>
+      </div>
+      ${detailText ? html`<pre className="workspace-change-detail" data-testid="change-detail"><code>${detailText}</code></pre>` : ''}
+      <p className="workspace-edge-prov">Potencialmente obsoletos (dependientes a 1-2 saltos):</p>
+      ${(change.dependents || []).length ? html`
+        <ul className="workspace-rel-list">
+          ${change.dependents.map((dep, idx) => html`
+            <li key=${idx} data-testid="change-dependent" data-depth=${dep.depth || ''}>
+              <button type="button" className="workspace-rel-item-btn" onClick=${() => onOpen && onOpen(dep.id)}>
+                <span className="workspace-edge-rel">${dep.depth} hop · ${dep.relation || 'rel'}</span>
+                <span>${dep.id}</span>
+              </button>
+            </li>
+          `)}
+        </ul>
+      ` : html`<p className="workspace-empty" data-testid="change-no-dependents">Sin dependientes a 1-2 saltos en el índice.</p>`}
+    </article>
+  `;
+}
+
 function WorkspaceView() {
   const {request} = useViewContext();
   const [catalog, setCatalog] = useState([]);
@@ -309,11 +338,15 @@ function WorkspaceView() {
   const [explorer, setExplorer] = useState(null);
   const [explorerError, setExplorerError] = useState('');
   const [explorerLoading, setExplorerLoading] = useState(false);
+  const [changesData, setChangesData] = useState(null);
+  const [changesError, setChangesError] = useState('');
+  const [changesLoading, setChangesLoading] = useState(false);
 
   const sourceGen = useRef(0);
   const nodeGen = useRef(0);
   const catalogGen = useRef(0);
   const explorerGen = useRef(0);
+  const changesGen = useRef(0);
   // Contador local del lector: se incrementa al navegar a OTRO documento. Cada estado cargado
   // (fuente, nodo, codigo, relaciones) queda ligado a la identidad que lo pidio y a este
   // contador; la respuesta de una generacion anterior se descarta en todos los paneles.
@@ -428,6 +461,25 @@ function WorkspaceView() {
     loadExplorer();
   };
 
+  // Cambios reportados por sldb (GET /api/workspace/changes): global del store, solo lectura.
+  const loadChanges = async () => {
+    const token = ++changesGen.current;
+    setChangesLoading(true);
+    setChangesError('');
+    try {
+      const res = await request('/api/workspace/changes');
+      if (token !== changesGen.current) return;
+      setChangesData(res);
+    } catch (err) {
+      if (token === changesGen.current) {
+        setChangesData(null);
+        setChangesError(err.message || 'Error al cargar los cambios');
+      }
+    } finally {
+      if (token === changesGen.current) setChangesLoading(false);
+    }
+  };
+
   // Un solo lector: la fuente, el render y el contexto salen de una unica respuesta de /source.
   const loadSource = async currentTarget => {
     if (!currentTarget) {
@@ -517,11 +569,13 @@ function WorkspaceView() {
   useEffect(() => {
     loadCatalog();
     loadExplorer();
+    loadChanges();
     const onPopState = () => syncFromUrl();
     window.addEventListener('popstate', onPopState);
     return () => {
       ++catalogGen.current;
       ++explorerGen.current;
+      ++changesGen.current;
       ++sourceGen.current;
       ++nodeGen.current;
       window.removeEventListener('popstate', onPopState);
@@ -531,6 +585,10 @@ function WorkspaceView() {
   useEffect(() => {
     loadSource(target);
   }, [tKey, reloadCount]);
+
+  useEffect(() => {
+    if (reloadCount > 0) loadChanges();
+  }, [reloadCount]);
 
   useEffect(() => {
     if (modeledId) loadNode(modeledId, depth);
@@ -595,6 +653,14 @@ function WorkspaceView() {
   const visibleGraphEdges = filterGraphEdges(graphEdges, edgeTypeFilter);
   const codeFiles = nodeData?.code?.files || [];
   const anchorsInfo = summarizeAnchors(nodeData?.anchors?.anchors || []);
+  const allChanges = changesData?.changes || [];
+  const changesSummary = summarizeChanges(allChanges);
+  const integrityChanges = changesForDocument(allChanges, openDocId);
+  const coveringAnchorChanges = (nodeData?.anchors?.anchors || [])
+    .filter(a => a.state && a.state !== 'intact')
+    .filter(a => !integrityChanges.some(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`))
+    .map(a => ({document: `CodeAnchorDoc:${a.document}`, source: 'anchor', detail: a, dependents: (allChanges.find(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`) || {}).dependents || []}));
+  const integrityCards = [...integrityChanges, ...coveringAnchorChanges];
   const sections = source?.sections || [];
   const fields = source?.fields || [];
   const corr = correspondence(focus, {sections, fields, edges: graphEdges, files: codeFiles, docId: openDocId});
@@ -950,6 +1016,23 @@ function WorkspaceView() {
               `)}
             </section>
           ` : ''}
+
+          ${source && activeTab === 'changes' ? html`
+            <section className="workspace-changes-pane" aria-label="Proyección Changes" data-testid="changes-pane">
+              <h3>Changes (${changesLoading ? 'cargando' : changesSummary.total})</h3>
+              <p className="workspace-edge-prov">Lo que sldb reporta (stale del índice, data_mutation de stores check, anclas no intactas), sin resumir. Solo lectura: graph_ui no repara ni reancla.</p>
+              ${changesLoading && !changesData ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="changes">Cargando cambios…</p>` : changesError ? html`
+                <div className="workspace-alert" role="alert" data-testid="changes-error">Error al cargar los cambios: ${changesError}</div>
+              ` : !allChanges.length ? html`
+                <p className="workspace-empty" data-testid="changes-empty">Sin cambios reportados por sldb.</p>
+              ` : html`
+                <div>
+                  ${(changesData.source_errors || []).map((err, idx) => html`<div key=${idx} className="workspace-alert" role="alert" data-testid="changes-source-error">${err.source}: ${err.error}</div>`)}
+                  ${allChanges.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${handleSelectNode} />`)}
+                </div>
+              `}
+            </section>
+          ` : ''}
         </main>
 
         <aside className="workspace-sidebar" aria-label="Contexto y Relaciones">
@@ -1122,6 +1205,20 @@ function WorkspaceView() {
                 </ul>
               ` : ''}
             ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes de código.</p>`}
+          </section>
+
+          <section className="workspace-sidebar-section" data-testid="integrity-section">
+            <h3>Integrity (${unmodeled ? 'ausentes' : (changesLoading && !changesData ? 'cargando' : integrityCards.length)})</h3>
+            ${unmodeled ? html`
+              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
+            ` : changesLoading && !changesData ? html`
+              <p className="workspace-empty" data-testid="panel-loading" data-panel="integrity">Cargando integridad…</p>
+            ` : changesError ? html`
+              <div className="workspace-alert" role="alert" data-testid="integrity-error">Error al cargar la integridad: ${changesError}</div>
+            ` : integrityCards.length ? html`
+              <p className="workspace-edge-prov">Este documento (o un ancla que lo cubre) cambió según sldb; sus dependientes a 1-2 saltos quedan potencialmente obsoletos.</p>
+              ${integrityCards.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${handleSelectNode} />`)}
+            ` : html`<p className="workspace-empty" data-testid="integrity-empty">Sin cambios reportados por sldb para este documento.</p>`}
           </section>
         </aside>
       </div>

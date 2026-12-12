@@ -133,6 +133,9 @@ class WorkspaceRoutes:
                 return handler.json_response(self.workspace_node(ident, depth))
             elif route == '/api/workspace/nodes':
                 return handler.json_response(self.workspace_nodes())
+            elif route == '/api/workspace/changes':
+                ident = (query.get('id') or [None])[0]
+                return handler.json_response(self.workspace_changes(ident))
             elif route == '/api/workspace/explorer':
                 return handler.json_response(self.workspace_explorer())
             elif route == '/api/workspace/source':
@@ -893,7 +896,7 @@ class WorkspaceRoutes:
             entries = [e for e in self._indexed() if e['model'] == 'CodeAnchorDoc']
             if not entries:
                 return {'ok': True, 'anchors': [], 'coverage': [], 'error': None}
-            from sldb.api.anchors import anchors_covering, parse_code_ref
+            from sldb.api.anchors import anchors_covering
 
             covering: dict[str, str] = {}
             for item in anchors_covering(self.store_path, canon_id):
@@ -901,20 +904,7 @@ class WorkspaceRoutes:
                 # `anchors_covering` viene ordenado por (doc, via): la primera vía
                 # de cada ancla es la que el inspector mostró siempre.
                 covering.setdefault(name, item['via'])
-            models: dict[str, Any] = {}
-            all_anchors: list[dict[str, Any]] = []
-            for entry in entries:
-                try:
-                    _, _, data = self._read_authorized(entry['path'], markdown_only=False)
-                    text, _ = self._decode(data)
-                    anchor_payload, _ = self._extract_payload('CodeAnchorDoc', text, models)
-                except Exception:
-                    continue
-                ref = str(anchor_payload.get('ref', ''))
-                parsed = parse_code_ref(ref)
-                source, symbol = parsed if parsed is not None else (ref, '')
-                report = self._anchor_report(entry['name'], ref, anchor_payload)
-                all_anchors.append({**report, 'source': source, 'symbol': symbol})
+            all_anchors = self._all_anchor_reports(entries)
             anchors = [
                 anchor | {'via': covering[anchor['document']]}
                 for anchor in all_anchors
@@ -932,6 +922,152 @@ class WorkspaceRoutes:
             return {'ok': True, 'anchors': anchors, 'coverage': coverage, 'error': None}
         except Exception as exc:
             return {'ok': False, 'anchors': [], 'coverage': [], 'error': str(exc)}
+
+    def _all_anchor_reports(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Todos los ``CodeAnchorDoc`` indexados con su estado, leídos tras las guardias.
+
+        Cada ancla se lee solo tras ``_read_authorized`` y su fuente solo tras las
+        guardias de ``_anchor_report``; un ancla no autorizada se omite, nunca se abre.
+        """
+        from sldb.api.anchors import parse_code_ref
+
+        models: dict[str, Any] = {}
+        all_anchors: list[dict[str, Any]] = []
+        for entry in entries:
+            try:
+                _, _, data = self._read_authorized(entry['path'], markdown_only=False)
+                text, _ = self._decode(data)
+                anchor_payload, _ = self._extract_payload('CodeAnchorDoc', text, models)
+            except Exception:
+                continue
+            ref = str(anchor_payload.get('ref', ''))
+            parsed = parse_code_ref(ref)
+            source, symbol = parsed if parsed is not None else (ref, '')
+            report = self._anchor_report(entry['name'], ref, anchor_payload)
+            all_anchors.append({**report, 'source': source, 'symbol': symbol})
+        return all_anchors
+
+    @staticmethod
+    def _dependents_of(document_id: str, edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Documentos que dependen de `document_id` a 1-2 saltos (aristas entrantes del índice)."""
+        incoming: dict[str, list[dict[str, Any]]] = {}
+        for edge in edges:
+            incoming.setdefault(edge['target'], []).append(edge)
+        found: list[dict[str, Any]] = []
+        seen = {document_id}
+        frontier = {document_id}
+        for depth in (1, 2):
+            next_frontier: set[str] = set()
+            for current in sorted(frontier):
+                for edge in incoming.get(current, []):
+                    dependent = edge['source']
+                    if dependent in seen:
+                        continue
+                    seen.add(dependent)
+                    next_frontier.add(dependent)
+                    found.append({
+                        'id': dependent, 'depth': depth, 'relation': edge.get('type', ''),
+                        'edge': {'source': edge['source'], 'target': edge['target'], 'type': edge.get('type', '')},
+                    })
+            frontier = next_frontier
+            if not frontier:
+                break
+        return sorted(found, key=lambda d: (d['depth'], d['id'], d['relation']))
+
+    def workspace_changes(self, ident: str | None = None) -> dict[str, Any]:
+        """Cambios que sldb ya reporta, solo lectura: stale, data_mutation y anclas no intactas.
+
+        graph_ui no guarda línea base ni calcula hashes propios: proyecta lo que dice
+        sldb. El stale sale de ``load_edge_index`` (el mismo índice público que
+        ``_relations_state``); la data_mutation, de los Finding de ``check_store``
+        (``sldb.api``, código ``store/data-mutation``) con su detalle sin resumir;
+        los anclas, de ``anchor_status`` sobre la fuente leída tras las guardias
+        (``_all_anchor_reports``), nunca de ``check_anchors``. Cada tarjeta lleva
+        sus dependientes a 1-2 saltos del mismo índice de aristas. Este endpoint
+        no se sirve desde ``/node``: ``check_store`` recorre el store entero, así
+        que abrirlo en cada inspección abriría documentos ajenos a la petición.
+        Con `ident`, solo las tarjetas de ese documento (y las de anclas que lo
+        cubren, vía ``anchors_covering``) para la sección Integrity.
+
+        Orden: ``check_store`` va primero, antes de ``load_edge_index``. Abrir el
+        store absorbe una edición manual válida (stale_refresh reindexa y la
+        data_mutation deja de verse); el diagnóstico de ``check_store`` lee los
+        índices sin abrir el store, así que es la única lectura que todavía ve
+        el documento cambiado. Un stale que sldb no absorbe (p. ej. marcado o
+        con el documento inválido) sigue saliendo del índice después.
+        """
+        if not self.store_path or not self.store_path.exists():
+            raise WorkspaceError('El store no está disponible.', 503)
+        changes: list[dict[str, Any]] = []
+        source_errors: list[dict[str, Any]] = []
+        mutation_details: list[tuple[str, dict[str, Any]]] = []
+        try:
+            from sldb.api import check_store
+
+            report = check_store(self.store_path, self.repo_root, self._pythonpath())
+            damaged = {f"{d.get('model')}:{d.get('doc')}": d for d in report.get('damaged', []) if d.get('note') == 'data_mutation'}
+            mismatched = {}
+            for item in report.get('mismatched', []):
+                mismatched.setdefault(item.get('doc'), []).append(item)
+            for finding in list(report.get('alerts', [])) + list(report.get('errors', [])):
+                if finding.get('code') != 'store/data-mutation':
+                    continue
+                subject = finding.get('subject', '')
+                doc_name = subject.partition(':')[2] or subject
+                detail = {'finding': finding}
+                if subject in damaged:
+                    detail['damaged'] = damaged[subject]
+                if doc_name in mismatched:
+                    detail['mismatched'] = mismatched[doc_name]
+                mutation_details.append((subject, detail))
+        except Exception as exc:  # noqa: BLE001  (la fuente se nombra, no se oculta ni se inventa)
+            source_errors.append({'source': 'data_mutation', 'error': str(exc)})
+        idx, idx_error = self._load_index()
+        edges: list[dict[str, Any]] = []
+        if idx is not None:
+            try:
+                edges = self._document_edges(idx)
+            except Exception:
+                edges = []
+        stale = list(getattr(idx, 'stale', []) or []) if idx is not None else []
+        state = self._relations_state(idx, idx_error)
+        for sid in stale:
+            changes.append({
+                'document': sid, 'source': 'stale',
+                'detail': {'stale': sid, 'estado': state['estado'], 'error': state['error']},
+                'dependents': self._dependents_of(sid, edges),
+            })
+        for subject, detail in mutation_details:
+            changes.append({
+                'document': subject, 'source': 'data_mutation', 'detail': detail,
+                'dependents': self._dependents_of(subject, edges),
+            })
+        try:
+            entries = [e for e in self._indexed() if e['model'] == 'CodeAnchorDoc']
+            for anchor in self._all_anchor_reports(entries):
+                if anchor.get('state') == 'intact':
+                    continue
+                doc_id = f"CodeAnchorDoc:{anchor['document']}"
+                changes.append({
+                    'document': doc_id, 'source': 'anchor', 'detail': anchor,
+                    'dependents': self._dependents_of(doc_id, edges),
+                })
+        except Exception as exc:  # noqa: BLE001
+            source_errors.append({'source': 'anchor', 'error': str(exc)})
+        if ident:
+            covering: set[str] = set()
+            try:
+                from sldb.api.anchors import anchors_covering
+
+                covering = {item['doc'] for item in anchors_covering(self.store_path, ident)}
+            except Exception:
+                covering = set()
+            changes = [c for c in changes if c['document'] == ident or c['document'] in covering]
+        changes.sort(key=lambda c: (c['document'], c['source']))
+        return {
+            'ok': True, 'changes': changes, 'count': len(changes),
+            'stale': stale, 'source_errors': source_errors, 'error': None,
+        }
 
     def _anchor_report(self, name: str, ref: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Estado de un ancla ya leído con guardias, vía ``anchor_status`` de sldb.
