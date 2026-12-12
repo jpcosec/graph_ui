@@ -223,20 +223,35 @@ export function buildScene(view) {
   // y la vista lee ese campo del nodo (en `data`, o del nodo mismo); sin `by`, el campo es `partition`, el
   // que ya declaraba la actividad UML. El título de cada columna es el valor del campo. No hay rama por
   // notación ni por tipo de diagrama: solo el dato del layout.
+  // `by: parent` es el caso en que el campo no vive en el nodo: el carril sale de la caja que lo contiene
+  // (los `contains` ya resueltos como `draw: nest` en `parentOf`). Una columna por caja contenedora, titulada
+  // con su rótulo, y la caja deja de ser un paso: pasa a cabecera de su carril. Sin `contains` no hay carriles
+  // por padre y la vista sigue el camino de grafo.
   const by = String(layout.by || 'partition');
-  const partitionOf = n => n.data?.[by] ?? n[by];
+  const byParent = by === 'parent';
+  const partitionOf = n => byParent ? (parentOf.get(n.doc) ?? n.data?.parent ?? n.parent ?? null) : (n.data?.[by] ?? n[by]);
+  const nodeByDoc = new Map((view.nodes || []).map(n => [n.doc, n]));
+  const laneContainers = byParent ? new Set(parentOf.values()) : new Set();
   // Un carril por el campo de partición, en orden de aparición (el layout los
   // dibuja como columnas, notation-swimlanes.mjs), y una nota UML por `data.notes`, unida a su paso por
   // una línea punteada. Carriles y notas son nodos derivados del spec, no documentos: viven solo en la
   // escena; la nota va justo después de su paso (el orden del spec es el que ELK respeta).
   const ordered = [], lanes = [], laneOf = new Map();
   const specId = String(view.spec || '').replace(/^SpecDoc:/, '');
+  const addLane = (key, title, doc = null) => {
+    const id = `${specId}#partition:${lanes.length}`;
+    laneOf.set(key, id);
+    lanes.push({id, name: String(title), glyph: derivedGlyph(id, String(title), 'partition'), doc});
+  };
+  // Por padre, las columnas nacen en el orden en que aparece la caja contenedora, no el de su primer miembro.
+  if (byParent) for (const n of view.nodes || []) if (laneContainers.has(n.doc) && !laneOf.has(n.doc)) addLane(n.doc, n.label || n.title || n.doc, n.doc);
   for (const n of view.nodes || []) {
     const name = partitionOf(n);
     if (name && !laneOf.has(name)) {
-      const id = `${specId}#partition:${lanes.length}`;
-      laneOf.set(name, id);
-      lanes.push({id, name: String(name), glyph: derivedGlyph(id, String(name), 'partition')});
+      if (byParent) {
+        const box = nodeByDoc.get(name);
+        addLane(name, box?.label || box?.title || name, name);
+      } else addLane(name, name);
     }
     ordered.push(n);
     const text = n.data?.notes;
@@ -252,8 +267,9 @@ export function buildScene(view) {
   const nodes = ordered.map(n => {
     const [width, height] = glyphSize(n);
     const lane = laneOf.get(n.doc) || laneOf.get(partitionOf(n)) || null;
-    return {id: n.doc, parent: parentOf.get(n.doc) || null, container: containers.has(n.doc), width, height, glyph: n, lane};
-  });
+    // Con `by: parent` la contención ya es el carril: ni el padre en el nodo ni la caja como paso/contenedor.
+    return {id: n.doc, parent: byParent ? null : parentOf.get(n.doc) || null, container: byParent ? false : containers.has(n.doc), width, height, glyph: n, lane};
+  }).filter(n => !(byParent && laneContainers.has(n.id)));
   return {nodes, edges, notices, lanes, direction: layout.direction || 'TB', diagramType: view.diagram_type || ''};
 }
 

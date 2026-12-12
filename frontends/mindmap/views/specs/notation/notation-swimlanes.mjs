@@ -48,9 +48,11 @@ export function flowRanks(nodes, edges) {
 }
 
 // Carril de un paso sin partición (inicio, fin, un merge suelto): el de su predecesor, si no el de
-// su sucesor, si no el primero.
-function laneOf(nodes, edges, back) {
-  const lane = new Map(nodes.filter(n => n.lane).map(n => [n.id, n.lane]));
+// su sucesor, si no el primero. Con `layout.by: parent` el carril puede venir del padre: `byParent`
+// mapea la caja contenedora (`lane.doc`) al carril, para escenas que aún traen al miembro con su `parent`.
+function laneOf(nodes, edges, back, byParent = new Map()) {
+  const lane = new Map([...nodes.filter(n => byParent.has(n.parent)).map(n => [n.id, byParent.get(n.parent)]),
+    ...nodes.filter(n => n.lane).map(n => [n.id, n.lane])]);
   const forward = edges.filter(e => !back.has(e.id));
   for (let pass = 0; pass < nodes.length && lane.size < nodes.length; pass++) {
     for (const n of nodes) {
@@ -65,12 +67,14 @@ function laneOf(nodes, edges, back) {
 
 export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
   const lanes = scene.lanes || [];
+  // La caja que da el carril (`by: parent`) es cabecera de su columna, no un paso más del flujo.
+  const byParent = new Map(lanes.filter(l => l.doc).map(l => [l.doc, l.id]));
   const notes = scene.nodes.filter(n => n.glyph?.function === 'note');
-  const steps = scene.nodes.filter(n => n.glyph?.function !== 'note');
+  const steps = scene.nodes.filter(n => n.glyph?.function !== 'note' && !byParent.has(n.id));
   const flow = scene.edges.filter(e => !e.note);
   const noteOf = new Map(scene.edges.filter(e => e.note).map(e => [e.source, notes.find(n => n.id === e.target)]));
   const {rank, back, discovery} = flowRanks(steps, flow);
-  const lane = laneOf(steps, flow, back);
+  const lane = laneOf(steps, flow, back, byParent);
   for (const n of steps) if (!lane.has(n.id)) lane.set(n.id, lanes[0].id);
   // Una nota va al lado de su paso: más angosta, para no ensanchar el carril.
   const sizes = new Map(scene.nodes.map(n => [n.id, sizeGlyph(n.glyph, {measure, wrapWidth: n.glyph?.function === 'note' ? Math.min(wrapWidth, NOTE_WRAP) : wrapWidth})]));
