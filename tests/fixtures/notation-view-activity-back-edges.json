@@ -1,0 +1,517 @@
+{
+ "spec": "SpecDoc:activity.reader-back-edges",
+ "title": "Actividad sintética con vueltas",
+ "diagram_type": "activity",
+ "style": null,
+ "notation": "NotationDoc:activity",
+ "palette": "",
+ "level": "types",
+ "layout": {
+  "kind": "graph",
+  "direction": "TB"
+ },
+ "nodes": [
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.paso_a",
+   "element": "paso_a",
+   "title": "Paso A",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "decidir_a"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Paso A",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.decidir_a",
+   "element": "decidir_a",
+   "title": "¿válido?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "no": "paso_a",
+     "sí": "paso_b"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿válido?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.paso_b",
+   "element": "paso_b",
+   "title": "Paso B",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "decidir_b"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Paso B",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.decidir_b",
+   "element": "decidir_b",
+   "title": "¿reintentar?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "no": "paso_a",
+     "sí": "paso_c"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿reintentar?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.paso_c",
+   "element": "paso_c",
+   "title": "Paso C",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "decidir_c"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Paso C",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.decidir_c",
+   "element": "decidir_c",
+   "title": "¿confirmado?",
+   "kind": "decision",
+   "collection": "steps",
+   "data": {
+    "branches": {
+     "no": "paso_b",
+     "sí": "paso_e"
+    }
+   },
+   "glyph": "GlyphDoc:activity.decision",
+   "shape": "diamond",
+   "function": "decision",
+   "label": "¿confirmado?",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.paso_e",
+   "element": "paso_e",
+   "title": "Paso E",
+   "kind": "",
+   "collection": "steps",
+   "data": {
+    "next": "done"
+   },
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Paso E",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.done",
+   "element": "done",
+   "title": "Fin",
+   "kind": "",
+   "collection": "steps",
+   "data": {},
+   "glyph": "GlyphDoc:activity.action",
+   "shape": "rounded-box",
+   "function": "action",
+   "label": "Fin",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.__initial",
+   "element": "__initial",
+   "title": "start",
+   "kind": "start",
+   "collection": "steps",
+   "data": {
+    "initial": true
+   },
+   "glyph": "GlyphDoc:activity.start",
+   "shape": "filled-circle",
+   "function": "start",
+   "label": "",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  },
+  {
+   "doc": "SpecNodeDoc:activity.reader-back-edges.__final",
+   "element": "__final",
+   "title": "end",
+   "kind": "end",
+   "collection": "steps",
+   "data": {
+    "final": true
+   },
+   "glyph": "GlyphDoc:activity.end",
+   "shape": "bullseye",
+   "function": "end",
+   "label": "",
+   "label_style": "",
+   "keyword": "",
+   "compartments": [],
+   "markers": [],
+   "refs": [],
+   "style": {}
+  }
+ ],
+ "links": [
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.__initial",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_a",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.01-__initial__next__paso_a",
+   "order": 1,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.paso_a",
+   "target": "SpecNodeDoc:activity.reader-back-edges.decidir_a",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.02-paso_a__next__decidir_a",
+   "order": 2,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_a",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_a",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.03-decidir_a__branch__paso_a",
+   "order": 3,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_a",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_b",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.04-decidir_a__branch__paso_b",
+   "order": 4,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.paso_b",
+   "target": "SpecNodeDoc:activity.reader-back-edges.decidir_b",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.05-paso_b__next__decidir_b",
+   "order": 5,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_b",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_a",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.06-decidir_b__branch__paso_a",
+   "order": 6,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_b",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_c",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.07-decidir_b__branch__paso_c",
+   "order": 7,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.paso_c",
+   "target": "SpecNodeDoc:activity.reader-back-edges.decidir_c",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.08-paso_c__next__decidir_c",
+   "order": 8,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_c",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_b",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.09-decidir_c__branch__paso_b",
+   "order": 9,
+   "condition": "",
+   "data": {
+    "branch": "no"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[no]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.decidir_c",
+   "target": "SpecNodeDoc:activity.reader-back-edges.paso_e",
+   "relation": "branch",
+   "link": "LinkDoc:activity.branch",
+   "doc": "RelationDoc:activity.reader-back-edges.10-decidir_c__branch__paso_e",
+   "order": 10,
+   "condition": "",
+   "data": {
+    "branch": "sí"
+   },
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "[sí]",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.paso_e",
+   "target": "SpecNodeDoc:activity.reader-back-edges.done",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.11-paso_e__next__done",
+   "order": 11,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  },
+  {
+   "source": "SpecNodeDoc:activity.reader-back-edges.done",
+   "target": "SpecNodeDoc:activity.reader-back-edges.__final",
+   "relation": "next",
+   "link": "LinkDoc:activity.next",
+   "doc": "RelationDoc:activity.reader-back-edges.12-done__next____final",
+   "order": 12,
+   "condition": "",
+   "data": {},
+   "source_label": "",
+   "target_label": "",
+   "draw": "line",
+   "line": "solid",
+   "source_end": "none",
+   "target_end": "open-arrow",
+   "label": "",
+   "color": null
+  }
+ ],
+ "fragments": [],
+ "skipped": [],
+ "gaps": [],
+ "legend": {
+  "glyphs": [
+   {
+    "glyph": "GlyphDoc:activity.start",
+    "title": "Start",
+    "shape": "filled-circle",
+    "function": "start",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.end",
+    "title": "End",
+    "shape": "bullseye",
+    "function": "end",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.decision",
+    "title": "Decision",
+    "shape": "diamond",
+    "function": "decision",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.merge",
+    "title": "Merge",
+    "shape": "diamond",
+    "function": "merge",
+    "style": {}
+   },
+   {
+    "glyph": "GlyphDoc:activity.action",
+    "title": "Action",
+    "shape": "rounded-box",
+    "function": "action",
+    "style": {}
+   }
+  ],
+  "links": [
+   {
+    "link": "LinkDoc:activity.next",
+    "title": "Flow",
+    "relation": "next",
+    "draw": "line",
+    "line": "solid",
+    "source_end": "none",
+    "target_end": "open-arrow",
+    "color": null
+   },
+   {
+    "link": "LinkDoc:activity.branch",
+    "title": "Branch",
+    "relation": "branch",
+    "draw": "line",
+    "line": "solid",
+    "source_end": "none",
+    "target_end": "open-arrow",
+    "color": null
+   }
+  ],
+  "kinds": []
+ }
+}

@@ -1,0 +1,50 @@
+id: activity.reader-back-edges
+title: "Actividad sintética con vueltas"
+type: activity
+version: "0.1"
+
+data:
+  start: paso_a
+
+  steps:
+    paso_a:
+      label: Paso A
+      next: decidir_a
+
+    decidir_a:
+      label: "¿válido?"
+      kind: decision
+      branches:
+        "no": paso_a
+        "sí": paso_b
+
+    paso_b:
+      label: Paso B
+      next: decidir_b
+
+    decidir_b:
+      label: "¿reintentar?"
+      kind: decision
+      branches:
+        "no": paso_a
+        "sí": paso_c
+
+    paso_c:
+      label: Paso C
+      next: decidir_c
+
+    decidir_c:
+      label: "¿confirmado?"
+      kind: decision
+      branches:
+        "no": paso_b
+        "sí": paso_e
+
+    paso_e:
+      label: Paso E
+      next: done
+
+    done:
+      label: Fin
+
+  end: done

@@ -21,6 +21,9 @@ async function loadElk() {
     const file = `${root.replace(/\/?$/, '/')}node_modules/elkjs/lib/elk.bundled.js`;
     if (existsSync(file)) { const m = await import(pathToFileURL(file)); return new (m.default.default || m.default)(); }
   }
+  // El elkjs vendorizado que usa el exportador en el servidor (notation-export.mjs).
+  const vendored = new URL('../frontends/mindmap/vendor/elk.bundled.js', import.meta.url);
+  if (existsSync(vendored)) { const m = await import(vendored.href); return new (m.default.default || m.default)(); }
   return null;
 }
 const elk = await loadElk();
@@ -125,6 +128,33 @@ test('matriz: celdas, filas y columnas donde las pone gridDrawing; las marcadas 
 test('la matriz de cobertura y el statechart también producen un SVG válido', async () => {
   validSvg(await exportSvg(fixture('notation-view-matrix-coverage.json'), {measure}));
   if (elk) validSvg(await exportSvg(fixture('notation-view-statechart.json'), {measure, elk}));
+});
+
+// Una actividad con decisiones y ramas [no] de vuelta listadas primero: ninguna arista del SVG
+// supera el perímetro del rectángulo que contiene sus dos extremos más este margen declarado.
+const EDGE_MARGIN = 120;
+test('actividad con decisiones: las aristas de vuelta no rodean el diagrama en el export', {skip: !elk && 'elkjs no está instalado'}, async () => {
+  const view = fixture('notation-view-activity-back-edges.json');
+  const svg = await exportSvg(view, {measure, elk});
+  validSvg(svg);
+  const boxes = new Map(nodesOf(svg, 'nv-node', 'data-id').map(({key, a}) => [key,
+    {x: Number(a['data-x']), y: Number(a['data-y']), width: Number(a['data-w']), height: Number(a['data-h'])}]));
+  const order = new Map(view.nodes.map((n, i) => [n.doc, i]));
+  const edges = [...svg.matchAll(/<g class="nv-edge"([^>]*)><path d="([^"]*)"/g)].map(m => ({
+    a: Object.fromEntries([...m[1].matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v])),
+    points: [...m[2].matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => ({x: Number(x), y: Number(y)}))}));
+  assert.equal(edges.length, view.links.length);
+  const back = edges.filter(({a}) => order.get(a['data-target']) < order.get(a['data-source']));
+  assert.ok(back.length >= 2, 'la fixture trae ramas de vuelta');
+  for (const {a, points} of edges) {
+    const src = boxes.get(a['data-source']), dst = boxes.get(a['data-target']);
+    assert.ok(src && dst && points.length >= 2, a['data-edge']);
+    const length = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
+    const perimeter = 2 * ((Math.max(src.x + src.width, dst.x + dst.width) - Math.min(src.x, dst.x))
+      + (Math.max(src.y + src.height, dst.y + dst.height) - Math.min(src.y, dst.y)));
+    assert.ok(length <= perimeter + EDGE_MARGIN,
+      `${a['data-edge']}: ${length.toFixed(0)} > perímetro ${perimeter.toFixed(0)} + ${EDGE_MARGIN}`);
+  }
 });
 
 test('el texto se escapa: un rótulo con < & " no rompe el SVG', async () => {

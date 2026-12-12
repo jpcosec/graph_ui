@@ -141,6 +141,21 @@ test('R1/R2: el inicial va a la primera capa y el final a la última; las ramas 
   assert.equal(diamondPorts(scene, 'LR').get(`${byLabel['i>q'].id}>target`), 'q#W');
 });
 
+test('R2: una rama de vuelta listada primero sale por el lateral del rombo, no por el del flujo', () => {
+  // El [no] vuelve a un paso anterior y viene antes que el [sí] en el orden del modelo: el del
+  // flujo es para la rama hacia adelante y la de vuelta sale por un lateral (si no, ELK la rodea
+  // por arriba de todo el diagrama).
+  const view = {layout: {kind: 'graph', direction: 'TB'},
+    nodes: [{doc: 'i', shape: 'filled-circle', label: ''}, {doc: 'a', shape: 'box', label: 'A'},
+      {doc: 'q', shape: 'diamond', label: '¿Sí?'}, {doc: 'c', shape: 'box', label: 'C'}, {doc: 'f', shape: 'bullseye', label: ''}],
+    links: [line('i', 'a'), line('a', 'q'), line('q', 'a', '[no]'), line('q', 'c', '[sí]'), line('c', 'f')]};
+  const scene = buildScene(view);
+  const ports = diamondPorts(scene, 'TB');
+  const byLabel = Object.fromEntries(scene.edges.map(e => [e.label || `${e.source}>${e.target}`, e]));
+  assert.equal(ports.get(`${byLabel['[sí]'].id}>source`), 'q#S');
+  assert.equal(ports.get(`${byLabel['[no]'].id}>source`), 'q#E');
+});
+
 test('routeOf sigue las secciones en el orden en que se conectan', () => {
   const sections = [{id: 's1', incomingSections: ['s0'], startPoint: {x: 5, y: 0}, endPoint: {x: 5, y: 9}},
     {id: 's0', outgoingSections: ['s1'], startPoint: {x: 0, y: 0}, bendPoints: [{x: 5, y: 0}], endPoint: {x: 5, y: 0}}];

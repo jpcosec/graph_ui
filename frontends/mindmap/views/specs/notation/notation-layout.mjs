@@ -151,18 +151,35 @@ const VERTICAL = new Set(['TB', 'BT']);
 const vertex = (side, {width, height}) => ({N: {x: width / 2, y: 0}, S: {x: width / 2, y: height}, E: {x: width, y: height / 2}, W: {x: 0, y: height / 2}})[side];
 export const headerId = id => `${id}#title`;
 // Vértice de entrada y de salida de cada arista de un rombo según la dirección: se entra por el
-// vértice que mira al flujo y las ramas salen por los otros tres, en orden.
+// vértice que mira al flujo y las ramas salen por los otros tres. La rama principal (la primera
+// que va hacia adelante en el orden del modelo) sale por el vértice del flujo; una rama de vuelta
+// —su destino va antes que la decisión en ese orden— sale por un vértice lateral, aunque venga
+// listada primero: si saliera por el del flujo, ELK la suele rodear por arriba de todo el diagrama.
 const FLOW_SIDES = {TB: ['N', ['S', 'E', 'W']], BT: ['S', ['N', 'E', 'W']], LR: ['W', ['E', 'S', 'N']], RL: ['E', ['W', 'S', 'N']]};
 export function diamondPorts(scene, direction = 'TB') {
   const [inSide, outSides] = FLOW_SIDES[direction] || FLOW_SIDES.TB;
   const diamond = new Set(scene.nodes.filter(n => n.glyph.shape === 'diamond').map(n => n.id));
-  const ports = new Map(), used = new Map();
-  for (const e of scene.edges) {
-    if (diamond.has(e.target)) ports.set(`${e.id}>target`, `${e.target}#${inSide}`);
-    if (diamond.has(e.source)) {
-      const k = used.get(e.source) || 0;
-      used.set(e.source, k + 1);
-      ports.set(`${e.id}>source`, `${e.source}#${outSides[Math.min(k, outSides.length - 1)]}`);
+  const position = new Map(scene.nodes.map((n, i) => [n.id, i]));
+  const ports = new Map();
+  for (const e of scene.edges) if (diamond.has(e.target)) ports.set(`${e.id}>target`, `${e.target}#${inSide}`);
+  const out = new Map();
+  for (const e of scene.edges) if (diamond.has(e.source)) out.set(e.source, [...(out.get(e.source) || []), e]);
+  for (const [source, edges] of out) {
+    const back = e => (position.get(e.target) ?? Infinity) <= (position.get(source) ?? -Infinity);
+    const forward = edges.filter(e => !back(e)), backward = edges.filter(back);
+    // Prioridad de vértice: la primera rama hacia adelante se queda el del flujo; las de vuelta
+    // prefieren los laterales; el resto completa en el orden de la dirección.
+    const flow = outSides[0], lateral = outSides.slice(1);
+    const priority = [
+      ...forward.slice(0, 1).map(e => [e, [flow]]),
+      ...backward.map(e => [e, [...lateral, flow]]),
+      ...forward.slice(1).map(e => [e, outSides]),
+    ];
+    const used = new Set();
+    for (const [e, preference] of priority) {
+      const side = preference.find(s => !used.has(s)) || preference[preference.length - 1];
+      used.add(side);
+      ports.set(`${e.id}>source`, `${source}#${side}`);
     }
   }
   return ports;
