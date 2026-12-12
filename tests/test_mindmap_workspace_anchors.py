@@ -77,6 +77,29 @@ def server(world):
     thread.join()
 
 
+def test_anchors_projection_uses_only_the_public_sldb_api():
+    """La proyección de anclajes no importa internos de sldb: ni el paquete de store,
+    ni el modelo de la ref de código, ni submódulos de ``sldb.api.anchors`` (solo el
+    paquete público). Los nombres prohibidos se arman por partes para que esta prueba
+    no los contenga literales."""
+    import ast
+    src = (Path(_frontends_dir) / 'mindmap' / 'workspace_routes.py').read_text(encoding='utf-8')
+    mods = []
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            mods.append(node.module)
+        elif isinstance(node, ast.Import):
+            mods += [a.name for a in node.names]
+    banned = [
+        '.'.join(('sldb', 'store')),
+        '.'.join(('sldb', 'models', 'code_ref')),
+        '.'.join(('sldb', 'api', 'anchors')) + '.',
+    ]
+    offenders = [m for m in mods if any(m == b or m.startswith(b) for b in banned)]
+    assert not offenders, (offenders, mods)
+    assert 'sldb.api.anchors' in mods
+
+
 def http_get(server, path):
     try:
         with urlopen(Request(server + path), timeout=30) as response:
