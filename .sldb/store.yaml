@@ -205,6 +205,7 @@ include:
   paths:
   - desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
   - desk/tasks/task-vista-changes-arbol-de-hashes-staleness-e-impacto-en-conocimiento.md
+  - desk/tasks/task-el-export-del-modo-lector-no-da-rodeos-en-aristas-hacia-adelante-de-una-cadena-de-decisiones-con-sal.md
 - model: RuleDoc
   paths:
   - desk/lifecycle/rule-activation-task-aggregate.md
