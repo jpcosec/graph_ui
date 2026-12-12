@@ -25,7 +25,7 @@ from deskops.lifecycle import write_lifecycle_graph  # noqa: E402
 from deskops.operations import DeskopsOperations  # noqa: E402
 from deskops.cli.commands import view as deskops_view  # noqa: E402
 from deskops.runtime.desk_agents import agents_view  # noqa: E402
-from deskops.workspace import seed_desk  # noqa: E402
+from deskops.desk_seed import seed_desk  # noqa: E402
 from desk import serve as desk_serve  # noqa: E402
 from desk_receipts import accept_activation_receipts  # noqa: E402
 from deskops_viewdocs import install_views  # noqa: E402

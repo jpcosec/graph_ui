@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
-from deskops.workspace import seed_desk
+from deskops.desk_seed import seed_desk
 from mindmap.serve import make_server
 
 

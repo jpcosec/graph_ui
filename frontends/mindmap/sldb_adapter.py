@@ -168,9 +168,9 @@ class SldbAdapter:
 
     @property
     def _initialized(self) -> bool:
-        """Un store sin ``core/store_index.yaml`` todavía no tiene KB: es el
+        """Un store sin ``store.yaml`` todavía no tiene KB: es el
         estado inicial válido que muestra la UI como 'Tu KB está vacía'."""
-        return (Path(self.store) / "core" / "store_index.yaml").exists()
+        return (Path(self.store) / "store.yaml").exists()
 
     @staticmethod
     def serialize(doc: Any) -> dict[str, Any]:
@@ -343,7 +343,7 @@ class SldbAdapter:
     def init_store(self) -> None:
         """Local-only: crea el store si no existe (KB vacía). En remote el store
         lo administra sldb serve (``/stores*``)."""
-        if not (self.store / "core" / "store_index.yaml").exists():            # sldb movió la creación de store: `_create_store` en
+        if not (self.store / "store.yaml").exists():            # sldb movió la creación de store: `_create_store` en
             # `cli.commands.store_init` dejó de existir el 2026-09-20; la puerta
             # es `sldb.api.stores.init_store` (recibe la raíz del proyecto).
             from sldb.api.stores.init_store import init_store
