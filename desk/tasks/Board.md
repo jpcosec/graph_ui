@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-12T10:58:31Z'
+  at: '2026-12-12T11:14:24Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -16,7 +16,6 @@ tasks:
 - desk/tasks/task-el-panel-embebido-lleva-el-tema-y-el-localstorage-con-alcance-a-su-contenedor.md
 - desk/tasks/task-las-demas-vistas-de-mindmap-tambien-se-montan-embebidas-con-mount.md
 - desk/tasks/task-graph-ui-exporta-un-html-autocontenido-del-modo-lector-que-se-abre-sin-servidor.md
-- desk/tasks/task-las-pruebas-de-workspace-de-graph-ui-preparan-y-ensucian-el-store-con-el-layout-sqlite-de-sldb-no-co.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -55,4 +54,3 @@ _Generated from the task references above._
 - El panel embebido lleva el tema y el localStorage con alcance a su contenedor [draft] - Que el tema se aplique en el contenedor (data-skin en el contenedor, css con alcance) y que las claves de almacenamiento lleven un prefijo por instancia (opcion storageKey de mount, default el de hoy en graph_ui).
 - Las demas vistas de mindmap tambien se montan embebidas con mount(...) [draft] - Que frontends/mindmap/embed exponga mount para cada vista registrada (o mount(container, {view: <id>, ...}) generico), con request, base, tema y storage como la de notacion.
 - graph_ui exporta un HTML autocontenido del modo lector que se abre sin servidor [draft] - Un HTML autocontenido (SVG inline, css inline, sin fetch ni importmap) con zoom/arrastre basico y titulo, generado desde un spec del store por una ruta GET /api/notation/export?spec=..&format=svg|html y un boton de exportar en la vista de notacion.
-- Las pruebas de workspace de graph_ui preparan y ensucian el store con el layout sqlite de sldb, no con archivos YAML que ya no rigen [draft] - Que esas pruebas vuelvan a pasar con sldb y deskops de main, dejando el store sin preparar o desactualizado por operaciones de sldb.api.
