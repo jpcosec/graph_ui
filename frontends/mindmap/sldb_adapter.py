@@ -177,6 +177,9 @@ class SldbAdapter:
         with self.lock:
             if not self._initialized:
                 return {"documents": [], **self.view()}
+            # La lista de documentos (de ahí sale el catálogo de specs) ve lo
+            # sincronizado por otra sesión sin reiniciar, como el guardado.
+            self.refresh_for_concurrent_sessions()
             return {"documents": [self.serialize(d) for d in self.documents()], **self.view()}
 
     @property
@@ -257,6 +260,9 @@ class SldbAdapter:
 
         ref = spec_ref if ":" in spec_ref else f"SpecDoc:{spec_ref}"
         with self.lock:
+            # Igual que ``save``: releer el store antes de resolver, o un
+            # ``notations sync`` de otra sesión no aparece hasta reiniciar.
+            self.refresh_for_concurrent_sessions()
             try:
                 return resolve_view(str(self.store), ref, self.pythonpath)
             except ViewError as exc:
