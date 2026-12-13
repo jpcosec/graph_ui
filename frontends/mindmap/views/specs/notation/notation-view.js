@@ -238,6 +238,26 @@ function NodeLinksPanel({node, resolveUrl}) {
   </aside>`;
 }
 
+function drawnBounds(el, base) {
+  // Lo dibujado no es solo la caja del nodo: un glifo puede pintar fuera de ella (el marcador de un
+  // estado va 26 px de flujo por arriba y a la izquierda de su caja). getNodesBounds solo mira las
+  // cajas, así que el encuadre dejaba esos trazos pegados al borde; se unen también las cajas de
+  // `.glyph` y sus hijos directos, pasadas a coordenadas de flujo con el transform vigente.
+  const box = {x: base.x, y: base.y, right: base.x + base.width, bottom: base.y + base.height};
+  const vp = el.querySelector('.react-flow__viewport'), canvas = el.getBoundingClientRect();
+  const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\) scale\((-?[\d.]+)\)/.exec(vp?.style.transform || '');
+  if (!m) return {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
+  const [tx, ty, zoom] = m.slice(1).map(Number);
+  if (!(zoom > 0)) return {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
+  for (const part of el.querySelectorAll('.react-flow__node .glyph, .react-flow__node .glyph > *')) {
+    const r = part.getBoundingClientRect();
+    const x = (r.left - canvas.left - tx) / zoom, y = (r.top - canvas.top - ty) / zoom;
+    box.x = Math.min(box.x, x); box.y = Math.min(box.y, y);
+    box.right = Math.max(box.right, x + r.width / zoom); box.bottom = Math.max(box.bottom, y + r.height / zoom);
+  }
+  return {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
+}
+
 function fitViewportFor({extent, minimap, width, height, drawn}) {
   const x0 = Math.min(0, drawn.x), y0 = Math.min(0, drawn.y);
   const box = {x: x0, y: y0, width: Math.max(extent.width, drawn.x + drawn.width) - x0, height: Math.max(extent.height, drawn.y + drawn.height) - y0};
@@ -345,12 +365,14 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   // «Ver todo» encuadra la caja entera del layout de ELK, rutas de aristas incluidas (fitView solo
   // mira los nodos y dejaba aristas fuera del lienzo).
   // Encuadra la caja del layout unida a las cajas YA medidas de los nodos (lo que React Flow dibujó,
-  // si algo creció al renderizarse), con un margen que nunca baja de FIT_MARGIN px en pantalla.
+  // si algo creció al renderizarse, y lo que el glifo pinta fuera de su caja), con un margen que
+  // nunca baja de FIT_MARGIN px en pantalla para todo lo dibujado.
   const fitAll = (duration = 200) => {
     const el = canvasRef.current;
     if (!extent || !el) return fitView({padding: FIT_PADDING, maxZoom: 1.1, duration});
     const {width, height} = el.getBoundingClientRect();
-    const drawn = getNodes().length ? getNodesBounds(getNodes()) : {x: 0, y: 0, width: 0, height: 0};
+    const measured = getNodes().length ? getNodesBounds(getNodes()) : {x: 0, y: 0, width: 0, height: 0};
+    const drawn = drawnBounds(el, measured);
     return setViewport(fitViewportFor({extent, minimap, width, height, drawn}), {duration});
   };
 

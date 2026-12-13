@@ -170,7 +170,8 @@ def test_embedded_notation_view_lists_draws_switches_and_fits_without_shell():
             page.wait_for_timeout(700)
             assert_nodes_framed(page)
             attrs = page.locator('[data-doc="SpecNodeDoc:class.sldb-models.SpecDoc"] .glyph-compartment li').all_inner_texts()
-            assert "id: str" in attrs and any(a.startswith("nodes:") for a in attrs), attrs
+            # sldb trae visibility=public materializado y la vista lo dibuja como el símbolo UML '+'.
+            assert "+id: str" in attrs and any(a.startswith("+nodes:") for a in attrs), attrs
             assert not errors, errors
 
             # unmount() deja el contenedor de la anfitriona como estaba: vacío.

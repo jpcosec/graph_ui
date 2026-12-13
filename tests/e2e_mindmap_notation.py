@@ -109,7 +109,8 @@ def test_specs_view_draws_nest_markers_compartments_and_terminals():
             page.wait_for_timeout(700)
             assert_nodes_framed(page)
             attrs = page.locator('[data-doc="SpecNodeDoc:class.sldb-models.SpecDoc"] .glyph-compartment li').all_inner_texts()
-            assert "id: str" in attrs and any(a.startswith("nodes:") for a in attrs), attrs
+            # sldb trae visibility=public materializado y la vista lo dibuja como el símbolo UML '+'.
+            assert "+id: str" in attrs and any(a.startswith("+nodes:") for a in attrs), attrs
             assert page.locator('.react-flow__edge path[marker-end*="nv-hollow-triangle"]').count() >= 1
             # Rótulos de extremo (§8d): las multiplicidades de la agregación y las composiciones.
             ends = page.locator(".notation-end-label")

@@ -127,6 +127,13 @@ test('catálogo: SpecDoc agrupados por category, los sin categoría al final', (
 test('compartimentos: atributos y métodos de un spec de clases, una línea cada uno', () => {
   assert.equal(compartmentLine({name: 'id', type: 'str'}), 'id: str');
   assert.equal(compartmentLine({name: 'render', returns: 'str'}), 'render(): str');
+  // sldb materializa el default visibility=public: la palabra no se antepone tal cual
+  // («publicid: str»); va el símbolo UML, como en los exportes de specir.
+  assert.equal(compartmentLine({name: 'id', type: 'str', visibility: 'public'}), '+id: str');
+  assert.equal(compartmentLine({name: 'x', type: 'int', visibility: 'private'}), '-x: int');
+  assert.equal(compartmentLine({name: 'y', visibility: 'protected'}), '#y');
+  assert.equal(compartmentLine({name: 'z', visibility: 'package'}), '~z');
+  assert.equal(compartmentLine({name: 'w', type: 'str', visibility: '+'}), '+w: str');
   assert.equal(compartmentLine('literal'), 'literal');
   const [, h] = glyphSize({shape: 'class-box', label: 'C', compartments: [{path: 'data.attributes', items: [{name: 'a'}, {name: 'b'}]}]});
   assert.ok(h > glyphSize({shape: 'class-box', label: 'C', compartments: []})[1]);

@@ -465,7 +465,9 @@ const PERPENDICULAR = {TB: 'LR', BT: 'RL', LR: 'TB', RL: 'BT'};
 export const legibleZoom = MIN_TEXT_PX / FONT.label;
 // R10: nodos sueltos (sin aristas, sin contenedor ni hijos). ELK los pone en una fila; aparte, se
 // acomodan en una grilla al costado o debajo de lo conectado, la que más zoom da en el lienzo.
-export const ISOLATED = {min: 4, gap: 40};
+// La grilla respira como el resto del diagrama (BASE: elk.spacing.nodeNode 22), no el doble:
+// con 40, una grilla alta malgastaba ~200 px de flujo en huecos y el conjunto no se leía a >=10 px (R10).
+export const ISOLATED = {min: 4, gap: 22};
 export function isolatedNodes(scene) {
   const linked = new Set(scene.edges.flatMap(e => [e.source, e.target]));
   const parents = new Set(scene.nodes.map(n => n.parent).filter(Boolean));

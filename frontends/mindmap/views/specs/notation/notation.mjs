@@ -125,6 +125,10 @@ export function viewAsNotation(evaluated, ref = '') {
 
 // Una línea de compartimento por item: los attributes/methods de un spec de
 // clases son dicts con name y type/returns; lo demás se muestra tal cual.
+// La vista de sldb trae la visibilidad como palabra (con su default `public` ya materializado:
+// anteponerla tal cual daba «publicid: str»); se dibuja como el símbolo UML, como los
+// exportes de specir. Un símbolo ya resuelto se respeta tal cual.
+const VISIBILITY_SYMBOL = {public: '+', private: '-', protected: '#', package: '~'};
 export function compartmentLine(item) {
   if (item == null) return '';
   if (typeof item !== 'object') return String(item);
@@ -132,7 +136,8 @@ export function compartmentLine(item) {
   const params = Array.isArray(item.params) ? item.params.map(compartmentLine).join(', ') : null;
   const call = params != null || 'returns' in item ? `(${params || ''})` : '';
   const type = item.type || item.returns;
-  return `${item.visibility || ''}${item.name}${call}${type ? ': ' + type : ''}`;
+  const visibility = VISIBILITY_SYMBOL[item.visibility] || item.visibility || '';
+  return `${visibility}${item.name}${call}${type ? ': ' + type : ''}`;
 }
 
 const SIZES = {
