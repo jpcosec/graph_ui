@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T03:47:29Z'
+  at: '2026-12-13T04:01:05Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -11,6 +11,7 @@ scope: graph_ui
 # List of task-xxx paths
 tasks:
 - desk/tasks/task-el-workspace-marca-y-edita-codigo-y-texto-seleccionando-sobre-lo-que-se-ve-con-la-marca-en-el-nodo-d.md
+- desk/tasks/task-la-edicion-del-workspace-usa-la-guarda-doc-version-de-apply-batch-y-los-nombres-de-sldb-api.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -44,3 +45,4 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 _Generated from the task references above._
 
 - el workspace marca y edita código y texto seleccionando sobre lo que se ve, con la marca en el nodo del AST [draft] - En /workspace, seleccionar un tramo del código o del texto de un documento, marcarlo con su afirmación (el anclaje queda sobre el nodo del AST que lo contiene) y editar ese fragmento, con el anclaje regrabado después.
+- la edición del workspace usa la guarda doc_version de apply_batch y los nombres de sldb.api [draft] - Que las rutas de edición pasen la revisión del cliente como guarda de apply_batch e importen solo de sldb.api, con el mismo comportamiento (409 conservando el valor local).
