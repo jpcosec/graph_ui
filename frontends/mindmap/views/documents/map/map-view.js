@@ -15,6 +15,17 @@ import {DocumentDialog} from './document-dialog.js';
 import {QuickCreateDialog} from './quick-create-dialog.js';
 import {ConnectDialog} from './connect-dialog.js';
 
+
+function CanvasHint({activeClass,focusId,visibleCount}) {
+  return html`<div className="canvas-hint">${activeClass?classStyle(activeClass).name+' · '+visibleCount+' visibles':focusId?'Doble clic en un contenedor para entrar más profundo':'Doble clic en un contenedor para entrar · Ver todo muestra la KB completa'}</div>`;
+}
+function MapModal({modal,documents,models,onClose,onApply,applyConnection}) {
+  if(!modal)return '';
+  if(modal.connection)return html`<${ConnectDialog} key=${modal.sourceId+'-'+modal.targetId} spec=${modal} documents=${documents} models=${models} onClose=${onClose} onApply=${applyConnection}/>`;
+  if(modal.quick)return html`<${QuickCreateDialog} key=${'quick-'+(modal.parentId||'root')} spec=${modal} documents=${documents} models=${models} onClose=${onClose} onApply=${onApply}/>`;
+  return html`<${DocumentDialog} key=${modal.id||modal.parentId||'new'} spec=${modal} documents=${documents} models=${models} onClose=${onClose} onApply=${onApply}/>`;
+}
+
 // All the KB map's interaction state and behaviour, moved verbatim out of
 // the shell's former root component. Needs to live under a
 // <ReactFlowProvider> (see MapView below) for useReactFlow().
@@ -136,13 +147,11 @@ function MapCanvas({skin,onModalChange}) {
         ${ready?html`<${ReactFlow} nodes=${displayed} edges=${relationsShown?visibleProjection.edges:[]} nodeTypes=${nodeTypes} onNodesChange=${changes=>setFlowNodes(ns=>applyNodeChanges(changes,ns))} onNodeClick=${(_,n)=>{if(connecting&&connecting!==n.id)connect(n.id);else setSelected(n.id)}} onNodeDoubleClick=${(_,n)=>n.data.group?enterFocus(n.id):setModal({id:n.id})} onPaneClick=${()=>{setSelected(null);setConnecting(null);setSidebarOpen(false);}} onNodeDragStart=${checkpoint} onNodeDragStop=${(_,n)=>apply(w=>({...w,view:{...w.view,positions:{...w.view.positions,[n.id]:{...n.position,parentId:n.parentId||null}}}}))}
         nodesDraggable=${!saving&&!activeClass} nodesConnectable=${false} onMove=${(_,v)=>setZoom(v.zoom)} minZoom=${.01} maxZoom=${2} deleteKeyCode=${null} colorMode=${skin}><${Controls} showInteractive=${false}/><${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.data.doc.model_name).slot, skin)} ariaLabel="Vista general del mapa"/></${ReactFlow}>`:html`<div className="state"><h2>${status==='loading'?'Cargando tu KB…':'No se pudo abrir SLDB'}</h2>${status==='error'?html`<button onClick=${reload}>Reintentar</button>`:''}</div>`}
         ${ready&&!documents.length?html`<div className="state"><h2>Tu KB está vacía</h2><button onClick=${()=>setModal({})}>＋ Crear documento</button></div>`:''}
-        <div className="canvas-hint">${activeClass?classStyle(activeClass).name+' · '+visibleProjection.nodes.length+' visibles':focusId?'Doble clic en un contenedor para entrar más profundo':'Doble clic en un contenedor para entrar · Ver todo muestra la KB completa'}</div>
+        <${CanvasHint} activeClass=${activeClass} focusId=${focusId} visibleCount=${visibleProjection.nodes.length}/>
       </section>
     </div>
     <${Statusbar} count=${documents.length} contained=${Object.keys(projection.parents).length} notice=${notice} zoom=${zoom}/>
-    ${showModal?(modal.connection?html`<${ConnectDialog} key=${modal.sourceId+'-'+modal.targetId} spec=${modal} documents=${documents} models=${models} onClose=${()=>setModal(null)} onApply=${applyConnection}/>`:
-      modal.quick?html`<${QuickCreateDialog} key=${'quick-'+(modal.parentId||'root')} spec=${modal} documents=${documents} models=${models} onClose=${()=>setModal(null)} onApply=${applyDocument}/>`:
-      html`<${DocumentDialog} key=${modal.id||modal.parentId||'new'} spec=${modal} documents=${documents} models=${models} onClose=${()=>setModal(null)} onApply=${applyDocument}/>`):''}
+    ${showModal?html`<${MapModal} modal=${modal} documents=${documents} models=${models} onClose=${()=>setModal(null)} onApply=${applyDocument} applyConnection=${applyConnection}/>`:''}
   </${Fragment}>`;
 }
 

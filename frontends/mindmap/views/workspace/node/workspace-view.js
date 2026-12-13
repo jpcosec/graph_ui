@@ -64,23 +64,8 @@ function RelationsNotice({where}) {
   `;
 }
 
-function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, onMarkSelect}) {
-  const [showFull, setShowFull] = useState(false);
-  const lineNum = file.fragment_line || file.line;
-  const snippet = parseCodeSnippet(file.content, lineNum, 5);
-  const key = referenceKey(file);
-  const highlighted = referenceHighlighted(file, focus, docId);
-  const fullLines = showFull && file.status === 'ok' && typeof file.content === 'string' ? file.content.split('\n') : [];
-  if (fullLines.length && fullLines[fullLines.length - 1] === '') fullLines.pop();
+function CodeFileHeader({file,lineNum,onFocus,onOpenPath,showFull,setShowFull}) {
   return html`
-    <div
-      className=${'workspace-code-file-card' + (highlighted ? ' is-focused' : '')}
-      data-testid="code-card"
-      data-ref-key=${key}
-      data-field=${file.field || ''}
-      data-position=${file.position ?? ''}
-      data-focused=${highlighted ? 'true' : 'false'}
-    >
       <div className="workspace-code-file-header">
         <button
           type="button"
@@ -101,9 +86,10 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, 
             ${showFull ? 'Ocultar archivo completo' : 'Ver archivo completo'}
           </button>
         ` : ''}
-      </div>
-      ${file.error || (file.message && file.status !== 'ok') ? html`<div className="workspace-alert" role="alert">${file.error || file.message}</div>` : ''}
-      ${snippet.lines.length ? html`
+      </div>`;
+}
+function CodeSnippetTable({snippet}) {
+  return snippet.lines.length ? html`
         <table className="workspace-code-table">
           <tbody>
             ${snippet.lines.map(line => html`
@@ -114,13 +100,15 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, 
             `)}
           </tbody>
         </table>
-      ` : html`<p className="workspace-empty">Archivo vacío o no disponible.</p>`}
-      ${showFull ? html`
+      ` : html`<p className="workspace-empty">Archivo vacío o no disponible.</p>`;
+}
+function CodeFullView({file,fullLines,range,refKey,onRange,onMarkSelect}) {
+  return html`
         <div className="workspace-code-full" data-testid="code-full" onMouseUp=${e => onMarkSelect && onMarkSelect(e, file.content, file.path)}>
           <div className="workspace-code-range-bar">
             <span>Rango local (sin persistir):</span>
             <strong data-testid="code-range-label">${range ? rangeLabel(range) : 'ninguno'}</strong>
-            ${range ? html`<button type="button" className="workspace-link-btn" data-testid="code-range-clear" onClick=${() => onRange(key, null)}>Limpiar</button>` : ''}
+            ${range ? html`<button type="button" className="workspace-link-btn" data-testid="code-range-clear" onClick=${() => onRange(refKey, null)}>Limpiar</button>` : ''}
           </div>
           <table className="workspace-code-table workspace-code-table-full">
             <tbody>
@@ -132,7 +120,7 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, 
                     className=${'workspace-code-line selectable' + (inRange(range, n) ? ' in-range' : '')}
                     data-line=${n}
                     data-mark-line=${n}
-                    onClick=${e => onRange(key, nextRange(range, n, e.shiftKey))}
+                    onClick=${e => onRange(refKey, nextRange(range, n, e.shiftKey))}
                   >
                     <td className="workspace-code-line-num">${n}</td>
                     <td className="workspace-code-line-text">${text}</td>
@@ -141,8 +129,29 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, 
               })}
             </tbody>
           </table>
-        </div>
-      ` : ''}
+        </div>`;
+}
+function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, onMarkSelect}) {
+  const [showFull, setShowFull] = useState(false);
+  const lineNum = file.fragment_line || file.line;
+  const snippet = parseCodeSnippet(file.content, lineNum, 5);
+  const key = referenceKey(file);
+  const highlighted = referenceHighlighted(file, focus, docId);
+  const fullLines = showFull && file.status === 'ok' && typeof file.content === 'string' ? file.content.split('\n') : [];
+  if (fullLines.length && fullLines[fullLines.length - 1] === '') fullLines.pop();
+  return html`
+    <div
+      className=${'workspace-code-file-card' + (highlighted ? ' is-focused' : '')}
+      data-testid="code-card"
+      data-ref-key=${key}
+      data-field=${file.field || ''}
+      data-position=${file.position ?? ''}
+      data-focused=${highlighted ? 'true' : 'false'}
+    >
+      <${CodeFileHeader} file=${file} lineNum=${lineNum} onFocus=${onFocus} onOpenPath=${onOpenPath} showFull=${showFull} setShowFull=${setShowFull}/>
+      ${file.error || (file.message && file.status !== 'ok') ? html`<div className="workspace-alert" role="alert">${file.error || file.message}</div>` : ''}
+      <${CodeSnippetTable} snippet=${snippet}/>
+      ${showFull ? html`<${CodeFullView} file=${file} fullLines=${fullLines} range=${range} refKey=${key} onRange=${onRange} onMarkSelect=${onMarkSelect}/>` : ''}
     </div>
   `;
 }
@@ -317,6 +326,740 @@ function ChangeCard({change, onOpen}) {
   `;
 }
 
+
+function WorkspaceHeader({headerTitle,searchQuery,setSearchQuery,modelFilter,setModelFilter,availableModels,selectValue,target,filteredNodes,onSelectNode,depth,onDepthChange,loading,setReloadCount}) {
+  return html`
+      <header className="workspace-header">
+        <div className="workspace-header-title">
+          <div className="workspace-eyebrow">WORKSPACE / MULTI-PROYECCIÓN</div>
+          <h1>${headerTitle}</h1>
+        </div>
+        <div className="workspace-controls">
+          <div className="workspace-node-select">
+            <input
+              type="search"
+              placeholder="Buscar nodo..."
+              value=${searchQuery}
+              onChange=${e => setSearchQuery(e.target.value)}
+              aria-label="Buscar nodo"
+            />
+            <select
+              value=${modelFilter}
+              onChange=${e => setModelFilter(e.target.value)}
+              aria-label="Filtrar catálogo por modelo"
+            >
+              <option value="">Todos los modelos</option>
+              ${availableModels.map(m => html`<option key=${m} value=${m}>${m}</option>`)}
+            </select>
+            <select
+              value=${selectValue || (target?.path ? '__path__' : '')}
+              onChange=${e => onSelectNode(e.target.value)}
+              aria-label="Seleccionar nodo activo"
+            >
+              ${target?.path ? html`<option value="__path__">[sin modelo] ${target.path}</option>` : ''}
+              ${selectValue && !filteredNodes.some(n => n.id === selectValue) ? html`
+                <option value=${selectValue}>${selectValue}</option>
+              ` : ''}
+              ${filteredNodes.map(n => html`
+                <option key=${n.id} value=${n.id}>
+                  [${n.model_name}] ${n.title || n.id}
+                </option>
+              `)}
+            </select>
+          </div>
+
+          <div className="workspace-depth-control" role="group" aria-label="Profundidad de grafo">
+            <button
+              className=${'workspace-depth-btn' + (depth === 1 ? ' active' : '')}
+              aria-pressed=${depth === 1}
+              onClick=${() => onDepthChange(1)}
+            >
+              1 hop
+            </button>
+            <button
+              className=${'workspace-depth-btn' + (depth === 2 ? ' active' : '')}
+              aria-pressed=${depth === 2}
+              onClick=${() => onDepthChange(2)}
+            >
+              2 hops
+            </button>
+          </div>
+
+          <button
+            className="workspace-refresh-btn"
+            disabled=${loading}
+            onClick=${() => setReloadCount(c => c + 1)}
+          >
+            ${loading ? 'Cargando…' : 'Actualizar'}
+          </button>
+        </div>
+      </header>
+  `;
+}
+function WorkspaceTabs({activeTab,onTabChange}) {
+  return html`
+      <nav className="workspace-tabs-bar" aria-label="Proyecciones del nodo">
+        ${TABS.map(tab => html`
+          <button
+            key=${tab.id}
+            className=${'workspace-tab-btn' + (activeTab === tab.id ? ' active' : '')}
+            aria-selected=${activeTab === tab.id}
+            onClick=${() => onTabChange(tab.id)}
+          >
+            ${tab.label}
+          </button>
+        `)}
+      </nav>
+  `;
+}
+function WorkspaceFocusBar({focus,sections,fields,graphEdges,codeFiles,openDocId,source,unmodeled,setFocus}) {
+  if (!focus) return '';
+  const corr = correspondence(focus, {sections, fields, edges: graphEdges, files: codeFiles, docId: openDocId});
+  return html`
+        <div className="workspace-focus-bar" role="status" data-testid="focus-bar" data-focus-kind=${focus.kind}>
+          <strong>Foco:</strong> <span data-testid="focus-desc">${describeFocus(focus)}</span>
+          <span className="workspace-focus-corr" data-testid="focus-corr">
+            Documento: ${corr.document} · Grafo: ${source && unmodeled ? 'sin grafo' : corr.graph} · Código: ${source && unmodeled ? 'sin referencias' : corr.code}
+          </span>
+          <button type="button" className="workspace-link-btn" data-testid="focus-clear" onClick=${() => setFocus(null)}>Limpiar foco</button>
+        </div>
+      `;
+}
+function MarkPanel({source,codeFiles,markSel,markError,markResult,markClaim,setMarkClaim,markName,setMarkName,markTags,setMarkTags,markAnchorPath,setMarkAnchorPath,markBusy,saveMark}) {
+  if (!(source || codeFiles.length)) return '';
+  return html`
+        <section className="workspace-mark-panel" data-testid="mark-panel" aria-label="Marcar selección">
+          <h3>Marcar selección</h3>
+          <p className="workspace-edge-prov">Selecciona sobre la fuente o el archivo completo de Código: la selección se traduce al nodo del AST que la contiene y la marca vive ahí. Tras editar el fragmento, vuelve a seleccionar y marcar (mismo nombre) para regrabar el ancla.</p>
+          ${markSel ? html`
+            <div data-testid="mark-selection">
+              <code>${markSel.path}</code> <span data-testid="mark-lines">líneas ${markSel.selection.start_line}–${markSel.selection.end_line}</span>
+              <blockquote data-testid="mark-quote">${markSel.selection.quote}</blockquote>
+            </div>
+          ` : html`<p className="workspace-empty" data-testid="mark-empty">Sin selección.</p>`}
+          ${markError ? html`<div className="workspace-alert" role="alert" data-testid="mark-error">${markError}</div>` : ''}
+          ${markResult ? html`<div className="workspace-alert" role="status" data-testid="mark-result">Ancla <code>CodeAnchorDoc:${markResult.name}</code> sobre <code>${markResult.ref}</code> · estado: ${markResult.state}</div>` : ''}
+          <label>Afirmación <input data-testid="mark-claim" type="text" value=${markClaim} onInput=${e => setMarkClaim(e.target.value)} placeholder="Lo que se afirma sobre este tramo" /></label>
+          <label>Nombre <input data-testid="mark-name" type="text" value=${markName} onInput=${e => setMarkName(e.target.value)} /></label>
+          <label>Tags <input data-testid="mark-tags" type="text" value=${markTags} onInput=${e => setMarkTags(e.target.value)} placeholder="tag1, tag2" /></label>
+          <label>Archivo del ancla <input data-testid="mark-anchor-path" type="text" value=${markAnchorPath} onInput=${e => setMarkAnchorPath(e.target.value)} placeholder="anchors/<nombre>.md" /></label>
+          <button type="button" data-testid="mark-save" disabled=${markBusy || !markSel || !markClaim.trim()} onClick=${saveMark}>${markBusy ? 'Marcando…' : 'Marcar selección'}</button>
+        </section>
+      `;
+}
+
+function RevisionMismatch({nodeData,source}) {
+  return html`<div className="workspace-alert" role="status" data-testid="revision-mismatch">Aviso: la revisión de /node (${formatHash(nodeData.identity.file_revision, 12)}) difiere de la de /source (${formatHash(source.revision, 12)}) para este documento; no se unifican.</div>`;
+}
+function DocumentPane({activeTab,source,modeled,unmodeled,nodeData,revisionMismatch,sections,fields,focus,setFocus,graphEdges,openDocId,fieldDrafts,setFieldDrafts,editBusy,saveField,onMarkSelect,onOpenLink}) {
+  if (!source) return '';
+  const docTitle = source.descriptor?.payload?.title || nodeData?.document?.title || sections.find(s => s.level === 1)?.title || source.identity.path;
+  return html`
+            <section
+              className="workspace-doc-pane"
+              aria-label="Proyección Documental"
+              data-testid="document-reader"
+              data-revision=${source.revision}
+              data-identity=${source.identity.id || source.identity.path}
+              hidden=${activeTab !== 'document'}
+            >
+              ${(modeled && (nodeData?.document?.is_degraded || source.ir_error)) ? html`
+                <div className="workspace-degraded-banner" role="status">
+                  <strong>Documento Degradado</strong>
+                  <p>${source.ir_error || nodeData?.document?.error || 'El documento no pudo ser procesado con IR completo, pero su representación básica sigue disponible.'}</p>
+                </div>
+              ` : ''}
+
+              ${revisionMismatch ? html`<${RevisionMismatch} nodeData=${nodeData} source=${source}/>` : ''}
+              <header className="workspace-doc-header">
+                <h2>${docTitle}</h2>
+                <div className="workspace-doc-meta">
+                  <span className="workspace-badge">${source.identity.model_name || 'sin modelo'}</span>
+                  <code>${source.identity.path}</code>
+                  <span className="workspace-badge" data-testid="doc-revision" title=${source.revision}>sha256 ${formatHash(source.revision, 12)}</span>
+                  ${source.encoding === 'utf-8-replaced' ? html`<span className="workspace-badge workspace-badge-warn" data-testid="doc-encoding">utf-8-replaced</span>` : ''}
+                </div>
+              </header>
+
+              <div className="workspace-reader-columns">
+                <section className="workspace-reader-col" aria-label="Render">
+                  <h3>Render</h3>
+                  <${RenderedDocument}
+                    text=${source.text}
+                    links=${source.links}
+                    sections=${sections}
+                    focus=${focus}
+                    onFocus=${setFocus}
+                    onOpenLink=${onOpenLink}
+                  />
+                </section>
+                <section className="workspace-reader-col" aria-label="Fuente">
+                  <h3>Fuente <small className="workspace-badge">${source.line_count} líneas</small></h3>
+                  <${RawSource} text=${source.text} focus=${focus} fields=${fields} onMarkSelect=${onMarkSelect} />
+                </section>
+              </div>
+
+              <${IrContent} modeled=${modeled} unmodeled=${unmodeled} source=${source} sections=${sections} focus=${focus} setFocus=${setFocus} graphEdges=${graphEdges} openDocId=${openDocId} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField}/>
+
+            </section>
+          `;
+}
+function OutlineRow({sec,focus,setFocus}) {
+  return html`
+                          <li key=${i} className=${sectionHighlighted(sec, focus) ? 'is-focused' : ''} style=${{marginLeft: `${Math.max(0, (sec.level || 1) - 1) * 14}px`}}>
+                            <button type="button" className="workspace-ir-focus-btn" data-testid="section-focus" onClick=${() => setFocus(sectionFocus(sec))}>${sec.title}</button>
+                            <small className="workspace-badge">L${sec.line_start}-${sec.line_end}</small>
+                          </li>
+                        `;
+}
+function IrFieldRow({f,focus,graphEdges,openDocId,modeled,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
+  return html`
+                        <div
+                          key=${i}
+                          className=${'workspace-payload-field' + (fieldHighlighted(f.field_path, focus, graphEdges, openDocId) ? ' is-focused' : '')}
+                          data-field-path=${f.field_path}
+                        >
+                          <h3>
+                            <button type="button" className="workspace-ir-focus-btn" data-testid="field-focus" onClick=${() => setFocus(fieldFocus(f.field_path))}>${f.field_path}</button>
+                            ${f.span ? html`<small className="workspace-badge">L${f.span.line_start}-${f.span.line_end}</small>` : ''}
+                          </h3>
+                          ${typeof f.value === 'object' && f.value !== null ? html`
+                            <pre><code>${JSON.stringify(f.value, null, 2)}</code></pre>
+                          ` : html`
+                            <p>${f.value !== null ? String(f.value) : '—'}</p>
+                          `}
+                          ${modeled ? html`
+                            <div className="workspace-field-edit">
+                              ${typeof f.value === 'object' && f.value !== null ? html`
+                                <textarea data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} rows="3" value=${fieldDrafts[f.field_path] ?? JSON.stringify(f.value, null, 2)} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))}></textarea>
+                              ` : html`
+                                <input data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} type="text" value=${fieldDrafts[f.field_path] ?? String(f.value ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))} />
+                              `}
+                              <button type="button" data-testid="field-save" data-field-path=${f.field_path} disabled=${editBusy || !(f.field_path in fieldDrafts)} onClick=${() => saveField(f)}>Guardar campo</button>
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+}
+function PayloadRow({k,v,modeled,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
+  return html`
+                        <div key=${k} className="workspace-payload-field" data-field-path=${k}>
+                          <h3>${k}</h3>
+                          ${typeof v === 'object' && v !== null ? html`
+                            <pre><code>${JSON.stringify(v, null, 2)}</code></pre>
+                          ` : html`
+                            <p>${String(v)}</p>
+                          `}
+                          ${modeled ? html`
+                            <div className="workspace-field-edit">
+                              <input data-testid="field-edit" data-field-path=${k} aria-label=${`Editar ${k}`} type="text" value=${fieldDrafts[k] ?? String(v ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [k]: e.target.value}))} />
+                              <button type="button" data-testid="field-save" data-field-path=${k} disabled=${editBusy || !(k in fieldDrafts)} onClick=${() => saveField({field_path: k, value: v})}>Guardar campo</button>
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+}
+function IrContent({modeled,unmodeled,source,sections,focus,setFocus,graphEdges,openDocId,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
+                const irSections = modeled && source.ir ? irSectionsWithCleanMeta(source.ir) : [];
+                const irFieldList = modeled && source.ir ? irFields(source.ir, source.descriptor?.payload) : [];
+                return html`
+                  ${irSections.length ? html`
+                    <div className="workspace-doc-content">
+                      <h3>Estructura Documental (IR)</h3>
+                      ${irSections.map((sec, i) => html`<${IrSectionView} key=${i} section=${sec} focus=${focus} onFocus=${setFocus} />`)}
+                    </div>
+                  ` : ''}
+                  ${unmodeled && sections.length ? html`
+                    <div className="workspace-doc-content" data-testid="outline">
+                      <h3>Secciones (sin modelo)</h3>
+                      <ul className="workspace-outline">
+                        ${sections.map((sec, i) => html`<${OutlineRow} key=${i} sec=${sec} focus=${focus} setFocus=${setFocus}/>`)}
+                      </ul>
+                    </div>
+                  ` : ''}
+                  ${irFieldList.length ? html`
+                    <div className="workspace-doc-content">
+                      <h3>Campos del Documento (IR)</h3>
+                      ${irFieldList.map((f, i) => html`<${IrFieldRow} key=${i} f=${f} focus=${focus} graphEdges=${graphEdges} openDocId=${openDocId} modeled=${modeled} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField}/>`)}
+                    </div>
+                  ` : modeled && source.descriptor?.payload && Object.keys(source.descriptor.payload).length ? html`
+                    <div className="workspace-doc-content">
+                      <h3>Payload del Documento (descriptor)</h3>
+                      ${Object.entries(source.descriptor.payload).map(([k, v]) => html`<${PayloadRow} key=${k} k=${k} v=${v} modeled=${modeled} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField}/>`)}
+                    </div>
+                  ` : ''}
+                `;
+}
+
+function GraphNodesGrid({nodeData,visibleGraphEdges,selectedId,edgeTypeFilter,onSelectNode}) {
+                    const connected = new Set([selectedId]);
+                    for (const e of visibleGraphEdges) {
+                      if (e.source) connected.add(e.source);
+                      if (e.target) connected.add(e.target);
+                    }
+                    return (nodeData.graph?.nodes || []).map(node => {
+                      const isDimmed = !!edgeTypeFilter && !connected.has(node.id);
+                      return html`
+                        <div
+                          key=${node.id}
+                          className=${'workspace-graph-node-card' + (node.id === selectedId ? ' is-center' : '') + (isDimmed ? ' dimmed' : '')}
+                          onClick=${() => onSelectNode(node.id)}
+                        >
+                          <div className="workspace-badge">${node.model_name || 'Doc'}</div>
+                          <div className="workspace-graph-node-title">${node.title || node.id}</div>
+                          <code>${node.id}</code>
+                        </div>
+                      `;
+                    });
+}
+function GraphEdgesList({visibleGraphEdges,focus,setFocus,openDocId}) {
+  return html`
+                  <div className="workspace-graph-edges-list">
+                    <h4>Aristas del vecindario</h4>
+                    ${visibleGraphEdges.map((e, idx) => {
+                      const on = edgeHighlighted(e, focus, openDocId);
+                      const fieldsOfEdge = edgeFields(e, openDocId);
+                      return html`
+                        <div
+                          key=${idx}
+                          className=${'workspace-edge-item' + (on ? ' is-focused' : '')}
+                          data-testid="edge-item"
+                          data-edge-key=${edgeKey(e)}
+                          data-focused=${on ? 'true' : 'false'}
+                          data-fields=${fieldsOfEdge.join(',')}
+                          role="button"
+                          tabIndex="0"
+                          onClick=${() => setFocus(edgeFocus(e))}
+                          onKeyDown=${ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setFocus(edgeFocus(e)); } }}
+                        >
+                          <code>${e.source}</code>
+                          <span className="workspace-edge-rel">──[${e.type || e.rel || 'rel'}]──▶</span>
+                          <code>${e.target}</code>
+                          ${fieldsOfEdge.length ? html`<span className="workspace-edge-prov" data-testid="edge-prov">campo: ${fieldsOfEdge.join(', ')}</span>` : ''}
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `;
+}
+function GraphBody({unmodeled,nodeData,nodeError,source,edgeTypeFilter,setEdgeTypeFilter,graphEdges,visibleGraphEdges,edgeTypes,selectedId,focus,setFocus,openDocId,onSelectNode}) {
+  if (unmodeled) return html`
+                <div className="workspace-alert" role="status" data-testid="no-graph">
+                  Sin grafo ni referencias: el documento no está en el store, no se inventan vínculos.
+                </div>
+              `;
+  if (nodeData?.graph?.ok === false || (!nodeData && nodeError)) return html`
+                <div className="workspace-alert" role="alert" data-testid=${nodeData?.graph?.estado === 'store_no_preparado' ? 'store-no-preparado' : 'graph-error'}>
+                  ${nodeData?.graph?.estado === 'store_no_preparado'
+                    ? `Store no preparado: ${(nodeData.graph.stale || []).length} documento(s) con el índice de aristas atrasado (${(nodeData.graph.stale || []).join(', ')}). Se prepara fuera de la petición con rebuild_edges.`
+                    : `Error en grafo local: ${nodeData?.graph?.error || nodeError || 'No se pudo calcular la vecindad del grafo.'}`}
+                </div>
+              `;
+  if (!nodeData) return html`<p role="status" className="workspace-empty">Cargando grafo…</p>`;
+  return html`
+                <div className="workspace-graph-filter-bar">
+                  <label htmlFor="edge-type-select">Filtrar relación:</label>
+                  <select
+                    id="edge-type-select"
+                    value=${edgeTypeFilter}
+                    onChange=${e => setEdgeTypeFilter(e.target.value)}
+                    aria-label="Filtrar por tipo de relación"
+                  >
+                    <option value="">Todas las relaciones (${graphEdges.length})</option>
+                    ${edgeTypes.map(t => html`<option key=${t} value=${t}>${t}</option>`)}
+                  </select>
+                </div>
+
+                <h3>Vecindario Local (${nodeData.graph?.nodes?.length || 0} nodos, ${visibleGraphEdges.length} aristas visibles${edgeTypeFilter ? ` filtradas por "${edgeTypeFilter}"` : ''})</h3>
+                <${GraphNodesGrid} nodeData=${nodeData} visibleGraphEdges=${visibleGraphEdges} selectedId=${selectedId} edgeTypeFilter=${edgeTypeFilter} onSelectNode=${onSelectNode}/>
+                <${GraphEdgesList} visibleGraphEdges=${visibleGraphEdges} focus=${focus} setFocus=${setFocus} openDocId=${openDocId}/>
+              `;
+}
+function GraphPane({source,activeTab,modeled,unmodeled,nodeData,nodeError,revisionMismatch,selectedId,edgeTypeFilter,setEdgeTypeFilter,focus,setFocus,openDocId,onSelectNode}) {
+  if (!(source && activeTab === 'graph')) return '';
+  const graphEdges = nodeData?.graph?.edges || [];
+  const edgeTypes = distinctEdgeTypes(graphEdges);
+  const visibleGraphEdges = filterGraphEdges(graphEdges, edgeTypeFilter);
+  return html`
+            <section className="workspace-graph-pane" aria-label="Proyección de Grafo">
+              ${modeled ? html`<${RelationsNotice} where="graph" />` : ''}
+              ${nodeData?.graph?.ok && (nodeData.graph.stale || []).length ? html`<div className="workspace-alert" role="status" data-testid="stale-outside">Aviso: ${nodeData.graph.stale.length} documento(s) fuera de esta vecindad tienen el índice de aristas atrasado (${nodeData.graph.stale.join(', ')}); las aristas que declaran pueden faltar aquí. Se prepara fuera de la petición con rebuild_edges.</div>` : ''}
+              ${revisionMismatch ? html`<${RevisionMismatch} nodeData=${nodeData} source=${source}/>` : ''}
+              <${GraphBody} unmodeled=${unmodeled} nodeData=${nodeData} nodeError=${nodeError} source=${source} edgeTypeFilter=${edgeTypeFilter} setEdgeTypeFilter=${setEdgeTypeFilter} graphEdges=${graphEdges} visibleGraphEdges=${visibleGraphEdges} edgeTypes=${edgeTypes} selectedId=${selectedId} focus=${focus} setFocus=${setFocus} openDocId=${openDocId} onSelectNode=${onSelectNode}/>
+            </section>
+          `;
+}
+function CodePane({source,activeTab,unmodeled,nodeData,nodeError,revisionMismatch,focus,setFocus,openDocId,ranges,onRange,onOpenPath,onMarkSelect}) {
+  if (!(source && activeTab === 'code')) return '';
+  const codeFiles = nodeData?.code?.files || [];
+  return html`
+            <section className="workspace-code-pane" aria-label="Proyección de Código">
+              ${revisionMismatch ? html`<${RevisionMismatch} nodeData=${nodeData} source=${source}/>` : ''}
+              ${unmodeled ? html`
+                <div className="workspace-alert" role="status" data-testid="no-code">
+                  Sin grafo ni referencias: el documento no está en el store, no se inventan vínculos.
+                </div>
+              ` : !nodeData ? html`
+                <p role="status" className="workspace-empty">${nodeError ? 'Código no disponible.' : 'Cargando código…'}</p>
+              ` : !nodeData.code?.ok ? html`
+                <div className="workspace-alert" role="status">
+                  ${nodeData.code?.error || 'No se pudo generar la proyección de código para este documento.'}
+                </div>
+              ` : (codeFiles.length ? html`
+                <div>
+                  ${codeFiles.map(file => html`
+                    <${CodeFileView}
+                      key=${referenceKey(file)}
+                      file=${file}
+                      focus=${focus}
+                      docId=${openDocId}
+                      onFocus=${setFocus}
+                      range=${ranges[referenceKey(file)] || null}
+                      onRange=${handleRange}
+                      onOpenPath=${onOpenPath}
+                      onMarkSelect=${onMarkSelect}
+                    />
+                  `)}
+                </div>
+              ` : html`
+                <p className="workspace-empty">Este nodo no tiene archivos de código declarados o vinculados.</p>
+              `)}
+            </section>
+          `;
+}
+function ChangesPane({source,activeTab,changesData,changesError,changesLoading,onSelectNode}) {
+  if (!(source && activeTab === 'changes')) return '';
+  const allChanges = changesData?.changes || [];
+  const changesSummary = summarizeChanges(allChanges);
+  return html`
+            <section className="workspace-changes-pane" aria-label="Proyección Changes" data-testid="changes-pane">
+              <h3>Changes (${changesLoading ? 'cargando' : changesSummary.total})</h3>
+              <p className="workspace-edge-prov">Lo que sldb reporta (stale del índice, data_mutation de stores check, anclas no intactas), sin resumir. Solo lectura: graph_ui no repara ni reancla.</p>
+              ${changesLoading && !changesData ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="changes">Cargando cambios…</p>` : changesError ? html`
+                <div className="workspace-alert" role="alert" data-testid="changes-error">Error al cargar los cambios: ${changesError}</div>
+              ` : !allChanges.length ? html`
+                <p className="workspace-empty" data-testid="changes-empty">Sin cambios reportados por sldb.</p>
+              ` : html`
+                <div>
+                  ${(changesData.source_errors || []).map((err, idx) => html`<div key=${idx} className="workspace-alert" role="alert" data-testid="changes-source-error">${err.source}: ${err.error}</div>`)}
+                  ${allChanges.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${onSelectNode} />`)}
+                </div>
+              `}
+            </section>
+          `;
+}
+
+function OutgoingRow({rel,openDocId,editBusy,onSelect,onRemove}) {
+  return html`
+                  <li key=${idx}>
+                    <button
+                      className="workspace-rel-item-btn"
+                      onClick=${() => onSelect(rel.target)}
+                    >
+                      <span className="workspace-edge-rel">${rel.type || rel.rel || 'rel'} →</span>
+                      <span>${rel.target}</span>
+                    </button>
+                    ${edgeDeclarations(rel).length ? html`<small className="workspace-edge-prov" data-testid="rel-prov">declara: ${edgeDeclarations(rel).map(d => `${d.owner === openDocId ? 'este documento' : (d.owner || '?')}.${d.field}`).join(', ')}</small>` : ''}
+                    ${edgeDeclarations(rel).some(d => d.owner === openDocId) || rel.relationDoc ? html` <button type="button" className="workspace-link-btn" data-testid="relation-remove" disabled=${editBusy} onClick=${() => onRemove(rel)}>Quitar</button>` : ''}
+                  </li>
+                `;
+}
+function IncomingRow({rel,openDocId,onSelect}) {
+  return html`
+                  <li key=${idx}>
+                    <button
+                      className="workspace-rel-item-btn"
+                      onClick=${() => onSelect(rel.source)}
+                    >
+                      <span className="workspace-edge-rel">← ${rel.type || rel.rel || 'rel'}</span>
+                      <span>${rel.source}</span>
+                    </button>
+                    ${edgeDeclarations(rel).length ? html`<small className="workspace-edge-prov" data-testid="rel-prov-in">declara: ${edgeDeclarations(rel).map(d => `${d.owner === openDocId ? 'este documento' : (d.owner || '?')}.${d.field}`).join(', ')}</small>` : ''}
+                  </li>
+                `;
+}
+function LinkRow({l,handleOpenLink}) {
+  return html`
+                  <li key=${idx} data-status=${l.status} data-testid="link-item">
+                    ${l.status === 'ok' && l.open ? html`
+                      <button className="workspace-rel-item-btn" onClick=${() => handleOpenLink(l)}>
+                        <span className="workspace-edge-rel">→</span>
+                        <span>${l.target}</span>
+                      </button>
+                    ` : html`
+                      <span className=${l.status === 'externo' ? 'workspace-link-external' : 'workspace-link-broken'}>${l.target}</span>
+                      <small className="workspace-edge-prov">${l.status}: ${l.cause} (origen ${l.origin?.path}:${l.origin?.line ?? '?'})</small>
+                    `}
+                  </li>
+                `;
+}
+function AnchorRow({a:anchor,prepareRerecord}) {
+  const a = anchor;
+  return html`
+                  <li key=${idx} data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
+                    <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
+                    <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
+                    <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
+                    ${a.state && a.state !== 'intact' ? html`<button type="button" className="workspace-link-btn" data-testid="anchor-rerecord" data-anchor=${a.document || ''} onClick=${() => prepareRerecord(a)}>Regrabar desde la selección</button>` : ''}
+                  </li>
+                `;
+}
+function IdVal({value,unmodeled,absentText,emptyText,loading}) {
+  return html`${value || (unmodeled ? absentText : (loading ? 'Cargando…' : emptyText))}`;
+}
+function ContentHashVal({nodeData,unmodeled,nodeLoading,sourceLoading}) {
+  if (nodeData?.identity?.content_hash_error) return html`<span className="workspace-alert">${nodeData.identity.content_hash_error}</span>`;
+  return html`<span className="workspace-identity-val" title=${nodeData?.identity?.content_hash}>${nodeData?.identity?.content_hash ? formatHash(nodeData.identity.content_hash, 16) : (unmodeled ? 'Ausente' : (nodeLoading ? 'Cargando…' : '—'))}</span>`;
+}
+function IdentitySection({source,unmodeled,sourceLoading,nodeLoading,nodeData}) {
+  const id = source?.identity;
+  return html`<section className="workspace-sidebar-section">
+            <h3>Identidad Canónica</h3>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">ID</span>
+              <strong className="workspace-identity-val"><${IdVal} value=${id?.id} unmodeled=${unmodeled} absentText="Sin modelo (ausente)" emptyText="—" loading=${sourceLoading}/></strong>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Modelo</span>
+              <span className="workspace-identity-val"><${IdVal} value=${id?.model_name} unmodeled=${unmodeled} absentText="Sin modelo (ausente)" emptyText="—" loading=${sourceLoading}/></span>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Estado</span>
+              <span className="workspace-identity-val"><${IdVal} value=${nodeData?.identity?.status} unmodeled=${unmodeled} absentText="Ausente" emptyText="Sin estado" loading=${nodeLoading}/></span>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Nodo Actual</span>
+              <span className="workspace-identity-val"><code><${IdVal} value=${nodeData?.identity?.current_node} unmodeled=${unmodeled} absentText="Ausente" emptyText="Sin nodo" loading=${nodeLoading}/></code></span>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Path</span>
+              <span className="workspace-identity-val" data-testid="ctx-path"><${IdVal} value=${id?.path} unmodeled=${false} absentText="—" emptyText="—" loading=${sourceLoading}/></span>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Repo</span>
+              <span className="workspace-identity-val"><${IdVal} value=${id?.repo} unmodeled=${false} absentText="—" emptyText="—" loading=${sourceLoading}/></span>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">Content Hash (SLDB)</span>
+              <${ContentHashVal} nodeData=${nodeData} unmodeled=${unmodeled} nodeLoading=${nodeLoading} sourceLoading=${sourceLoading}/>
+            </div>
+            <div className="workspace-identity-prop">
+              <span className="workspace-identity-label">File Revision (Git/Disk)</span>
+              <span className="workspace-identity-val" data-testid="ctx-revision" title=${source?.revision}>
+                <${IdVal} value=${source?.revision ? formatHash(source.revision, 16) : ''} unmodeled=${false} absentText="—" emptyText="—" loading=${sourceLoading}/>
+              </span>
+            </div>
+          </section>`;
+}
+function OutgoingSection({modeled,unmodeled,sourceLoading,notReady,source,editError,editConflict,editBusy,reapplyConflict,discardConflict,relationOptions,relationChoice,setRelationChoice,relationTarget,setRelationTarget,addRelation,removeRelation,selectedRelationOption,openDocId,handleSelectNode}) {
+  const outgoing = source?.context?.outgoing_relations || [];
+  return html`<section className="workspace-sidebar-section">
+            ${modeled ? html`<${RelationsNotice} where="context" />` : ''}
+            <h3>Relaciones Salientes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : outgoing.length))})</h3>
+            ${editError ? html`<div className="workspace-alert" role="alert" data-testid="edit-error">${editError}</div>` : ''}
+            ${editConflict ? html`
+              <div className="workspace-alert" role="alert" data-testid="edit-conflict">
+                <strong>El documento cambió desde que lo leíste (409).</strong>
+                <p>Tu valor local se conserva: <code>${String(editConflict.localValue ?? '')}</code></p>
+                <p>Valor vigente: <code>${(() => { const cur = editConflict.current?.payload || {}; const v = cur[editConflict.draftKey]; return v === undefined ? '—' : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)); })()}</code></p>
+                <button type="button" data-testid="edit-reapply" disabled=${editBusy} onClick=${reapplyConflict}>Reaplicar sobre la versión actual</button>
+                <button type="button" data-testid="edit-discard" disabled=${editBusy} onClick=${discardConflict}>Descartar y recargar</button>
+              </div>
+            ` : ''}
+            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty" data-testid="rel-absent">${source.context.relations_absent}</p>` : notReady ? html`
+              <div className="workspace-alert" role="alert" data-testid="store-no-preparado-rel">
+                Store no preparado (${notReady.estado}): ${(notReady.stale || []).length} documento(s) atrasados${(notReady.stale || []).length ? ` (${notReady.stale.join(', ')})` : ''}. Sin relaciones ni procedencia hasta preparar el índice fuera de la petición.
+              </div>
+            ` : outgoing.length ? html`
+              <ul className="workspace-rel-list">
+                ${outgoing.map((rel, idx) => html`<${OutgoingRow} key=${idx} rel=${rel} openDocId=${openDocId} editBusy=${editBusy} onSelect=${handleSelectNode} onRemove=${removeRelation}/>`)}
+              </ul>
+            ` : html`<p className="workspace-empty">Sin relaciones salientes.</p>`}
+            <${RelationAddBox} modeled=${modeled} notReady=${notReady} relationOptions=${relationOptions} relationChoice=${relationChoice} setRelationChoice=${setRelationChoice} relationTarget=${relationTarget} setRelationTarget=${setRelationTarget} editBusy=${editBusy} addRelation=${addRelation} selectedRelationOption=${selectedRelationOption}/>
+          </section>`;
+}
+function IncomingSection({unmodeled,sourceLoading,notReady,source,openDocId,handleSelectNode}) {
+  const incoming = source?.context?.incoming_relations || [];
+  return html`<section className="workspace-sidebar-section">
+            <h3>Relaciones Incidentes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : incoming.length))})</h3>
+            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations-in">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty">Ausentes: documento no modelado.</p>` : notReady ? html`<p className="workspace-empty">Store no preparado: sin relaciones incidentes.</p>` : incoming.length ? html`
+              <ul className="workspace-rel-list">
+                ${incoming.map((rel, idx) => html`<${IncomingRow} key=${idx} rel=${rel} openDocId=${openDocId} onSelect=${handleSelectNode}/>`)}
+              </ul>
+            ` : html`<p className="workspace-empty">Sin relaciones incidentes.</p>`}
+            ${source?.context?.relations_error ? html`<div className="workspace-alert" role="alert">${source.context.relations_error}</div>` : ''}
+          </section>`;
+}
+function LinksSection({sourceLoading,source,handleOpenLink}) {
+  return html`<section className="workspace-sidebar-section" data-testid="links-section">
+            <h3>Enlaces del documento (${sourceLoading ? 'cargando' : (source?.links || []).length})</h3>
+            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="links">Cargando enlaces…</p>` : (source?.links || []).length ? html`
+              <ul className="workspace-rel-list">
+                ${source.links.map((l, idx) => html`<${LinkRow} key=${idx} l=${l} handleOpenLink=${handleOpenLink}/>`)}
+              </ul>
+            ` : html`<p className="workspace-empty">Sin enlaces.</p>`}
+          </section>`;
+}
+function ProblemsSection({unmodeled,nodeLoading,nodeData}) {
+  const problemsInfo = formatProblems(nodeData?.problems);
+  return html`<section className="workspace-sidebar-section">
+            <h3>Problemas de Integridad</h3>
+            ${unmodeled ? html`
+              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
+            ` : nodeLoading ? html`
+              <p className="workspace-empty" data-testid="panel-loading" data-panel="problems">Cargando integridad…</p>
+            ` : problemsInfo.state === 'error' ? html`
+              <div className="workspace-problems-alert" role="alert">
+                <strong>Error al consultar integridad del store:</strong>
+                <p><code>${problemsInfo.error}</code></p>
+              </div>
+            ` : problemsInfo.state === 'node_problems' ? html`
+              <div className="workspace-problems-alert" role="alert">
+                <strong>Problemas detectados en este nodo (${problemsInfo.count}):</strong>
+                <ul>
+                  ${problemsInfo.list.map((p, idx) => html`
+                    <li key=${idx}><code>${p}</code></li>
+                  `)}
+                </ul>
+              </div>
+            ` : problemsInfo.state === 'store_problems' ? html`
+              <div className="workspace-problems-warning" role="alert">
+                <strong>Inconsistencias en el store (${problemsInfo.storeTotal}):</strong>
+                <p>El store tiene relaciones rechazadas globales que no nombran directamente a este nodo.</p>
+              </div>
+            ` : html`
+              <div className="workspace-no-problems">
+                ✓ Sin problemas detectados en el store.
+              </div>
+            `}
+          </section>`;
+}
+function AnchorsSection({unmodeled,sourceLoading,nodeLoading,nodeData,prepareRerecord}) {
+  const anchorsInfo = summarizeAnchors(nodeData?.anchors?.anchors || []);
+  return html`<section className="workspace-sidebar-section" data-testid="anchors-section">
+            <h3>Anclajes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : anchorsInfo.total)})</h3>
+            ${unmodeled ? html`
+              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
+            ` : nodeLoading ? html`
+              <p className="workspace-empty" data-testid="panel-loading" data-panel="anchors">Cargando anclajes…</p>
+            ` : nodeData?.anchors?.ok === false ? html`
+              <div className="workspace-alert" role="status">No se pudieron leer los anclajes: ${nodeData.anchors.error || 'error desconocido'}</div>
+            ` : anchorsInfo.total ? html`
+              ${anchorsInfo.alerts ? html`<div className="workspace-alert" role="status" data-testid="anchors-alert">⚠ ${anchorsInfo.alerts} anclaje(s) no intacto(s) (${anchorsInfo.alertStates.join(', ')}): la fuente se movió respecto de lo anclado; es una alerta, no un error.</div>` : ''}
+              <ul className="workspace-rel-list">
+                ${(nodeData.anchors.anchors || []).map((a, idx) => html`<${AnchorRow} key=${idx} a=${a} prepareRerecord=${prepareRerecord}/>`)}
+              </ul>
+              ${(nodeData.anchors.coverage || []).length ? html`
+                <h4>Cobertura por fuente</h4>
+                <ul className="workspace-rel-list">
+                  ${formatAnchorCoverage(nodeData.anchors.coverage).map((line, idx) => html`<li key=${idx} data-testid="anchor-coverage"><code>${line}</code></li>`)}
+                </ul>
+              ` : ''}
+            ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes.</p>`}
+          </section>`;
+}
+function IntegritySection({unmodeled,changesLoading,changesData,changesError,nodeData,openDocId,handleSelectNode}) {
+  const allChanges = changesData?.changes || [];
+  const integrityChanges = changesForDocument(allChanges, openDocId);
+  const coveringAnchorChanges = (nodeData?.anchors?.anchors || [])
+    .filter(a => a.state && a.state !== 'intact')
+    .filter(a => !integrityChanges.some(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`))
+    .map(a => ({document: `CodeAnchorDoc:${a.document}`, source: 'anchor', detail: a, dependents: (allChanges.find(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`) || {}).dependents || []}));
+  const integrityCards = [...integrityChanges, ...coveringAnchorChanges];
+  return html`<section className="workspace-sidebar-section" data-testid="integrity-section">
+            <h3>Integrity (${unmodeled ? 'ausentes' : (changesLoading && !changesData ? 'cargando' : integrityCards.length)})</h3>
+            ${unmodeled ? html`
+              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
+            ` : changesLoading && !changesData ? html`
+              <p className="workspace-empty" data-testid="panel-loading" data-panel="integrity">Cargando integridad…</p>
+            ` : changesError ? html`
+              <div className="workspace-alert" role="alert" data-testid="integrity-error">Error al cargar la integridad: ${changesError}</div>
+            ` : integrityCards.length ? html`
+              <p className="workspace-edge-prov">Este documento (o un ancla que lo cubre) cambió según sldb; sus dependientes a 1-2 saltos quedan potencialmente obsoletos.</p>
+              ${integrityCards.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${handleSelectNode} />`)}
+            ` : html`<p className="workspace-empty" data-testid="integrity-empty">Sin cambios reportados por sldb para este documento.</p>`}
+          </section>`;
+}
+function RelationAddBox({modeled,notReady,relationOptions,relationChoice,setRelationChoice,relationTarget,setRelationTarget,editBusy,addRelation,selectedRelationOption}) {
+  if (!(modeled && !notReady)) return '';
+  const option = selectedRelationOption();
+  return html`
+                <div className="workspace-relation-add" data-testid="relation-add-box">
+                  <label>Relación válida
+                    <select data-testid="relation-option-select" aria-label="Relación válida" value=${relationChoice} onChange=${e => { setRelationChoice(e.target.value); setRelationTarget(''); }}>
+                      <option value="">Elegir relación…</option>
+                      ${(relationOptions?.options || []).map((o, idx) => html`<option key=${idx} value=${JSON.stringify(o.kind === 'field' ? {kind: 'field', field: o.field} : {kind: 'relation_doc', relation_type: o.relation_type})}>${o.kind === 'field' ? `${o.field}` : `${o.relation_type}`}</option>`)}
+                    </select>
+                  </label>
+                  <label>Destino
+                    <select data-testid="relation-target-select" aria-label="Destino de la relación" value=${relationTarget} onChange=${e => setRelationTarget(e.target.value)}>
+                      <option value="">Elegir destino…</option>
+                      ${(option?.targets || []).map((t, idx) => html`<option key=${idx} value=${t}>${t}</option>`)}
+                    </select>
+                  </label>
+                  <button type="button" data-testid="relation-add" disabled=${editBusy || !option || !relationTarget} onClick=${addRelation}>+ Agregar relación</button>
+                </div>
+              `;
+}
+function WorkspaceSidebar({source,unmodeled,modeled,sourceLoading,nodeLoading,nodeData,notReady,editError,editConflict,editBusy,reapplyConflict,discardConflict,relationOptions,relationChoice,setRelationChoice,relationTarget,setRelationTarget,addRelation,removeRelation,selectedRelationOption,openDocId,handleSelectNode,handleOpenLink,changesLoading,changesData,changesError,prepareRerecord}) {
+  return html`<aside className="workspace-sidebar" aria-label="Contexto y Relaciones">
+          <${IdentitySection} source=${source} unmodeled=${unmodeled} sourceLoading=${sourceLoading} nodeLoading=${nodeLoading} nodeData=${nodeData}/>
+          <${OutgoingSection} modeled=${modeled} unmodeled=${unmodeled} sourceLoading=${sourceLoading} notReady=${notReady} source=${source} editError=${editError} editConflict=${editConflict} editBusy=${editBusy} reapplyConflict=${reapplyConflict} discardConflict=${discardConflict} relationOptions=${relationOptions} relationChoice=${relationChoice} setRelationChoice=${setRelationChoice} relationTarget=${relationTarget} setRelationTarget=${setRelationTarget} addRelation=${addRelation} removeRelation=${removeRelation} selectedRelationOption=${selectedRelationOption} openDocId=${openDocId} handleSelectNode=${handleSelectNode}/>
+          <${IncomingSection} unmodeled=${unmodeled} sourceLoading=${sourceLoading} notReady=${notReady} source=${source} openDocId=${openDocId} handleSelectNode=${handleSelectNode}/>
+          <${LinksSection} sourceLoading=${sourceLoading} source=${source} handleOpenLink=${handleOpenLink}/>
+          <${ProblemsSection} unmodeled=${unmodeled} nodeLoading=${nodeLoading} nodeData=${nodeData}/>
+          <${AnchorsSection} unmodeled=${unmodeled} sourceLoading=${sourceLoading} nodeLoading=${nodeLoading} nodeData=${nodeData} prepareRerecord=${prepareRerecord}/>
+          <${IntegritySection} unmodeled=${unmodeled} changesLoading=${changesLoading} changesData=${changesData} changesError=${changesError} nodeData=${nodeData} openDocId=${openDocId} handleSelectNode=${handleSelectNode}/>
+        </aside>`;
+}
+
+function buildNodeData(res, id, gen) {
+  const node = res.node || {};
+  const projections = res.projections || {};
+  const context = res.context || {};
+  return {
+    _gen: gen,
+    _id: id,
+    relations: context.relations_state || null,
+    identity: {
+      status: context.status || node.status || '',
+      current_node: context.current_node || '',
+      content_hash: context.content_hash || node.content_hash || '',
+      content_hash_error: context.content_hash_error || null,
+      file_revision: context.file_revision || node.file_revision || '',
+    },
+    document: {
+      is_degraded: node.is_degraded || !projections.document?.ok,
+      error: projections.document?.error,
+      title: projections.document?.payload?.title || projections.document?.payload?.name || node.name || id,
+      payload: projections.document?.payload || {},
+    },
+    graph: projections.graph || {ok: false, nodes: [], edges: [], error: 'Sin datos de grafo'},
+    code: projections.code || {ok: false, files: []},
+    anchors: projections.anchors || {ok: false, anchors: [], coverage: [], error: 'Sin proyección de anclajes.'},
+    problems: context.problems_report || {ok: true, problems: []}
+  };
+}
+function workspaceGated(sourceRaw, nodeRaw, navGenCurrent, tKey, target) {
+  const source = sourceRaw && sourceRaw._gen === navGenCurrent && sourceRaw._key === tKey ? sourceRaw : null;
+  const selectedId = source?.identity?.id || target?.id || '';
+  const modeledId = source?.identity?.kind === 'modeled' ? source.identity.id : '';
+  const nodeData = nodeRaw && nodeRaw._gen === navGenCurrent && nodeRaw._id === modeledId ? nodeRaw : null;
+  const headerTitle = source?.identity?.id || source?.identity?.path || selectedId || target?.path || 'Workspace';
+  return {source, selectedId, modeledId, nodeData, headerTitle};
+}
+function workspacePanels(source, nodeData, target, sourceError, nodeError) {
+  const modeled = source?.identity?.kind === 'modeled';
+  const unmodeled = source?.identity?.kind === 'unmodeled';
+  const openDocId = modeled ? source.identity.id : '';
+  const sourceLoading = !!target && !source && !sourceError;
+  const nodeLoading = sourceLoading || (modeled && !nodeData && !nodeError);
+  const relationsState = source?.context?.relations_state || null;
+  const notReady = relationsState && relationsState.ok === false ? relationsState : (nodeData?.relations?.ok === false ? nodeData.relations : null);
+  const revisionMismatch = !!(modeled && nodeData && source.revision && nodeData.identity.file_revision && nodeData.identity.file_revision !== source.revision);
+  return {modeled, unmodeled, openDocId, sourceLoading, nodeLoading, notReady, revisionMismatch};
+}
+
 function WorkspaceView() {
   const {request} = useViewContext();
   const [catalog, setCatalog] = useState([]);
@@ -378,10 +1121,7 @@ function WorkspaceView() {
 
   const tKey = targetKey(target);
   // Solo se usa el estado ligado a la identidad vigente y a la generacion vigente.
-  const source = sourceRaw && sourceRaw._gen === navGen.current && sourceRaw._key === tKey ? sourceRaw : null;
-  const selectedId = source?.identity?.id || target?.id || '';
-  const modeledId = source?.identity?.kind === 'modeled' ? source.identity.id : '';
-  const nodeData = nodeRaw && nodeRaw._gen === navGen.current && nodeRaw._id === modeledId ? nodeRaw : null;
+  const {source, selectedId, modeledId, nodeData, headerTitle} = workspaceGated(sourceRaw, nodeRaw, navGen.current, tKey, target);
 
   // La URL lleva id o path (excluyentes), depth, tab y, al seguir un enlace con ancla, anchor.
   const updateUrl = (nextTarget, newDepth, tab, {replace = false, anchor = null} = {}) => {
@@ -560,31 +1300,7 @@ function WorkspaceView() {
     try {
       const res = await request(`/api/workspace/node?id=${encodeURIComponent(id)}&depth=${currentDepth}`);
       if (stale()) return;
-      const node = res.node || {};
-      const projections = res.projections || {};
-      const context = res.context || {};
-      setNodeData({
-        _gen: gen,
-        _id: id,
-        relations: context.relations_state || null,
-        identity: {
-          status: context.status || node.status || '',
-          current_node: context.current_node || '',
-          content_hash: context.content_hash || node.content_hash || '',
-          content_hash_error: context.content_hash_error || null,
-          file_revision: context.file_revision || node.file_revision || '',
-        },
-        document: {
-          is_degraded: node.is_degraded || !projections.document?.ok,
-          error: projections.document?.error,
-          title: projections.document?.payload?.title || projections.document?.payload?.name || node.name || id,
-          payload: projections.document?.payload || {},
-        },
-        graph: projections.graph || {ok: false, nodes: [], edges: [], error: 'Sin datos de grafo'},
-        code: projections.code || {ok: false, files: []},
-        anchors: projections.anchors || {ok: false, anchors: [], coverage: [], error: 'Sin proyección de anclajes.'},
-        problems: context.problems_report || {ok: true, problems: []}
-      });
+      setNodeData(buildNodeData(res, id, gen));
     } catch (err) {
       if (!stale()) {
         setNodeData(null);
@@ -823,157 +1539,27 @@ function WorkspaceView() {
 
   const availableModels = Array.from(new Set(catalog.map(n => n.model_name).filter(Boolean))).sort();
   const filteredNodes = filterCatalog(catalog, searchQuery, modelFilter);
-  const problemsInfo = formatProblems(nodeData?.problems);
-
-  const modeled = source?.identity?.kind === 'modeled';
-  const unmodeled = source?.identity?.kind === 'unmodeled';
-  const openDocId = modeled ? source.identity.id : '';
-  // Carga real por panel: nada de valores ausentes ni datos del documento anterior.
-  const sourceLoading = !!target && !source && !sourceError;
-  const nodeLoading = sourceLoading || (modeled && !nodeData && !nodeError);
-  const relationsState = source?.context?.relations_state || null;
-  const notReady = relationsState && relationsState.ok === false ? relationsState : (nodeData?.relations?.ok === false ? nodeData.relations : null);
-  // Un solo documento, dos lecturas (/source y /node): si la revision difiere, se avisa sin unificar.
-  const revisionMismatch = !!(modeled && nodeData && source.revision && nodeData.identity.file_revision && nodeData.identity.file_revision !== source.revision);
+  const selectValue = target?.id || '';
+  const {modeled, unmodeled, openDocId, sourceLoading, nodeLoading, notReady, revisionMismatch} = workspacePanels(source, nodeData, target, sourceError, nodeError);
   const graphEdges = nodeData?.graph?.edges || [];
-  const edgeTypes = distinctEdgeTypes(graphEdges);
-  const visibleGraphEdges = filterGraphEdges(graphEdges, edgeTypeFilter);
   const codeFiles = nodeData?.code?.files || [];
-  const anchorsInfo = summarizeAnchors(nodeData?.anchors?.anchors || []);
-  const allChanges = changesData?.changes || [];
-  const changesSummary = summarizeChanges(allChanges);
-  const integrityChanges = changesForDocument(allChanges, openDocId);
-  const coveringAnchorChanges = (nodeData?.anchors?.anchors || [])
-    .filter(a => a.state && a.state !== 'intact')
-    .filter(a => !integrityChanges.some(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`))
-    .map(a => ({document: `CodeAnchorDoc:${a.document}`, source: 'anchor', detail: a, dependents: (allChanges.find(c => c.source === 'anchor' && c.document === `CodeAnchorDoc:${a.document}`) || {}).dependents || []}));
-  const integrityCards = [...integrityChanges, ...coveringAnchorChanges];
   const sections = source?.sections || [];
   const fields = source?.fields || [];
-  const corr = correspondence(focus, {sections, fields, edges: graphEdges, files: codeFiles, docId: openDocId});
-  const outgoing = source?.context?.outgoing_relations || [];
-  const incoming = source?.context?.incoming_relations || [];
-  const docTitle = source
-    ? (source.descriptor?.payload?.title || nodeData?.document?.title || sections.find(s => s.level === 1)?.title || source.identity.path)
-    : '';
-  const headerTitle = source?.identity?.id || source?.identity?.path || selectedId || target?.path || 'Workspace';
-  const selectValue = target?.id || '';
 
   return html`
     <div className="workspace-view">
-      <header className="workspace-header">
-        <div className="workspace-header-title">
-          <div className="workspace-eyebrow">WORKSPACE / MULTI-PROYECCIÓN</div>
-          <h1>${headerTitle}</h1>
-        </div>
-        <div className="workspace-controls">
-          <div className="workspace-node-select">
-            <input
-              type="search"
-              placeholder="Buscar nodo..."
-              value=${searchQuery}
-              onChange=${e => setSearchQuery(e.target.value)}
-              aria-label="Buscar nodo"
-            />
-            <select
-              value=${modelFilter}
-              onChange=${e => setModelFilter(e.target.value)}
-              aria-label="Filtrar catálogo por modelo"
-            >
-              <option value="">Todos los modelos</option>
-              ${availableModels.map(m => html`<option key=${m} value=${m}>${m}</option>`)}
-            </select>
-            <select
-              value=${selectValue || (target?.path ? '__path__' : '')}
-              onChange=${e => handleSelectNode(e.target.value)}
-              aria-label="Seleccionar nodo activo"
-            >
-              ${target?.path ? html`<option value="__path__">[sin modelo] ${target.path}</option>` : ''}
-              ${selectValue && !filteredNodes.some(n => n.id === selectValue) ? html`
-                <option value=${selectValue}>${selectValue}</option>
-              ` : ''}
-              ${filteredNodes.map(n => html`
-                <option key=${n.id} value=${n.id}>
-                  [${n.model_name}] ${n.title || n.id}
-                </option>
-              `)}
-            </select>
-          </div>
+      <${WorkspaceHeader} headerTitle=${headerTitle} searchQuery=${searchQuery} setSearchQuery=${setSearchQuery} modelFilter=${modelFilter} setModelFilter=${setModelFilter} availableModels=${availableModels} selectValue=${selectValue} target=${target} filteredNodes=${filteredNodes} onSelectNode=${handleSelectNode} onDepthChange=${handleDepthChange} loading=${loading} setReloadCount=${setReloadCount}/>
 
-          <div className="workspace-depth-control" role="group" aria-label="Profundidad de grafo">
-            <button
-              className=${'workspace-depth-btn' + (depth === 1 ? ' active' : '')}
-              aria-pressed=${depth === 1}
-              onClick=${() => handleDepthChange(1)}
-            >
-              1 hop
-            </button>
-            <button
-              className=${'workspace-depth-btn' + (depth === 2 ? ' active' : '')}
-              aria-pressed=${depth === 2}
-              onClick=${() => handleDepthChange(2)}
-            >
-              2 hops
-            </button>
-          </div>
-
-          <button
-            className="workspace-refresh-btn"
-            disabled=${loading}
-            onClick=${() => setReloadCount(c => c + 1)}
-          >
-            ${loading ? 'Cargando…' : 'Actualizar'}
-          </button>
-        </div>
-      </header>
-
-      <nav className="workspace-tabs-bar" aria-label="Proyecciones del nodo">
-        ${TABS.map(tab => html`
-          <button
-            key=${tab.id}
-            className=${'workspace-tab-btn' + (activeTab === tab.id ? ' active' : '')}
-            aria-selected=${activeTab === tab.id}
-            onClick=${() => handleTabChange(tab.id)}
-          >
-            ${tab.label}
-          </button>
-        `)}
-      </nav>
+      <${WorkspaceTabs} activeTab=${activeTab} onTabChange=${handleTabChange}/>
 
       ${catalogError ? html`<div className="workspace-alert" role="alert">Error de catálogo: ${catalogError}</div>` : ''}
       ${sourceError ? html`<div className="workspace-alert" role="alert" data-testid="source-error">Error: ${sourceError}</div>` : ''}
       ${nodeError ? html`<div className="workspace-alert" role="alert">Error: ${nodeError}</div>` : ''}
       ${anchorNote ? html`<div className="workspace-alert" role="status" data-testid="anchor-note">${anchorNote}</div>` : ''}
 
-      ${focus ? html`
-        <div className="workspace-focus-bar" role="status" data-testid="focus-bar" data-focus-kind=${focus.kind}>
-          <strong>Foco:</strong> <span data-testid="focus-desc">${describeFocus(focus)}</span>
-          <span className="workspace-focus-corr" data-testid="focus-corr">
-            Documento: ${corr.document} · Grafo: ${source && unmodeled ? 'sin grafo' : corr.graph} · Código: ${source && unmodeled ? 'sin referencias' : corr.code}
-          </span>
-          <button type="button" className="workspace-link-btn" data-testid="focus-clear" onClick=${() => setFocus(null)}>Limpiar foco</button>
-        </div>
-      ` : ''}
+      <${WorkspaceFocusBar} focus=${focus} sections=${sections} fields=${fields} graphEdges=${graphEdges} codeFiles=${codeFiles} openDocId=${openDocId} source=${source} unmodeled=${unmodeled} setFocus=${setFocus}/>
 
-      ${source || codeFiles.length ? html`
-        <section className="workspace-mark-panel" data-testid="mark-panel" aria-label="Marcar selección">
-          <h3>Marcar selección</h3>
-          <p className="workspace-edge-prov">Selecciona sobre la fuente o el archivo completo de Código: la selección se traduce al nodo del AST que la contiene y la marca vive ahí. Tras editar el fragmento, vuelve a seleccionar y marcar (mismo nombre) para regrabar el ancla.</p>
-          ${markSel ? html`
-            <div data-testid="mark-selection">
-              <code>${markSel.path}</code> <span data-testid="mark-lines">líneas ${markSel.selection.start_line}–${markSel.selection.end_line}</span>
-              <blockquote data-testid="mark-quote">${markSel.selection.quote}</blockquote>
-            </div>
-          ` : html`<p className="workspace-empty" data-testid="mark-empty">Sin selección.</p>`}
-          ${markError ? html`<div className="workspace-alert" role="alert" data-testid="mark-error">${markError}</div>` : ''}
-          ${markResult ? html`<div className="workspace-alert" role="status" data-testid="mark-result">Ancla <code>CodeAnchorDoc:${markResult.name}</code> sobre <code>${markResult.ref}</code> · estado: ${markResult.state}</div>` : ''}
-          <label>Afirmación <input data-testid="mark-claim" type="text" value=${markClaim} onInput=${e => setMarkClaim(e.target.value)} placeholder="Lo que se afirma sobre este tramo" /></label>
-          <label>Nombre <input data-testid="mark-name" type="text" value=${markName} onInput=${e => setMarkName(e.target.value)} /></label>
-          <label>Tags <input data-testid="mark-tags" type="text" value=${markTags} onInput=${e => setMarkTags(e.target.value)} placeholder="tag1, tag2" /></label>
-          <label>Archivo del ancla <input data-testid="mark-anchor-path" type="text" value=${markAnchorPath} onInput=${e => setMarkAnchorPath(e.target.value)} placeholder="anchors/<nombre>.md" /></label>
-          <button type="button" data-testid="mark-save" disabled=${markBusy || !markSel || !markClaim.trim()} onClick=${saveMark}>${markBusy ? 'Marcando…' : 'Marcar selección'}</button>
-        </section>
-      ` : ''}
+      <${MarkPanel} source=${source} codeFiles=${codeFiles} markSel=${markSel} markError=${markError} markResult=${markResult} markClaim=${markClaim} setMarkClaim=${setMarkClaim} markName=${markName} setMarkName=${setMarkName} markTags=${markTags} setMarkTags=${setMarkTags} markAnchorPath=${markAnchorPath} setMarkAnchorPath=${setMarkAnchorPath} markBusy=${markBusy} saveMark=${saveMark}/>
 
       <div className="workspace-body">
         <${ExplorerPanel}
@@ -992,491 +1578,19 @@ function WorkspaceView() {
           ${sourceLoading && activeTab === 'document' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="document">Cargando documento…</p>` : ''}
           ${!loading && !target && !sourceError ? html`<p className="workspace-empty">Selecciona un nodo del catálogo para visualizar sus proyecciones.</p>` : ''}
 
-          ${source ? html`
-            <section
-              className="workspace-doc-pane"
-              aria-label="Proyección Documental"
-              data-testid="document-reader"
-              data-revision=${source.revision}
-              data-identity=${source.identity.id || source.identity.path}
-              hidden=${activeTab !== 'document'}
-            >
-              ${(modeled && (nodeData?.document?.is_degraded || source.ir_error)) ? html`
-                <div className="workspace-degraded-banner" role="status">
-                  <strong>Documento Degradado</strong>
-                  <p>${source.ir_error || nodeData?.document?.error || 'El documento no pudo ser procesado con IR completo, pero su representación básica sigue disponible.'}</p>
-                </div>
-              ` : ''}
-
-              ${revisionMismatch ? html`<div className="workspace-alert" role="status" data-testid="revision-mismatch">Aviso: la revisión de /node (${formatHash(nodeData.identity.file_revision, 12)}) difiere de la de /source (${formatHash(source.revision, 12)}) para este documento; no se unifican.</div>` : ''}
-              <header className="workspace-doc-header">
-                <h2>${docTitle}</h2>
-                <div className="workspace-doc-meta">
-                  <span className="workspace-badge">${source.identity.model_name || 'sin modelo'}</span>
-                  <code>${source.identity.path}</code>
-                  <span className="workspace-badge" data-testid="doc-revision" title=${source.revision}>sha256 ${formatHash(source.revision, 12)}</span>
-                  ${source.encoding === 'utf-8-replaced' ? html`<span className="workspace-badge workspace-badge-warn" data-testid="doc-encoding">utf-8-replaced</span>` : ''}
-                </div>
-              </header>
-
-              <div className="workspace-reader-columns">
-                <section className="workspace-reader-col" aria-label="Render">
-                  <h3>Render</h3>
-                  <${RenderedDocument}
-                    text=${source.text}
-                    links=${source.links}
-                    sections=${sections}
-                    focus=${focus}
-                    onFocus=${setFocus}
-                    onOpenLink=${handleOpenLink}
-                  />
-                </section>
-                <section className="workspace-reader-col" aria-label="Fuente">
-                  <h3>Fuente <small className="workspace-badge">${source.line_count} líneas</small></h3>
-                  <${RawSource} text=${source.text} focus=${focus} fields=${fields} onMarkSelect=${captureMarkSelection} />
-                </section>
-              </div>
-
-              ${(() => {
-                const irSections = modeled && source.ir ? irSectionsWithCleanMeta(source.ir) : [];
-                const irFieldList = modeled && source.ir ? irFields(source.ir, source.descriptor?.payload) : [];
-                return html`
-                  ${irSections.length ? html`
-                    <div className="workspace-doc-content">
-                      <h3>Estructura Documental (IR)</h3>
-                      ${irSections.map((sec, i) => html`<${IrSectionView} key=${i} section=${sec} focus=${focus} onFocus=${setFocus} />`)}
-                    </div>
-                  ` : ''}
-                  ${unmodeled && sections.length ? html`
-                    <div className="workspace-doc-content" data-testid="outline">
-                      <h3>Secciones (sin modelo)</h3>
-                      <ul className="workspace-outline">
-                        ${sections.map((sec, i) => html`
-                          <li key=${i} className=${sectionHighlighted(sec, focus) ? 'is-focused' : ''} style=${{marginLeft: `${Math.max(0, (sec.level || 1) - 1) * 14}px`}}>
-                            <button type="button" className="workspace-ir-focus-btn" data-testid="section-focus" onClick=${() => setFocus(sectionFocus(sec))}>${sec.title}</button>
-                            <small className="workspace-badge">L${sec.line_start}-${sec.line_end}</small>
-                          </li>
-                        `)}
-                      </ul>
-                    </div>
-                  ` : ''}
-                  ${irFieldList.length ? html`
-                    <div className="workspace-doc-content">
-                      <h3>Campos del Documento (IR)</h3>
-                      ${irFieldList.map((f, i) => html`
-                        <div
-                          key=${i}
-                          className=${'workspace-payload-field' + (fieldHighlighted(f.field_path, focus, graphEdges, openDocId) ? ' is-focused' : '')}
-                          data-field-path=${f.field_path}
-                        >
-                          <h3>
-                            <button type="button" className="workspace-ir-focus-btn" data-testid="field-focus" onClick=${() => setFocus(fieldFocus(f.field_path))}>${f.field_path}</button>
-                            ${f.span ? html`<small className="workspace-badge">L${f.span.line_start}-${f.span.line_end}</small>` : ''}
-                          </h3>
-                          ${typeof f.value === 'object' && f.value !== null ? html`
-                            <pre><code>${JSON.stringify(f.value, null, 2)}</code></pre>
-                          ` : html`
-                            <p>${f.value !== null ? String(f.value) : '—'}</p>
-                          `}
-                          ${modeled ? html`
-                            <div className="workspace-field-edit">
-                              ${typeof f.value === 'object' && f.value !== null ? html`
-                                <textarea data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} rows="3" value=${fieldDrafts[f.field_path] ?? JSON.stringify(f.value, null, 2)} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))}></textarea>
-                              ` : html`
-                                <input data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} type="text" value=${fieldDrafts[f.field_path] ?? String(f.value ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))} />
-                              `}
-                              <button type="button" data-testid="field-save" data-field-path=${f.field_path} disabled=${editBusy || !(f.field_path in fieldDrafts)} onClick=${() => saveField(f)}>Guardar campo</button>
-                            </div>
-                          ` : ''}
-                        </div>
-                      `)}
-                    </div>
-                  ` : modeled && source.descriptor?.payload && Object.keys(source.descriptor.payload).length ? html`
-                    <div className="workspace-doc-content">
-                      <h3>Payload del Documento (descriptor)</h3>
-                      ${Object.entries(source.descriptor.payload).map(([k, v]) => html`
-                        <div key=${k} className="workspace-payload-field" data-field-path=${k}>
-                          <h3>${k}</h3>
-                          ${typeof v === 'object' && v !== null ? html`
-                            <pre><code>${JSON.stringify(v, null, 2)}</code></pre>
-                          ` : html`
-                            <p>${String(v)}</p>
-                          `}
-                          ${modeled ? html`
-                            <div className="workspace-field-edit">
-                              <input data-testid="field-edit" data-field-path=${k} aria-label=${`Editar ${k}`} type="text" value=${fieldDrafts[k] ?? String(v ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [k]: e.target.value}))} />
-                              <button type="button" data-testid="field-save" data-field-path=${k} disabled=${editBusy || !(k in fieldDrafts)} onClick=${() => saveField({field_path: k, value: v})}>Guardar campo</button>
-                            </div>
-                          ` : ''}
-                        </div>
-                      `)}
-                    </div>
-                  ` : ''}
-                `;
-              })()}
-            </section>
-          ` : ''}
+          <${DocumentPane} activeTab=${activeTab} source=${source} modeled=${modeled} unmodeled=${unmodeled} nodeData=${nodeData} revisionMismatch=${revisionMismatch} sections=${sections} fields=${fields} focus=${focus} setFocus=${setFocus} graphEdges=${graphEdges} openDocId=${openDocId} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField} onMarkSelect=${captureMarkSelection} onOpenLink=${handleOpenLink}/>
 
           ${sourceLoading && activeTab === 'graph' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="graph">Cargando grafo…</p>` : ''}
           ${sourceLoading && activeTab === 'code' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="code">Cargando código…</p>` : ''}
 
-          ${source && activeTab === 'graph' ? html`
-            <section className="workspace-graph-pane" aria-label="Proyección de Grafo">
-              ${modeled ? html`<${RelationsNotice} where="graph" />` : ''}
-              ${nodeData?.graph?.ok && (nodeData.graph.stale || []).length ? html`<div className="workspace-alert" role="status" data-testid="stale-outside">Aviso: ${nodeData.graph.stale.length} documento(s) fuera de esta vecindad tienen el índice de aristas atrasado (${nodeData.graph.stale.join(', ')}); las aristas que declaran pueden faltar aquí. Se prepara fuera de la petición con rebuild_edges.</div>` : ''}
-              ${revisionMismatch ? html`<div className="workspace-alert" role="status" data-testid="revision-mismatch">Aviso: la revisión de /node (${formatHash(nodeData.identity.file_revision, 12)}) difiere de la de /source (${formatHash(source.revision, 12)}) para este documento; no se unifican.</div>` : ''}
-              ${unmodeled ? html`
-                <div className="workspace-alert" role="status" data-testid="no-graph">
-                  Sin grafo ni referencias: el documento no está en el store, no se inventan vínculos.
-                </div>
-              ` : (nodeData?.graph?.ok === false || (!nodeData && nodeError)) ? html`
-                <div className="workspace-alert" role="alert" data-testid=${nodeData?.graph?.estado === 'store_no_preparado' ? 'store-no-preparado' : 'graph-error'}>
-                  ${nodeData?.graph?.estado === 'store_no_preparado'
-                    ? `Store no preparado: ${(nodeData.graph.stale || []).length} documento(s) con el índice de aristas atrasado (${(nodeData.graph.stale || []).join(', ')}). Se prepara fuera de la petición con rebuild_edges.`
-                    : `Error en grafo local: ${nodeData?.graph?.error || nodeError || 'No se pudo calcular la vecindad del grafo.'}`}
-                </div>
-              ` : !nodeData ? html`<p role="status" className="workspace-empty">Cargando grafo…</p>` : html`
-                <div className="workspace-graph-filter-bar">
-                  <label htmlFor="edge-type-select">Filtrar relación:</label>
-                  <select
-                    id="edge-type-select"
-                    value=${edgeTypeFilter}
-                    onChange=${e => setEdgeTypeFilter(e.target.value)}
-                    aria-label="Filtrar por tipo de relación"
-                  >
-                    <option value="">Todas las relaciones (${graphEdges.length})</option>
-                    ${edgeTypes.map(t => html`<option key=${t} value=${t}>${t}</option>`)}
-                  </select>
-                </div>
+          <${GraphPane} source=${source} activeTab=${activeTab} modeled=${modeled} unmodeled=${unmodeled} nodeData=${nodeData} nodeError=${nodeError} revisionMismatch=${revisionMismatch} selectedId=${selectedId} edgeTypeFilter=${edgeTypeFilter} setEdgeTypeFilter=${setEdgeTypeFilter} focus=${focus} setFocus=${setFocus} openDocId=${openDocId} onSelectNode=${handleSelectNode}/>
 
-                <h3>Vecindario Local (${nodeData.graph?.nodes?.length || 0} nodos, ${visibleGraphEdges.length} aristas visibles${edgeTypeFilter ? ` filtradas por "${edgeTypeFilter}"` : ''})</h3>
-                <div className="workspace-graph-nodes-grid">
-                  ${(() => {
-                    const connected = new Set([selectedId]);
-                    for (const e of visibleGraphEdges) {
-                      if (e.source) connected.add(e.source);
-                      if (e.target) connected.add(e.target);
-                    }
-                    return (nodeData.graph?.nodes || []).map(node => {
-                      const isDimmed = !!edgeTypeFilter && !connected.has(node.id);
-                      return html`
-                        <div
-                          key=${node.id}
-                          className=${'workspace-graph-node-card' + (node.id === selectedId ? ' is-center' : '') + (isDimmed ? ' dimmed' : '')}
-                          onClick=${() => handleSelectNode(node.id)}
-                        >
-                          <div className="workspace-badge">${node.model_name || 'Doc'}</div>
-                          <div className="workspace-graph-node-title">${node.title || node.id}</div>
-                          <code>${node.id}</code>
-                        </div>
-                      `;
-                    });
-                  })()}
-                </div>
+          <${CodePane} source=${source} activeTab=${activeTab} unmodeled=${unmodeled} nodeData=${nodeData} nodeError=${nodeError} revisionMismatch=${revisionMismatch} focus=${focus} setFocus=${setFocus} openDocId=${openDocId} ranges=${ranges} onRange=${handleRange} onOpenPath=${path => openTarget({path})} onMarkSelect=${captureMarkSelection}/>
 
-                ${visibleGraphEdges.length ? html`
-                  <div className="workspace-graph-edges-list">
-                    <h4>Aristas del vecindario</h4>
-                    ${visibleGraphEdges.map((e, idx) => {
-                      const on = edgeHighlighted(e, focus, openDocId);
-                      const fieldsOfEdge = edgeFields(e, openDocId);
-                      return html`
-                        <div
-                          key=${idx}
-                          className=${'workspace-edge-item' + (on ? ' is-focused' : '')}
-                          data-testid="edge-item"
-                          data-edge-key=${edgeKey(e)}
-                          data-focused=${on ? 'true' : 'false'}
-                          data-fields=${fieldsOfEdge.join(',')}
-                          role="button"
-                          tabIndex="0"
-                          onClick=${() => setFocus(edgeFocus(e))}
-                          onKeyDown=${ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setFocus(edgeFocus(e)); } }}
-                        >
-                          <code>${e.source}</code>
-                          <span className="workspace-edge-rel">──[${e.type || e.rel || 'rel'}]──▶</span>
-                          <code>${e.target}</code>
-                          ${fieldsOfEdge.length ? html`<span className="workspace-edge-prov" data-testid="edge-prov">campo: ${fieldsOfEdge.join(', ')}</span>` : ''}
-                        </div>
-                      `;
-                    })}
-                  </div>
-                ` : html`<p className="workspace-empty">No hay aristas que coincidan con el filtro.</p>`}
-              `}
-            </section>
-          ` : ''}
-
-          ${source && activeTab === 'code' ? html`
-            <section className="workspace-code-pane" aria-label="Proyección de Código">
-              ${revisionMismatch ? html`<div className="workspace-alert" role="status" data-testid="revision-mismatch">Aviso: la revisión de /node (${formatHash(nodeData.identity.file_revision, 12)}) difiere de la de /source (${formatHash(source.revision, 12)}) para este documento; no se unifican.</div>` : ''}
-              ${unmodeled ? html`
-                <div className="workspace-alert" role="status" data-testid="no-code">
-                  Sin grafo ni referencias: el documento no está en el store, no se inventan vínculos.
-                </div>
-              ` : !nodeData ? html`
-                <p role="status" className="workspace-empty">${nodeError ? 'Código no disponible.' : 'Cargando código…'}</p>
-              ` : !nodeData.code?.ok ? html`
-                <div className="workspace-alert" role="status">
-                  ${nodeData.code?.error || 'No se pudo generar la proyección de código para este documento.'}
-                </div>
-              ` : (codeFiles.length ? html`
-                <div>
-                  ${codeFiles.map(file => html`
-                    <${CodeFileView}
-                      key=${referenceKey(file)}
-                      file=${file}
-                      focus=${focus}
-                      docId=${openDocId}
-                      onFocus=${setFocus}
-                      range=${ranges[referenceKey(file)] || null}
-                      onRange=${handleRange}
-                      onOpenPath=${p => openTarget({path: p})}
-                      onMarkSelect=${captureMarkSelection}
-                    />
-                  `)}
-                </div>
-              ` : html`
-                <p className="workspace-empty">Este nodo no tiene archivos de código declarados o vinculados.</p>
-              `)}
-            </section>
-          ` : ''}
-
-          ${source && activeTab === 'changes' ? html`
-            <section className="workspace-changes-pane" aria-label="Proyección Changes" data-testid="changes-pane">
-              <h3>Changes (${changesLoading ? 'cargando' : changesSummary.total})</h3>
-              <p className="workspace-edge-prov">Lo que sldb reporta (stale del índice, data_mutation de stores check, anclas no intactas), sin resumir. Solo lectura: graph_ui no repara ni reancla.</p>
-              ${changesLoading && !changesData ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="changes">Cargando cambios…</p>` : changesError ? html`
-                <div className="workspace-alert" role="alert" data-testid="changes-error">Error al cargar los cambios: ${changesError}</div>
-              ` : !allChanges.length ? html`
-                <p className="workspace-empty" data-testid="changes-empty">Sin cambios reportados por sldb.</p>
-              ` : html`
-                <div>
-                  ${(changesData.source_errors || []).map((err, idx) => html`<div key=${idx} className="workspace-alert" role="alert" data-testid="changes-source-error">${err.source}: ${err.error}</div>`)}
-                  ${allChanges.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${handleSelectNode} />`)}
-                </div>
-              `}
-            </section>
-          ` : ''}
+          <${ChangesPane} source=${source} activeTab=${activeTab} changesData=${changesData} changesError=${changesError} changesLoading=${changesLoading} onSelectNode=${handleSelectNode}/>
         </main>
 
-        <aside className="workspace-sidebar" aria-label="Contexto y Relaciones">
-          <section className="workspace-sidebar-section">
-            <h3>Identidad Canónica</h3>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">ID</span>
-              <strong className="workspace-identity-val">${source?.identity?.id || (unmodeled ? 'Sin modelo (ausente)' : (sourceLoading ? 'Cargando…' : '—'))}</strong>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Modelo</span>
-              <span className="workspace-identity-val">${source?.identity?.model_name || (unmodeled ? 'Sin modelo (ausente)' : (sourceLoading ? 'Cargando…' : '—'))}</span>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Estado</span>
-              <span className="workspace-identity-val">${nodeData?.identity?.status || (unmodeled ? 'Ausente' : (nodeLoading ? 'Cargando…' : 'Sin estado'))}</span>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Nodo Actual</span>
-              <span className="workspace-identity-val"><code>${nodeData?.identity?.current_node || (unmodeled ? 'Ausente' : (nodeLoading ? 'Cargando…' : 'Sin nodo'))}</code></span>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Path</span>
-              <span className="workspace-identity-val" data-testid="ctx-path">${source?.identity?.path || (sourceLoading ? 'Cargando…' : '—')}</span>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Repo</span>
-              <span className="workspace-identity-val">${source?.identity?.repo || (sourceLoading ? 'Cargando…' : '—')}</span>
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">Content Hash (SLDB)</span>
-              ${nodeData?.identity?.content_hash_error ? html`
-                <span className="workspace-alert">${nodeData.identity.content_hash_error}</span>
-              ` : html`
-                <span className="workspace-identity-val" title=${nodeData?.identity?.content_hash}>
-                  ${nodeData?.identity?.content_hash ? formatHash(nodeData.identity.content_hash, 16) : (unmodeled ? 'Ausente' : (nodeLoading ? 'Cargando…' : '—'))}
-                </span>
-              `}
-            </div>
-            <div className="workspace-identity-prop">
-              <span className="workspace-identity-label">File Revision (Git/Disk)</span>
-              <span className="workspace-identity-val" data-testid="ctx-revision" title=${source?.revision}>
-                ${source?.revision ? formatHash(source.revision, 16) : (sourceLoading ? 'Cargando…' : '—')}
-              </span>
-            </div>
-          </section>
-
-          <section className="workspace-sidebar-section">
-            ${modeled ? html`<${RelationsNotice} where="context" />` : ''}
-            <h3>Relaciones Salientes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : outgoing.length))})</h3>
-            ${editError ? html`<div className="workspace-alert" role="alert" data-testid="edit-error">${editError}</div>` : ''}
-            ${editConflict ? html`
-              <div className="workspace-alert" role="alert" data-testid="edit-conflict">
-                <strong>El documento cambió desde que lo leíste (409).</strong>
-                <p>Tu valor local se conserva: <code>${String(editConflict.localValue ?? '')}</code></p>
-                <p>Valor vigente: <code>${(() => { const cur = editConflict.current?.payload || {}; const v = cur[editConflict.draftKey]; return v === undefined ? '—' : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)); })()}</code></p>
-                <button type="button" data-testid="edit-reapply" disabled=${editBusy} onClick=${reapplyConflict}>Reaplicar sobre la versión actual</button>
-                <button type="button" data-testid="edit-discard" disabled=${editBusy} onClick=${discardConflict}>Descartar y recargar</button>
-              </div>
-            ` : ''}
-            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty" data-testid="rel-absent">${source.context.relations_absent}</p>` : notReady ? html`
-              <div className="workspace-alert" role="alert" data-testid="store-no-preparado-rel">
-                Store no preparado (${notReady.estado}): ${(notReady.stale || []).length} documento(s) atrasados${(notReady.stale || []).length ? ` (${notReady.stale.join(', ')})` : ''}. Sin relaciones ni procedencia hasta preparar el índice fuera de la petición.
-              </div>
-            ` : outgoing.length ? html`
-              <ul className="workspace-rel-list">
-                ${outgoing.map((rel, idx) => html`
-                  <li key=${idx}>
-                    <button
-                      className="workspace-rel-item-btn"
-                      onClick=${() => handleSelectNode(rel.target)}
-                    >
-                      <span className="workspace-edge-rel">${rel.type || rel.rel || 'rel'} →</span>
-                      <span>${rel.target}</span>
-                    </button>
-                    ${edgeDeclarations(rel).length ? html`<small className="workspace-edge-prov" data-testid="rel-prov">declara: ${edgeDeclarations(rel).map(d => `${d.owner === openDocId ? 'este documento' : (d.owner || '?')}.${d.field}`).join(', ')}</small>` : ''}
-                    ${edgeDeclarations(rel).some(d => d.owner === openDocId) || rel.relationDoc ? html` <button type="button" className="workspace-link-btn" data-testid="relation-remove" disabled=${editBusy} onClick=${() => removeRelation(rel)}>Quitar</button>` : ''}
-                  </li>
-                `)}
-              </ul>
-            ` : html`<p className="workspace-empty">Sin relaciones salientes.</p>`}
-            ${modeled && !notReady ? (() => {
-              const option = selectedRelationOption();
-              return html`
-                <div className="workspace-relation-add" data-testid="relation-add-box">
-                  <label>Relación válida
-                    <select data-testid="relation-option-select" aria-label="Relación válida" value=${relationChoice} onChange=${e => { setRelationChoice(e.target.value); setRelationTarget(''); }}>
-                      <option value="">Elegir relación…</option>
-                      ${(relationOptions?.options || []).map((o, idx) => html`<option key=${idx} value=${JSON.stringify(o.kind === 'field' ? {kind: 'field', field: o.field} : {kind: 'relation_doc', relation_type: o.relation_type})}>${o.kind === 'field' ? `${o.field}` : `${o.relation_type}`}</option>`)}
-                    </select>
-                  </label>
-                  <label>Destino
-                    <select data-testid="relation-target-select" aria-label="Destino de la relación" value=${relationTarget} onChange=${e => setRelationTarget(e.target.value)}>
-                      <option value="">Elegir destino…</option>
-                      ${(option?.targets || []).map((t, idx) => html`<option key=${idx} value=${t}>${t}</option>`)}
-                    </select>
-                  </label>
-                  <button type="button" data-testid="relation-add" disabled=${editBusy || !option || !relationTarget} onClick=${addRelation}>+ Agregar relación</button>
-                </div>
-              `;
-            })() : ''}
-          </section>
-
-          <section className="workspace-sidebar-section">
-            <h3>Relaciones Incidentes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : incoming.length))})</h3>
-            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations-in">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty">Ausentes: documento no modelado.</p>` : notReady ? html`<p className="workspace-empty">Store no preparado: sin relaciones incidentes.</p>` : incoming.length ? html`
-              <ul className="workspace-rel-list">
-                ${incoming.map((rel, idx) => html`
-                  <li key=${idx}>
-                    <button
-                      className="workspace-rel-item-btn"
-                      onClick=${() => handleSelectNode(rel.source)}
-                    >
-                      <span className="workspace-edge-rel">← ${rel.type || rel.rel || 'rel'}</span>
-                      <span>${rel.source}</span>
-                    </button>
-                    ${edgeDeclarations(rel).length ? html`<small className="workspace-edge-prov" data-testid="rel-prov-in">declara: ${edgeDeclarations(rel).map(d => `${d.owner === openDocId ? 'este documento' : (d.owner || '?')}.${d.field}`).join(', ')}</small>` : ''}
-                  </li>
-                `)}
-              </ul>
-            ` : html`<p className="workspace-empty">Sin relaciones incidentes.</p>`}
-            ${source?.context?.relations_error ? html`<div className="workspace-alert" role="alert">${source.context.relations_error}</div>` : ''}
-          </section>
-
-          <section className="workspace-sidebar-section" data-testid="links-section">
-            <h3>Enlaces del documento (${sourceLoading ? 'cargando' : (source?.links || []).length})</h3>
-            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="links">Cargando enlaces…</p>` : (source?.links || []).length ? html`
-              <ul className="workspace-rel-list">
-                ${source.links.map((l, idx) => html`
-                  <li key=${idx} data-status=${l.status} data-testid="link-item">
-                    ${l.status === 'ok' && l.open ? html`
-                      <button className="workspace-rel-item-btn" onClick=${() => handleOpenLink(l)}>
-                        <span className="workspace-edge-rel">→</span>
-                        <span>${l.target}</span>
-                      </button>
-                    ` : html`
-                      <span className=${l.status === 'externo' ? 'workspace-link-external' : 'workspace-link-broken'}>${l.target}</span>
-                      <small className="workspace-edge-prov">${l.status}: ${l.cause} (origen ${l.origin?.path}:${l.origin?.line ?? '?'})</small>
-                    `}
-                  </li>
-                `)}
-              </ul>
-            ` : html`<p className="workspace-empty">Sin enlaces.</p>`}
-          </section>
-
-          <section className="workspace-sidebar-section">
-            <h3>Problemas de Integridad</h3>
-            ${unmodeled ? html`
-              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
-            ` : nodeLoading ? html`
-              <p className="workspace-empty" data-testid="panel-loading" data-panel="problems">Cargando integridad…</p>
-            ` : problemsInfo.state === 'error' ? html`
-              <div className="workspace-problems-alert" role="alert">
-                <strong>Error al consultar integridad del store:</strong>
-                <p><code>${problemsInfo.error}</code></p>
-              </div>
-            ` : problemsInfo.state === 'node_problems' ? html`
-              <div className="workspace-problems-alert" role="alert">
-                <strong>Problemas detectados en este nodo (${problemsInfo.count}):</strong>
-                <ul>
-                  ${problemsInfo.list.map((p, idx) => html`
-                    <li key=${idx}><code>${p}</code></li>
-                  `)}
-                </ul>
-              </div>
-            ` : problemsInfo.state === 'store_problems' ? html`
-              <div className="workspace-problems-warning" role="alert">
-                <strong>Inconsistencias en el store (${problemsInfo.storeTotal}):</strong>
-                <p>El store tiene relaciones rechazadas globales que no nombran directamente a este nodo.</p>
-              </div>
-            ` : html`
-              <div className="workspace-no-problems">
-                ✓ Sin problemas detectados en el store.
-              </div>
-            `}
-          </section>
-
-          <section className="workspace-sidebar-section" data-testid="anchors-section">
-            <h3>Anclajes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : anchorsInfo.total)})</h3>
-            ${unmodeled ? html`
-              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
-            ` : nodeLoading ? html`
-              <p className="workspace-empty" data-testid="panel-loading" data-panel="anchors">Cargando anclajes…</p>
-            ` : nodeData?.anchors?.ok === false ? html`
-              <div className="workspace-alert" role="status">No se pudieron leer los anclajes: ${nodeData.anchors.error || 'error desconocido'}</div>
-            ` : anchorsInfo.total ? html`
-              ${anchorsInfo.alerts ? html`<div className="workspace-alert" role="status" data-testid="anchors-alert">⚠ ${anchorsInfo.alerts} anclaje(s) no intacto(s) (${anchorsInfo.alertStates.join(', ')}): la fuente se movió respecto de lo anclado; es una alerta, no un error.</div>` : ''}
-              <ul className="workspace-rel-list">
-                ${(nodeData.anchors.anchors || []).map((a, idx) => html`
-                  <li key=${idx} data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
-                    <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
-                    <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
-                    <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
-                    ${a.state && a.state !== 'intact' ? html`<button type="button" className="workspace-link-btn" data-testid="anchor-rerecord" data-anchor=${a.document || ''} onClick=${() => prepareRerecord(a)}>Regrabar desde la selección</button>` : ''}
-                  </li>
-                `)}
-              </ul>
-              ${(nodeData.anchors.coverage || []).length ? html`
-                <h4>Cobertura por fuente</h4>
-                <ul className="workspace-rel-list">
-                  ${formatAnchorCoverage(nodeData.anchors.coverage).map((line, idx) => html`<li key=${idx} data-testid="anchor-coverage"><code>${line}</code></li>`)}
-                </ul>
-              ` : ''}
-            ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes.</p>`}
-          </section>
-
-          <section className="workspace-sidebar-section" data-testid="integrity-section">
-            <h3>Integrity (${unmodeled ? 'ausentes' : (changesLoading && !changesData ? 'cargando' : integrityCards.length)})</h3>
-            ${unmodeled ? html`
-              <p className="workspace-empty">No aplica: el documento no está en el store.</p>
-            ` : changesLoading && !changesData ? html`
-              <p className="workspace-empty" data-testid="panel-loading" data-panel="integrity">Cargando integridad…</p>
-            ` : changesError ? html`
-              <div className="workspace-alert" role="alert" data-testid="integrity-error">Error al cargar la integridad: ${changesError}</div>
-            ` : integrityCards.length ? html`
-              <p className="workspace-edge-prov">Este documento (o un ancla que lo cubre) cambió según sldb; sus dependientes a 1-2 saltos quedan potencialmente obsoletos.</p>
-              ${integrityCards.map((change, idx) => html`<${ChangeCard} key=${idx} change=${change} onOpen=${handleSelectNode} />`)}
-            ` : html`<p className="workspace-empty" data-testid="integrity-empty">Sin cambios reportados por sldb para este documento.</p>`}
-          </section>
-        </aside>
+        <${WorkspaceSidebar} source=${source} unmodeled=${unmodeled} modeled=${modeled} sourceLoading=${sourceLoading} nodeLoading=${nodeLoading} nodeData=${nodeData} notReady=${notReady} editError=${editError} editConflict=${editConflict} editBusy=${editBusy} reapplyConflict=${reapplyConflict} discardConflict=${discardConflict} relationOptions=${relationOptions} relationChoice=${relationChoice} setRelationChoice=${setRelationChoice} relationTarget=${relationTarget} setRelationTarget=${setRelationTarget} addRelation=${addRelation} removeRelation=${removeRelation} selectedRelationOption=${selectedRelationOption} openDocId=${openDocId} handleSelectNode=${handleSelectNode} handleOpenLink=${handleOpenLink} changesLoading=${changesLoading} changesData=${changesData} changesError=${changesError} prepareRerecord=${prepareRerecord}/> 
       </div>
     </div>
   `;

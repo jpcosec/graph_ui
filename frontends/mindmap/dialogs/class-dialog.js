@@ -2,6 +2,48 @@ import {useState, useEffect, useRef} from 'react';
 import {html} from '../shared/html.js';
 import {classStyle, classVar} from '../shared/classes.mjs';
 
+
+function ModelList({models,model,onDescribe}) {
+  return html`<div style=${{width:'200px',overflow:'auto',flexShrink:0}}>
+        <span className="eyebrow">Clases registradas</span>
+        ${models.map(m=>html`<button key=${m.id} type="button" className=${'class-item'+(model===m.id?' active':'')}
+          style=${{'--class-color':classVar(classStyle(m.id).slot)}} onClick=${()=>onDescribe(m.id)}>
+          <span className="class-icon">${classStyle(m.id).icon}</span>
+          <span className="class-name">${classStyle(m.id).name}</span>
+        </button>`)}
+      </div>`;
+}
+function ModelDetailPanel({dm}) {
+  return html`${dm?html`<div className="class-detail" style=${{marginTop:'12px',fontSize:'12px'}}>
+            <details><summary style=${{fontSize:'12px',cursor:'pointer'}}>Detalle del modelo (model_dump)</summary>
+              <dl style=${{display:'grid',gridTemplateColumns:'110px 1fr',gap:'4px 10px',margin:'8px 0'}}>
+                ${dm.model_ref?html`<dt style=${{color:'var(--text-muted)'}}>model_ref</dt><dd><code>${dm.model_ref}</code></dd>`:''}
+                ${dm.path?html`<dt style=${{color:'var(--text-muted)'}}>path</dt><dd><code>${dm.path}</code></dd>`:''}
+                ${dm.version!=null?html`<dt style=${{color:'var(--text-muted)'}}>version</dt><dd>${dm.version}</dd>`:''}
+                ${dm.semantics?.length?html`<dt style=${{color:'var(--text-muted)'}}>semántica</dt><dd>${dm.semantics.map(s=>html`<code key=${s} className="class-semantic">${s}</code>`)}</dd>`:''}
+                ${dm.documents?.length?html`<dt style=${{color:'var(--text-muted)'}}>documentos</dt><dd>${dm.documents.length} trackeados</dd>`:''}
+              </dl>
+              ${dm.documents?.length?html`<ul style=${{margin:'4px 0 0',paddingLeft:'18px',maxHeight:'120px',overflow:'auto'}}>${dm.documents.map(d=>html`<li key=${d.name} style=${{marginBottom:'2px'}}><code>${d.name}</code> <small style=${{color:'var(--text-muted)'}}>${d.path||''}</small></li>`)}</ul>`:''}
+            </details>
+          </div>`:''}`;
+}
+function FieldsTable({sel,dmField,descOf,draftActive,busy,newFieldName,newFieldType,newFieldDefault,newFieldDesc,setNewField,setNewFieldType,setNewFieldDefault,setNewFieldDesc,setValidated,onRun}) {
+  return html`${sel?html`<table style=${{width:'100%',fontSize:'12px',borderCollapse:'collapse',border:'1px solid var(--border)'}}>
+            <thead><tr style=${{background:'var(--surface-app)'}}><th style=${{padding:'6px 8px',textAlign:'left'}}>Campo</th><th style=${{padding:'6px 8px'}}>Tipo</th><th style=${{padding:'6px 8px'}}>Req.</th><th style=${{padding:'6px 8px'}}>Default</th><th style=${{padding:'6px 8px',textAlign:'left'}}>Descripción</th><th style=${{padding:'6px 8px'}}></th></tr></thead>
+            <tbody>${(sel.fields||[]).map(f=>html`<tr key=${f.name} style=${{borderTop:'1px solid var(--border)'}}>
+              <td style=${{padding:'6px 8px'}}><code>${f.name}</code></td><td style=${{padding:'6px 8px'}}>${f.kind}${dmField(f.name)&&dmField(f.name).annotation!==f.kind?html`<small style=${{color:'var(--text-faint)'}}> ${dmField(f.name).annotation}</small>`:''}</td><td style=${{padding:'6px 8px'}}>${f.required?'✓':''}</td>
+              <td style=${{padding:'6px 8px'}}><small>${f.default!==undefined?JSON.stringify(f.default):'-'}</small></td>
+              <td style=${{padding:'6px 8px'}}><small>${descOf(f.name)}</small></td>
+              <td style=${{padding:'6px 8px'}}><button type="button" className=${'icon-button'+(draftActive?'':' hidden')} disabled=${busy} onClick=${()=>onRun('fields-remove',f.name)} title="Quitar campo del draft">×</button></td>
+            </tr>`)}
+            <tr style=${{borderTop:'1px solid var(--border)',background:'var(--warning-tint-alt)'}}><td style=${{padding:'6px 8px'}}><input value=${newFieldName} placeholder="name" style=${{width:'80px'}} onInput=${e=>{setNewField(e.target.value);setValidated(false);}}/></td>
+            <td style=${{padding:'6px 8px'}}><select value=${newFieldType} onChange=${e=>setNewFieldType(e.target.value)}>
+              ${['str','int','float','bool','list[str]','dict'].map(t=>html`<option key=${t} value=${t}>${t}</option>`)}
+            </select></td><td style=${{padding:'6px 8px'}}></td><td style=${{padding:'6px 8px'}}><input value=${newFieldDefault} placeholder="default" style=${{width:'70px'}} onInput=${e=>{setNewFieldDefault(e.target.value);setValidated(false);}}/></td>
+            <td style=${{padding:'6px 8px'}}><input value=${newFieldDesc} placeholder="description" style=${{width:'100px'}} onInput=${e=>{setNewFieldDesc(e.target.value);setValidated(false);}}/></td>
+            <td style=${{padding:'6px 8px'}}><button type="button" disabled=${busy||!newFieldName} onClick=${()=>onRun('fields-add')}>+</button></td></tr>
+          </tbody></table><p style=${{fontSize:'10px',color:'var(--text-faint)',margin:'6px 0 10px'}}>El draft debe tener contenido; usar Validar draft para revisarlo. — Los campos sin draft no se pueden quitar. Un campo sin default es obligatorio: si la clase ya tiene documentos, la validación fallará.</p>`:''}`;
+}
 export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}) {
   const [model,setModel]=useState(null);
   const [detail,setDetail]=useState(null);
@@ -56,32 +98,11 @@ export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}
   return html`<dialog ref=${ref} className="document-dialog class-dialog" aria-labelledby="class-title" onCancel=${onClose} onClick=${e=>{if(e.target===ref.current)onClose();}}><form onSubmit=${e=>{e.preventDefault();onClose();}}>
     <header className="dialog-header"><span className="dialog-icon" style=${{'--class-color':classVar(style.slot)}}>${style.icon}</span><div><span className="eyebrow">SLDB</span><h2 id="class-title">Editar clases</h2></div><button type="button" className="icon-button" aria-label="Cerrar" onClick=${onClose}>×</button></header>
     <div className="dialog-body" style=${{display:'flex',gap:'16px',maxHeight:'calc(100vh-180px)'}}>
-      <div style=${{width:'200px',overflow:'auto',flexShrink:0}}>
-        <span className="eyebrow">Clases registradas</span>
-        ${models.map(m=>html`<button key=${m.id} type="button" className=${'class-item'+(model===m.id?' active':'')}
-          style=${{'--class-color':classVar(classStyle(m.id).slot)}} onClick=${()=>describe(m.id)}>
-          <span className="class-icon">${classStyle(m.id).icon}</span>
-          <span className="class-name">${classStyle(m.id).name}</span>
-        </button>`)}
-      </div>
+      <${ModelList} models=${models} model=${model} onDescribe=${describe}/>
       <div style=${{flex:1,overflow:'auto'}}>
         ${!model?html`<p className="quick-create-note">Selecciona una clase para ver sus campos y gestionar drafts.</p>`:
           html`<h3 style=${{margin:'0 0 10px'}}>${classStyle(model).icon} ${classStyle(model).name}</h3>
-          ${sel?html`<table style=${{width:'100%',fontSize:'12px',borderCollapse:'collapse',border:'1px solid var(--border)'}}>
-            <thead><tr style=${{background:'var(--surface-app)'}}><th style=${{padding:'6px 8px',textAlign:'left'}}>Campo</th><th style=${{padding:'6px 8px'}}>Tipo</th><th style=${{padding:'6px 8px'}}>Req.</th><th style=${{padding:'6px 8px'}}>Default</th><th style=${{padding:'6px 8px',textAlign:'left'}}>Descripción</th><th style=${{padding:'6px 8px'}}></th></tr></thead>
-            <tbody>${(sel.fields||[]).map(f=>html`<tr key=${f.name} style=${{borderTop:'1px solid var(--border)'}}>
-              <td style=${{padding:'6px 8px'}}><code>${f.name}</code></td><td style=${{padding:'6px 8px'}}>${f.kind}${dmField(f.name)&&dmField(f.name).annotation!==f.kind?html`<small style=${{color:'var(--text-faint)'}}> ${dmField(f.name).annotation}</small>`:''}</td><td style=${{padding:'6px 8px'}}>${f.required?'✓':''}</td>
-              <td style=${{padding:'6px 8px'}}><small>${f.default!==undefined?JSON.stringify(f.default):'-'}</small></td>
-              <td style=${{padding:'6px 8px'}}><small>${descOf(f.name)}</small></td>
-              <td style=${{padding:'6px 8px'}}><button type="button" className=${'icon-button'+(draftActive?'':' hidden')} disabled=${busy} onClick=${()=>run('fields-remove',f.name)} title="Quitar campo del draft">×</button></td>
-            </tr>`)}
-            <tr style=${{borderTop:'1px solid var(--border)',background:'var(--warning-tint-alt)'}}><td style=${{padding:'6px 8px'}}><input value=${newFieldName} placeholder="name" style=${{width:'80px'}} onInput=${e=>{setNewField(e.target.value);setValidated(false);}}/></td>
-            <td style=${{padding:'6px 8px'}}><select value=${newFieldType} onChange=${e=>setNewFieldType(e.target.value)}>
-              ${['str','int','float','bool','list[str]','dict'].map(t=>html`<option key=${t} value=${t}>${t}</option>`)}
-            </select></td><td style=${{padding:'6px 8px'}}></td><td style=${{padding:'6px 8px'}}><input value=${newFieldDefault} placeholder="default" style=${{width:'70px'}} onInput=${e=>{setNewFieldDefault(e.target.value);setValidated(false);}}/></td>
-            <td style=${{padding:'6px 8px'}}><input value=${newFieldDesc} placeholder="description" style=${{width:'100px'}} onInput=${e=>{setNewFieldDesc(e.target.value);setValidated(false);}}/></td>
-            <td style=${{padding:'6px 8px'}}><button type="button" disabled=${busy||!newFieldName} onClick=${()=>run('fields-add')}>+</button></td></tr>
-          </tbody></table><p style=${{fontSize:'10px',color:'var(--text-faint)',margin:'6px 0 10px'}}>El draft debe tener contenido; usar Validar draft para revisarlo. — Los campos sin draft no se pueden quitar. Un campo sin default es obligatorio: si la clase ya tiene documentos, la validación fallará.</p>`:''}
+          <${FieldsTable} sel=${sel} dmField=${dmField} descOf=${descOf} draftActive=${draftActive} busy=${busy} newFieldName=${newFieldName} newFieldType=${newFieldType} newFieldDefault=${newFieldDefault} newFieldDesc=${newFieldDesc} setNewField=${setNewField} setNewFieldType=${setNewFieldType} setNewFieldDefault=${setNewFieldDefault} setNewFieldDesc=${setNewFieldDesc} setValidated=${setValidated} onRun=${run}/>
           <details style=${{marginTop:'10px'}}><summary style=${{fontSize:'12px',cursor:'pointer'}}>Template</summary>
             <textarea rows="4" style=${{width:'100%',marginTop:'8px'}} value=${templateText} placeholder="Markdown del template…" onInput=${e=>{setTemplate(e.target.value);setValidated(false);}}/>
             <button type="button" disabled=${busy||!templateText} onClick=${()=>run('template-edit')}>Editar template</button>
@@ -90,18 +111,7 @@ export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}
             <button type="button" disabled=${busy} onClick=${()=>run('validate')}>Validar draft</button>
             <button type="button" className="primary" disabled=${busy||!validated} onClick=${()=>run('promote')}>${validated?'Promover draft':'Primero valida'}</button>
           </div>
-          ${dm?html`<div className="class-detail" style=${{marginTop:'12px',fontSize:'12px'}}>
-            <details><summary style=${{fontSize:'12px',cursor:'pointer'}}>Detalle del modelo (model_dump)</summary>
-              <dl style=${{display:'grid',gridTemplateColumns:'110px 1fr',gap:'4px 10px',margin:'8px 0'}}>
-                ${dm.model_ref?html`<dt style=${{color:'var(--text-muted)'}}>model_ref</dt><dd><code>${dm.model_ref}</code></dd>`:''}
-                ${dm.path?html`<dt style=${{color:'var(--text-muted)'}}>path</dt><dd><code>${dm.path}</code></dd>`:''}
-                ${dm.version!=null?html`<dt style=${{color:'var(--text-muted)'}}>version</dt><dd>${dm.version}</dd>`:''}
-                ${dm.semantics?.length?html`<dt style=${{color:'var(--text-muted)'}}>semántica</dt><dd>${dm.semantics.map(s=>html`<code key=${s} className="class-semantic">${s}</code>`)}</dd>`:''}
-                ${dm.documents?.length?html`<dt style=${{color:'var(--text-muted)'}}>documentos</dt><dd>${dm.documents.length} trackeados</dd>`:''}
-              </dl>
-              ${dm.documents?.length?html`<ul style=${{margin:'4px 0 0',paddingLeft:'18px',maxHeight:'120px',overflow:'auto'}}>${dm.documents.map(d=>html`<li key=${d.name} style=${{marginBottom:'2px'}}><code>${d.name}</code> <small style=${{color:'var(--text-muted)'}}>${d.path||''}</small></li>`)}</ul>`:''}
-            </details>
-          </div>`:''}
+          <${ModelDetailPanel} dm=${dm}/>
           ${message?html`<p role="alert" className=${failed?'form-error':'compiler-message'}>${message}</p>`:''}
           ${detail&&!failed&&!dm?html`<pre className="compiler-report">${JSON.stringify(detail,null,2)}</pre>`:''}
           ${detail?.documents?html`<div style=${{marginTop:'8px'}}><strong>Documentos afectados:</strong><ul>${
