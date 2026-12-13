@@ -500,29 +500,83 @@ export function packIsolated(layout, isolated, {measure = approximateMeasure, wr
   return layout;
 }
 
+const betterLayout = (a, b) => a && (!b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom));
+
+async function bestWithIsolated(elk, scene, loose, {measure, canvas, candidates}) {
+  const ids = new Set(loose.map(n => n.id));
+  const core = {...scene, nodes: scene.nodes.filter(n => !ids.has(n.id))};
+  // Lo conectado se elige contra un lienzo más angosto también: la grilla le va a sacar ancho.
+  let best = null;
+  for (const share of core.nodes.length ? [1, 0.75, 0.6] : [1]) {
+    const layout = core.nodes.length ? await bestLayout(elk, core, {measure, canvas: {width: canvas.width * share, height: canvas.height}, candidates})
+      : {nodes: [], edges: [], width: 0, height: 0, direction: scene.direction, candidate: {wrapWidth: 170}, issues: {total: 0}};
+    packIsolated(layout, loose, {measure, wrapWidth: layout.candidate?.wrapWidth || 170, canvas});
+    layout.zoom = fitZoom(layout, canvas);
+    layout.issues = layoutIssues(layout);
+    if (!best || layout.issues.total < best.issues.total || (layout.issues.total === best.issues.total && layout.zoom > best.zoom + 1e-6)) best = layout;
+  }
+  return best;
+}
+
+function rankLooseCandidates(candidates, tried) {
+  const loose = candidates.map(c => ({...c, reserveLabels: false}));
+  const scored = new Map();
+  for (const layout of tried || []) {
+    const index = candidates.indexOf(layout.candidate);
+    if (index >= 0) scored.set(index, layout);
+  }
+  return loose.map((candidate, index) => [candidate, index]).sort(([a, ai], [b, bi]) => {
+    const la = scored.get(ai), lb = scored.get(bi);
+    if (!la || !lb) return ai - bi;
+    if (la.issues.total !== lb.issues.total) return la.issues.total - lb.issues.total;
+    if (Math.abs(la.zoom - lb.zoom) > 1e-6) return lb.zoom - la.zoom;
+    return ai - bi;
+  }).map(([candidate]) => candidate);
+}
+
+async function rescueUnreserved(elk, scene, best, triedByDirection, {measure, canvas, candidates}) {
+  // Si aún no se lee (un despliegue grande y anidado): ELK sin reservar sitio a los rótulos de arista,
+  // que en horizontal ensanchan cada capa; placeLabels los coloca igual junto a su tramo.
+  for (const direction of [scene.direction, PERPENDICULAR[scene.direction] || 'LR']) {
+    const tried = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: rankLooseCandidates(candidates, triedByDirection.get(direction)), stopAtGood: true});
+    if (tried.some(l => !l.issues.total && l.zoom >= legibleZoom)) {
+      for (const free of tried) if (betterLayout(free, best)) best = free;
+      break;
+    }
+    // Los rótulos que no cupieron (encima de un nodo) piden su sitio a ELK en una segunda pasada,
+    // solo ellos: los tres candidatos que mejor caben.
+    const retry = tried.filter(l => l.issues.labelsOnNodes).sort((a, b) => b.zoom - a.zoom).slice(0, 3);
+    for (const layout of retry) {
+      const reserve = new Set(labelsOnNodes(layout));
+      const again = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: [{...layout.candidate, reserveLabels: reserve}]});
+      tried.push(...again);
+    }
+    for (const free of tried) if (betterLayout(free, best)) best = free;
+  }
+  return best;
+}
+
+function deploymentRescue(scene, best, {measure, canvas}) {
+  // R8: un despliegue grande y anidado que ELK no deja legible usa su layout propio (empaque por flujo
+  // y ruteo ortogonal); los que ELK ya resuelve no cambian.
+  if (best && scene.diagramType === 'deployment' && (best.zoom < legibleZoom || best.issues.total)) {
+    for (const wrapWidth of [130, 150, 170]) {
+      const own = deploymentLayout(scene, {measure, wrapWidth, canvas, issues: layoutIssues});
+      Object.assign(own, {zoom: fitZoom(own, canvas), direction: scene.direction, candidate: {wrapWidth, deployment: true}});
+      if (betterLayout(own, best)) best = own;
+    }
+  }
+  return best;
+}
+
 export async function bestLayout(elk, scene, {measure = approximateMeasure, canvas = {width: 1200, height: 900}, candidates = LAYOUT_CANDIDATES} = {}) {
   // Activity con particiones (§14) y sin anidado: carriles UML propios, no ELK.
   if (usesSwimlanes(scene)) return placeEndLabels(clipEnds(Object.assign(bestSwimlanes(scene, {measure, canvas}), {engine: 'swimlanes'})), {measure});
   // R10: lo conectado va por ELK; los sueltos, en su grilla (un despliegue tiene su propio empaque).
   const loose = scene.diagramType === 'deployment' ? [] : isolatedNodes(scene);
-  if (loose.length >= ISOLATED.min) {
-    const ids = new Set(loose.map(n => n.id));
-    const core = {...scene, nodes: scene.nodes.filter(n => !ids.has(n.id))};
-    // Lo conectado se elige contra un lienzo más angosto también: la grilla le va a sacar ancho.
-    let best = null;
-    for (const share of core.nodes.length ? [1, 0.75, 0.6] : [1]) {
-      const layout = core.nodes.length ? await bestLayout(elk, core, {measure, canvas: {width: canvas.width * share, height: canvas.height}, candidates})
-        : {nodes: [], edges: [], width: 0, height: 0, direction: scene.direction, candidate: {wrapWidth: 170}, issues: {total: 0}};
-      packIsolated(layout, loose, {measure, wrapWidth: layout.candidate?.wrapWidth || 170, canvas});
-      layout.zoom = fitZoom(layout, canvas);
-      layout.issues = layoutIssues(layout);
-      if (!best || layout.issues.total < best.issues.total || (layout.issues.total === best.issues.total && layout.zoom > best.zoom + 1e-6)) best = layout;
-    }
-    return best;
-  }
+  if (loose.length >= ISOLATED.min) return bestWithIsolated(elk, scene, loose, {measure, canvas, candidates});
   const primary = await bestInAll(elk, scene, {measure, canvas, candidates});
   let best = primary.best;
-  const better = (a, b) => a && (!b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom));
   // Lo que ya midió cada sentido ordena su rescate: sin reservar rótulos, el candidato que mejor
   // venía en el pase con reserva es el primero a probar, y ahí se corta si sale limpio y legible.
   const triedByDirection = new Map([[scene.direction, primary.tried]]);
@@ -530,55 +584,14 @@ export async function bestLayout(elk, scene, {measure = approximateMeasure, canv
     const turnedDirection = PERPENDICULAR[scene.direction] || 'LR';
     const turned = await bestInAll(elk, {...scene, direction: turnedDirection}, {measure, canvas, candidates});
     triedByDirection.set(turnedDirection, turned.tried);
-    if (better(turned.best, best)) best = turned.best;
+    if (betterLayout(turned.best, best)) best = turned.best;
   }
-  // Si aún no se lee (un despliegue grande y anidado): ELK sin reservar sitio a los rótulos de arista,
-  // que en horizontal ensanchan cada capa; placeLabels los coloca igual junto a su tramo.
   if (best && (best.zoom < legibleZoom || best.issues.total)) {
-    const loose = candidates.map(c => ({...c, reserveLabels: false}));
-    const rankedLoose = direction => {
-      const scored = new Map();
-      for (const layout of triedByDirection.get(direction) || []) {
-        const index = candidates.indexOf(layout.candidate);
-        if (index >= 0) scored.set(index, layout);
-      }
-      return loose.map((candidate, index) => [candidate, index]).sort(([a, ai], [b, bi]) => {
-        const la = scored.get(ai), lb = scored.get(bi);
-        if (!la || !lb) return ai - bi;
-        if (la.issues.total !== lb.issues.total) return la.issues.total - lb.issues.total;
-        if (Math.abs(la.zoom - lb.zoom) > 1e-6) return lb.zoom - la.zoom;
-        return ai - bi;
-      }).map(([candidate]) => candidate);
-    };
-    for (const direction of [scene.direction, PERPENDICULAR[scene.direction] || 'LR']) {
-      const tried = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: rankedLoose(direction), stopAtGood: true});
-      if (tried.some(l => !l.issues.total && l.zoom >= legibleZoom)) {
-        for (const free of tried) if (better(free, best)) best = free;
-        break;
-      }
-      // Los rótulos que no cupieron (encima de un nodo) piden su sitio a ELK en una segunda pasada,
-      // solo ellos: los tres candidatos que mejor caben.
-      const retry = tried.filter(l => l.issues.labelsOnNodes).sort((a, b) => b.zoom - a.zoom).slice(0, 3);
-      for (const layout of retry) {
-        const reserve = new Set(labelsOnNodes(layout));
-        const again = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: [{...layout.candidate, reserveLabels: reserve}]});
-        tried.push(...again);
-      }
-      for (const free of tried) if (better(free, best)) best = free;
-    }
+    best = await rescueUnreserved(elk, scene, best, triedByDirection, {measure, canvas, candidates});
   }
-  // R8: un despliegue grande y anidado que ELK no deja legible usa su layout propio (empaque por flujo
-  // y ruteo ortogonal); los que ELK ya resuelve no cambian.
-  if (best && scene.diagramType === 'deployment' && (best.zoom < legibleZoom || best.issues.total)) {
-    for (const wrapWidth of [130, 150, 170]) {
-      const own = deploymentLayout(scene, {measure, wrapWidth, canvas, issues: layoutIssues});
-      Object.assign(own, {zoom: fitZoom(own, canvas), direction: scene.direction, candidate: {wrapWidth, deployment: true}});
-      if (better(own, best)) best = own;
-    }
-  }
+  best = deploymentRescue(scene, best, {measure, canvas});
   return best && placeEndLabels(clipEnds(best), {measure});
 }
-
 export const usesSwimlanes = scene => Boolean(scene.lanes?.length) && scene.nodes.every(n => !n.parent && !n.container);
 
 // El ancho de corte de los rótulos que mejor cabe, como con ELK: menos problemas gana; a igualdad, más zoom.

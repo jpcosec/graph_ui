@@ -65,7 +65,14 @@ function laneOf(nodes, edges, back, byParent = new Map()) {
   return lane;
 }
 
-export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
+const cxOf = b => b.x + b.width / 2, cyOf = b => b.y + b.height / 2;
+const VERTEX = {right: 'E', left: 'W'};
+
+function laneIdOfAny(ctx, id) {
+  return ctx.lane.get(id) ?? ctx.lane.get(ctx.scene.edges.find(e => e.note && e.target === id)?.source);
+}
+
+function swimlanePrepare(scene, {measure, wrapWidth}) {
   const lanes = scene.lanes || [];
   // La caja que da el carril (`by: parent`) es cabecera de su columna, no un paso más del flujo.
   const byParent = new Map(lanes.filter(l => l.doc).map(l => [l.doc, l.id]));
@@ -79,7 +86,11 @@ export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
   // Una nota va al lado de su paso: más angosta, para no ensanchar el carril.
   const sizes = new Map(scene.nodes.map(n => [n.id, sizeGlyph(n.glyph, {measure, wrapWidth: n.glyph?.function === 'note' ? Math.min(wrapWidth, NOTE_WRAP) : wrapWidth})]));
   const heads = new Map(lanes.map(l => [l.id, containerHeader(l.glyph, {measure, wrapWidth: wrapWidth + 60})]));
+  return {scene, lanes, byParent, notes, steps, flow, noteOf, rank, back, discovery, lane, sizes, heads};
+}
 
+function swimlaneGeometry(ctx) {
+  const {steps, rank, discovery, lane, noteOf, sizes, heads, lanes} = ctx;
   // Celdas (fila x carril): los pasos en orden de descubrimiento, cada nota justo a la derecha del suyo.
   const rows = Math.max(0, ...steps.map(n => rank.get(n.id))) + 1;
   const cells = new Map();
@@ -103,7 +114,6 @@ export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
   let y = headH + ROW_GAP;
   for (let r = 0; r < rows; r++) { rowTop.push(y); y += rowH[r] + ROW_GAP; }
   const height = y - ROW_GAP / 2;
-
   // Cajas absolutas.
   const box = new Map();
   for (const [key, ids] of cells) {
@@ -115,179 +125,216 @@ export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
       cx += s.width + ITEM_GAP;
     }
   }
-  const laneOfAny = id => lane.get(id) ?? lane.get(scene.edges.find(e => e.note && e.target === id)?.source);
+  Object.assign(ctx, {rows, cells, extent, headH, laneW, laneX, rowH, rowTop, height, width: x, box, outsideH});
+}
 
-  // ---- ruteo ----
-  const leaves = [...box.entries()];
-  const freeV = (x0, y0, y1, skip) => !leaves.some(([id, b]) => !skip.includes(id) && x0 > b.x - 4 && x0 < b.x + b.width + 4
-    && Math.max(y0, y1) > b.y - 2 && Math.min(y0, y1) < b.y + b.height + 2);
-  const freeH = (y0, x0, x1, skip) => !leaves.some(([id, b]) => !skip.includes(id) && y0 > b.y - 2 && y0 < b.y + b.height + 2
-    && Math.max(x0, x1) > b.x - 4 && Math.min(x0, x1) < b.x + b.width + 4);
-  // Pistas de cada canal (el hueco sobre la fila c): dos tramos horizontales que se solapan van a pistas distintas.
-  const tracks = new Map();
-  const channelY = (c, x0, x1) => {
-    const lo = Math.min(x0, x1) - 6, hi = Math.max(x0, x1) + 6;
-    const used = tracks.get(c) || []; tracks.set(c, used);
-    let k = 0;
-    while (used.some(t => t.k === k && t.lo < hi && lo < t.hi)) k++;
-    used.push({k, lo, hi});
-    const top = c === 0 ? headH : rowTop[c - 1] + rowH[c - 1];
-    const span = (c === 0 ? rowTop[0] : rowTop[c]) - top;
-    // Pistas alrededor del centro del canal: 0, +1, -1, +2...
-    return top + span / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TRACK;
-  };
-  const gutters = new Map();
-  const gutterX = (l, side) => {
-    const key = `${l}|${side}`, k = gutters.get(key) || 0; gutters.set(key, k + 1);
-    return side === 'right' ? laneX.get(l) + laneW.get(l) - GUTTER - k * TRACK : laneX.get(l) + GUTTER + k * TRACK;
-  };
-  const isDiamond = id => sizes.has(id) && scene.nodes.find(n => n.id === id)?.glyph?.shape === 'diamond';
-  const cxOf = b => b.x + b.width / 2, cyOf = b => b.y + b.height / 2;
-  const usedVertex = new Map();
-  const takeVertex = (id, v) => { const set = usedVertex.get(id) || new Set(); usedVertex.set(id, set); if (set.has(v)) return false; set.add(v); return true; };
-  const neighbour = (id, side) => {
-    const b = box.get(id), l = laneOfAny(id);
-    return leaves.some(([o, ob]) => o !== id && laneOfAny(o) === l && Math.abs(cyOf(ob) - cyOf(b)) < b.height / 2 + ob.height / 2
-      && (side === 'right' ? ob.x >= b.x + b.width : ob.x + ob.width <= b.x));
-  };
-  // Puertos repartidos: las salidas por abajo y las entradas por arriba de una caja, ordenadas por x.
-  const ports = (id, list, other) => {
-    const b = box.get(id), sorted = [...list].sort((a, c) => cxOf(box.get(other(a))) - cxOf(box.get(other(c))));
-    const point = isDiamond(id) || !['box', 'rounded-box', 'node-box', 'class-box'].includes(scene.nodes.find(n => n.id === id)?.glyph?.shape);
-    return new Map(sorted.map((e, i) => [e.id, point ? cxOf(b) : b.x + b.width * (i + 1) / (sorted.length + 1)]));
-  };
-  const forwardOut = new Map(), forwardIn = new Map();
-  for (const e of flow) if (!back.has(e.id)) {
-    forwardOut.set(e.source, [...(forwardOut.get(e.source) || []), e]);
-    forwardIn.set(e.target, [...(forwardIn.get(e.target) || []), e]);
-  }
+const isDiamond = (ctx, id) => ctx.sizes.has(id) && ctx.scene.nodes.find(n => n.id === id)?.glyph?.shape === 'diamond';
+const freeV = (ctx, x0, y0, y1, skip) => !ctx.leaves.some(([id, b]) => !skip.includes(id) && x0 > b.x - 4 && x0 < b.x + b.width + 4
+  && Math.max(y0, y1) > b.y - 2 && Math.min(y0, y1) < b.y + b.height + 2);
+const freeH = (ctx, y0, x0, x1, skip) => !ctx.leaves.some(([id, b]) => !skip.includes(id) && y0 > b.y - 2 && y0 < b.y + b.height + 2
+  && Math.max(x0, x1) > b.x - 4 && Math.min(x0, x1) < b.x + b.width + 4);
+
+function channelY(ctx, c, x0, x1) {
+  const lo = Math.min(x0, x1) - 6, hi = Math.max(x0, x1) + 6;
+  const used = ctx.tracks.get(c) || []; ctx.tracks.set(c, used);
+  let k = 0;
+  while (used.some(t => t.k === k && t.lo < hi && lo < t.hi)) k++;
+  used.push({k, lo, hi});
+  const top = c === 0 ? ctx.headH : ctx.rowTop[c - 1] + ctx.rowH[c - 1];
+  const span = (c === 0 ? ctx.rowTop[0] : ctx.rowTop[c]) - top;
+  // Pistas alrededor del centro del canal: 0, +1, -1, +2...
+  return top + span / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TRACK;
+}
+
+function gutterX(ctx, l, side) {
+  const key = `${l}|${side}`, k = ctx.gutters.get(key) || 0; ctx.gutters.set(key, k + 1);
+  return side === 'right' ? ctx.laneX.get(l) + ctx.laneW.get(l) - GUTTER - k * TRACK : ctx.laneX.get(l) + GUTTER + k * TRACK;
+}
+
+function takeVertex(ctx, id, v) {
+  const set = ctx.usedVertex.get(id) || new Set(); ctx.usedVertex.set(id, set);
+  if (set.has(v)) return false; set.add(v); return true;
+}
+
+function neighbour(ctx, id, side) {
+  const b = ctx.box.get(id), l = laneIdOfAny(ctx, id);
+  return ctx.leaves.some(([o, ob]) => o !== id && laneIdOfAny(ctx, o) === l && Math.abs(cyOf(ob) - cyOf(b)) < b.height / 2 + ob.height / 2
+    && (side === 'right' ? ob.x >= b.x + b.width : ob.x + ob.width <= b.x));
+}
+
+// Puertos repartidos: las salidas por abajo y las entradas por arriba de una caja, ordenadas por x.
+function swimlanePorts(ctx, id, list, other) {
+  const b = ctx.box.get(id), sorted = [...list].sort((a, c) => cxOf(ctx.box.get(other(a))) - cxOf(ctx.box.get(other(c))));
+  const point = isDiamond(ctx, id) || !['box', 'rounded-box', 'node-box', 'class-box'].includes(ctx.scene.nodes.find(n => n.id === id)?.glyph?.shape);
+  return new Map(sorted.map((e, i) => [e.id, point ? cxOf(b) : b.x + b.width * (i + 1) / (sorted.length + 1)]));
+}
+
+function computeBranchSides(ctx) {
   // Vértice por el que sale cada rama de un rombo: hacia el lado de su destino, o por abajo.
   // Si el rombo además tiene un bucle y las ramas ocupan W y E, la rama más cercana al centro sale por S
   // y deja un costado libre para el bucle.
-  const rawSide = e => { const d = cxOf(box.get(e.target)) - cxOf(box.get(e.source)); return Math.abs(d) < 2 ? 'S' : d < 0 ? 'W' : 'E'; };
-  const sideOf = new Map();
-  for (const [id, list] of forwardOut) {
-    if (!isDiamond(id)) continue;
-    for (const e of list) sideOf.set(e.id, rawSide(e));
-    const loops = flow.some(e => e.source === id && back.has(e.id)), sides = new Set(list.map(e => sideOf.get(e.id)));
+  const rawSide = e => { const d = cxOf(ctx.box.get(e.target)) - cxOf(ctx.box.get(e.source)); return Math.abs(d) < 2 ? 'S' : d < 0 ? 'W' : 'E'; };
+  ctx.rawSide = rawSide;
+  ctx.sideOf = new Map();
+  for (const [id, list] of ctx.forwardOut) {
+    if (!isDiamond(ctx, id)) continue;
+    for (const e of list) ctx.sideOf.set(e.id, rawSide(e));
+    const loops = ctx.flow.some(e => e.source === id && ctx.back.has(e.id)), sides = new Set(list.map(e => ctx.sideOf.get(e.id)));
     if (loops && sides.has('W') && sides.has('E') && !sides.has('S')) {
-      const nearest = [...list].sort((a, b) => Math.abs(cxOf(box.get(a.target)) - cxOf(box.get(id))) - Math.abs(cxOf(box.get(b.target)) - cxOf(box.get(id))))[0];
-      sideOf.set(nearest.id, 'S');
+      const nearest = [...list].sort((a, b) => Math.abs(cxOf(ctx.box.get(a.target)) - cxOf(ctx.box.get(id))) - Math.abs(cxOf(ctx.box.get(b.target)) - cxOf(ctx.box.get(id))))[0];
+      ctx.sideOf.set(nearest.id, 'S');
     }
   }
-  const branchSide = e => sideOf.get(e.id) ?? rawSide(e);
-  const branchSides = id => new Set((forwardOut.get(id) || []).map(branchSide));
+}
+
+const branchSide = (ctx, e) => ctx.sideOf.get(e.id) ?? ctx.rawSide(e);
+const branchSides = (ctx, id) => new Set((ctx.forwardOut.get(id) || []).map(e => branchSide(ctx, e)));
+
+function computeLoopPlans(ctx) {
   // Plan de cada bucle: sale por el costado que mira a su destino, sube por el pasillo de su carril y
   // entra por el costado del destino si la fila está libre; si no, por arriba, en su propia pista.
-  const laneIdx = id => lanes.findIndex(l => l.id === lane.get(id));
-  const VERTEX = {right: 'E', left: 'W'};
-  const loopPlan = new Map();
-  for (const e of flow) if (back.has(e.id)) {
-    const t = box.get(e.target), dl = laneIdx(e.target) - laneIdx(e.source);
-    let side = dl < 0 ? 'left' : dl > 0 ? 'right' : (neighbour(e.source, 'right') ? 'left' : 'right');
-    if (neighbour(e.source, side) || (isDiamond(e.source) && branchSides(e.source).has(VERTEX[side]))) side = side === 'right' ? 'left' : 'right';
+  const laneIdx = id => ctx.lanes.findIndex(l => l.id === ctx.lane.get(id));
+  ctx.loopPlan = new Map();
+  for (const e of ctx.flow) if (ctx.back.has(e.id)) {
+    const t = ctx.box.get(e.target), dl = laneIdx(e.target) - laneIdx(e.source);
+    let side = dl < 0 ? 'left' : dl > 0 ? 'right' : (neighbour(ctx, e.source, 'right') ? 'left' : 'right');
+    if (neighbour(ctx, e.source, side) || (isDiamond(ctx, e.source) && branchSides(ctx, e.source).has(VERTEX[side]))) side = side === 'right' ? 'left' : 'right';
     const tside = dl === 0 ? side : dl < 0 ? 'right' : 'left';
     const facing = dl === 0 || (dl < 0) === (side === 'left');
-    const gx = side === 'right' ? laneX.get(lane.get(e.source)) + laneW.get(lane.get(e.source)) - GUTTER : laneX.get(lane.get(e.source)) + GUTTER;
+    const gx = side === 'right' ? ctx.laneX.get(ctx.lane.get(e.source)) + ctx.laneW.get(ctx.lane.get(e.source)) - GUTTER : ctx.laneX.get(ctx.lane.get(e.source)) + GUTTER;
     const tx = tside === 'right' ? t.x + t.width : t.x;
-    const enter = facing && !neighbour(e.target, tside) && freeH(cyOf(t), gx, tx, [e.target])
-      && (!isDiamond(e.target) || !branchSides(e.target).has(VERTEX[tside]));
+    const enter = facing && !neighbour(ctx, e.target, tside) && freeH(ctx, cyOf(t), gx, tx, [e.target])
+      && (!isDiamond(ctx, e.target) || !branchSides(ctx, e.target).has(VERTEX[tside]));
     // A un rombo con los costados ocupados por sus ramas, un bucle que viene de más abajo entra por su
     // vértice inferior (S), desde el canal bajo su fila: así no cae en el mismo punto que el flujo.
-    const below = !enter && isDiamond(e.target) && rank.get(e.source) > rank.get(e.target) && !branchSides(e.target).has('S')
-      && ![...loopPlan.values()].some(v => v.below === e.target);
-    loopPlan.set(e.id, {side, tside, enter, below: below ? e.target : null});
+    const below = !enter && isDiamond(ctx, e.target) && ctx.rank.get(e.source) > ctx.rank.get(e.target) && !branchSides(ctx, e.target).has('S')
+      && ![...ctx.loopPlan.values()].some(v => v.below === e.target);
+    ctx.loopPlan.set(e.id, {side, tside, enter, below: below ? e.target : null});
   }
+}
+
+function computeMergeEntries(ctx) {
   // Un rombo que recibe varias ramas hacia adelante (un merge) las recibe por vértices distintos: la de
   // más a la izquierda por W, la de más a la derecha por E y el resto por arriba.
-  const mergeEntry = new Map();
-  for (const [id, list] of forwardIn) {
-    if (!isDiamond(id) || list.length < 2) continue;
-    const t = box.get(id), sorted = [...list].sort((a, b) => cxOf(box.get(a.source)) - cxOf(box.get(b.source)));
-    const busy = new Set([...loopPlan.entries()].filter(([k, v]) => v.enter && flow.find(f => f.id === k)?.target === id).map(([, v]) => VERTEX[v.tside]));
+  ctx.mergeEntry = new Map();
+  for (const [id, list] of ctx.forwardIn) {
+    if (!isDiamond(ctx, id) || list.length < 2) continue;
+    const t = ctx.box.get(id), sorted = [...list].sort((a, b) => cxOf(ctx.box.get(a.source)) - cxOf(ctx.box.get(b.source)));
+    const busy = new Set([...ctx.loopPlan.entries()].filter(([k, v]) => v.enter && ctx.flow.find(f => f.id === k)?.target === id).map(([, v]) => VERTEX[v.tside]));
     const first = sorted[0], last = sorted[sorted.length - 1];
-    if (cxOf(box.get(first.source)) < t.x && !busy.has('W') && !branchSides(id).has('W')) mergeEntry.set(first.id, 'W');
-    if (cxOf(box.get(last.source)) > t.x + t.width && !busy.has('E') && !branchSides(id).has('E')) mergeEntry.set(last.id, 'E');
+    if (cxOf(ctx.box.get(first.source)) < t.x && !busy.has('W') && !branchSides(ctx, id).has('W')) ctx.mergeEntry.set(first.id, 'W');
+    if (cxOf(ctx.box.get(last.source)) > t.x + t.width && !busy.has('E') && !branchSides(ctx, id).has('E')) ctx.mergeEntry.set(last.id, 'E');
   }
+}
+
+function computeTopPorts(ctx) {
   // Las entradas por arriba: cada flecha, su punto.
   const topIn = new Map();
-  for (const e of flow) if (!loopPlan.get(e.id)?.enter && !loopPlan.get(e.id)?.below && !mergeEntry.has(e.id)) topIn.set(e.target, [...(topIn.get(e.target) || []), e]);
-  const outPort = new Map(), inPort = new Map();
-  for (const [id, list] of topIn) for (const [k, v] of ports(id, list, e => e.source)) inPort.set(k, v);
+  for (const e of ctx.flow) if (!ctx.loopPlan.get(e.id)?.enter && !ctx.loopPlan.get(e.id)?.below && !ctx.mergeEntry.has(e.id)) topIn.set(e.target, [...(topIn.get(e.target) || []), e]);
+  ctx.outPort = new Map(); ctx.inPort = new Map();
+  for (const [id, list] of topIn) for (const [k, v] of swimlanePorts(ctx, id, list, e => e.source)) ctx.inPort.set(k, v);
+}
 
-  const routes = new Map();
-  const simplify = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
-    .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
-      || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));
-  // Baja desde (x0, y0) de la fila r1 a la entrada (ex, top) de la fila r2, por canales y un pasillo libre.
-  const descend = (x0, y0, r1, ex, t, r2, skip) => {
-    const top = box.get(t).y;
-    if (r2 === r1 + 1) { const yc = channelY(r2, x0, ex); return [{x: x0, y: y0}, {x: x0, y: yc}, {x: ex, y: yc}, {x: ex, y: top}]; }
-    const y1 = rowTop[r1 + 1], y2 = rowTop[r2 - 1] + rowH[r2 - 1];
-    const candidates = [ex, x0, ...[...laneX.keys()].flatMap(l => [laneX.get(l) + GUTTER + 2 * TRACK, laneX.get(l) + laneW.get(l) - GUTTER - 2 * TRACK])]
-      .sort((a, b) => Math.abs(a - ex) - Math.abs(b - ex));
-    const cx = candidates.find(c => freeV(c, y1, y2, skip)) ?? ex;
-    if (cx === x0) { const yc = channelY(r2, x0, ex); return [{x: x0, y: y0}, {x: x0, y: yc}, {x: ex, y: yc}, {x: ex, y: top}]; }
-    const ya = channelY(r1 + 1, x0, cx);
-    if (cx === ex) return [{x: x0, y: y0}, {x: x0, y: ya}, {x: ex, y: ya}, {x: ex, y: top}];
-    const yb = channelY(r2, cx, ex);
-    return [{x: x0, y: y0}, {x: x0, y: ya}, {x: cx, y: ya}, {x: cx, y: yb}, {x: ex, y: yb}, {x: ex, y: top}];
-  };
+function swimlaneRouteContext(ctx) {
+  ctx.leaves = [...ctx.box.entries()];
+  ctx.tracks = new Map();
+  ctx.gutters = new Map();
+  ctx.usedVertex = new Map();
+  ctx.forwardOut = new Map(); ctx.forwardIn = new Map();
+  for (const e of ctx.flow) if (!ctx.back.has(e.id)) {
+    ctx.forwardOut.set(e.source, [...(ctx.forwardOut.get(e.source) || []), e]);
+    ctx.forwardIn.set(e.target, [...(ctx.forwardIn.get(e.target) || []), e]);
+  }
+  computeBranchSides(ctx);
+  computeLoopPlans(ctx);
+  computeMergeEntries(ctx);
+  computeTopPorts(ctx);
+  ctx.routes = new Map();
+}
+
+const simplifyPoints = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
+  .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
+    || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));
+
+// Baja desde (x0, y0) de la fila r1 a la entrada (ex, top) de la fila r2, por canales y un pasillo libre.
+function descend(ctx, x0, y0, r1, ex, t, r2, skip) {
+  const top = ctx.box.get(t).y;
+  if (r2 === r1 + 1) { const yc = channelY(ctx, r2, x0, ex); return [{x: x0, y: y0}, {x: x0, y: yc}, {x: ex, y: yc}, {x: ex, y: top}]; }
+  const y1 = ctx.rowTop[r1 + 1], y2 = ctx.rowTop[r2 - 1] + ctx.rowH[r2 - 1];
+  const candidates = [ex, x0, ...[...ctx.laneX.keys()].flatMap(l => [ctx.laneX.get(l) + GUTTER + 2 * TRACK, ctx.laneX.get(l) + ctx.laneW.get(l) - GUTTER - 2 * TRACK])]
+    .sort((a, b) => Math.abs(a - ex) - Math.abs(b - ex));
+  const cx = candidates.find(c => freeV(ctx, c, y1, y2, skip)) ?? ex;
+  if (cx === x0) { const yc = channelY(ctx, r2, x0, ex); return [{x: x0, y: y0}, {x: x0, y: yc}, {x: ex, y: yc}, {x: ex, y: top}]; }
+  const ya = channelY(ctx, r1 + 1, x0, cx);
+  if (cx === ex) return [{x: x0, y: y0}, {x: x0, y: ya}, {x: ex, y: ya}, {x: ex, y: top}];
+  const yb = channelY(ctx, r2, cx, ex);
+  return [{x: x0, y: y0}, {x: x0, y: ya}, {x: cx, y: ya}, {x: cx, y: yb}, {x: ex, y: yb}, {x: ex, y: top}];
+}
+
+function routeForward(ctx, e, s, t, r1, r2, skip) {
+  const ex = ctx.inPort.get(e.id) ?? cxOf(t);
+  // Al merge, por su vértice lateral: baja por la vertical de su salida y entra de costado.
+  if (ctx.mergeEntry.has(e.id) && !isDiamond(ctx, e.source)) {
+    const px = ctx.outPort.get(e.id) ?? cxOf(s), vy = cyOf(t), vx = ctx.mergeEntry.get(e.id) === 'W' ? t.x : t.x + t.width;
+    if (freeV(ctx, px, s.y + s.height, vy, skip) && freeH(ctx, vy, px, vx, skip)) { ctx.routes.set(e.id, [{x: px, y: s.y + s.height}, {x: px, y: vy}, {x: vx, y: vy}]); return; }
+  }
+  if (isDiamond(ctx, e.source)) {
+    const side = branchSide(ctx, e);
+    if (side !== 'S' && r2 === r1 + 1 && takeVertex(ctx, e.source, side)) {
+      const vx = side === 'W' ? s.x : s.x + s.width, vy = cyOf(s);
+      const beyond = side === 'W' ? ex < vx - 8 : ex > vx + 8;
+      if (beyond && freeH(ctx, vy, vx, ex, skip) && freeV(ctx, ex, vy, t.y, skip)) { ctx.routes.set(e.id, [{x: vx, y: vy}, {x: ex, y: vy}, {x: ex, y: t.y}]); return; }
+      const gx = side === 'W' ? vx - 14 : vx + 14;
+      ctx.routes.set(e.id, [{x: vx, y: vy}, ...descend(ctx, gx, vy, r1, ex, e.target, r2, skip)]);
+      return;
+    }
+    if (!takeVertex(ctx, e.source, 'S')) takeVertex(ctx, e.source, side === 'W' ? 'E' : 'W');
+    ctx.routes.set(e.id, descend(ctx, cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
+    return;
+  }
+  ctx.routes.set(e.id, descend(ctx, ctx.outPort.get(e.id) ?? cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
+}
+
+function routeLoop(ctx, e, s, t, r2) {
+  // Bucle: sale por un costado al pasillo de su carril, sube y entra por el costado (o por arriba).
+  const {side, tside, enter, below} = ctx.loopPlan.get(e.id);
+  if (isDiamond(ctx, e.source)) takeVertex(ctx, e.source, VERTEX[side]);
+  const sx = side === 'right' ? s.x + s.width : s.x, sy = cyOf(s);
+  const gx = gutterX(ctx, ctx.lane.get(e.source), side);
+  if (enter) {
+    if (isDiamond(ctx, e.target)) takeVertex(ctx, e.target, VERTEX[tside]);
+    const tx = tside === 'right' ? t.x + t.width : t.x;
+    ctx.routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: cyOf(t)}, {x: tx, y: cyOf(t)}]);
+  } else if (below) {
+    takeVertex(ctx, e.target, 'S');
+    const yc = channelY(ctx, r2 + 1, gx, cxOf(t));
+    ctx.routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: yc}, {x: cxOf(t), y: yc}, {x: cxOf(t), y: t.y + t.height}]);
+  } else {
+    const ex = ctx.inPort.get(e.id) ?? cxOf(t), yc = channelY(ctx, r2, gx, ex);
+    ctx.routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: yc}, {x: ex, y: yc}, {x: ex, y: t.y}]);
+  }
+}
+
+function routeAllMain(ctx) {
   // Primero las ramas de los rombos (eligen vértice), después el resto, en el orden del spec.
-  const ordered = [...flow].sort((a, b) => isDiamond(b.source) - isDiamond(a.source) || (a.order || 0) - (b.order || 0));
-  for (const [id, list] of forwardOut) if (!isDiamond(id)) for (const [k, v] of ports(id, list, e => e.target)) outPort.set(k, v);
+  const ordered = [...ctx.flow].sort((a, b) => isDiamond(ctx, b.source) - isDiamond(ctx, a.source) || (a.order || 0) - (b.order || 0));
+  for (const [id, list] of ctx.forwardOut) if (!isDiamond(ctx, id)) for (const [k, v] of swimlanePorts(ctx, id, list, e => e.target)) ctx.outPort.set(k, v);
   for (const e of ordered) {
-    const s = box.get(e.source), t = box.get(e.target);
+    const s = ctx.box.get(e.source), t = ctx.box.get(e.target);
     if (!s || !t) continue;
-    const r1 = rank.get(e.source), r2 = rank.get(e.target), skip = [e.source, e.target];
-    if (!back.has(e.id)) {
-      const ex = inPort.get(e.id) ?? cxOf(t);
-      // Al merge, por su vértice lateral: baja por la vertical de su salida y entra de costado.
-      if (mergeEntry.has(e.id) && !isDiamond(e.source)) {
-        const px = outPort.get(e.id) ?? cxOf(s), vy = cyOf(t), vx = mergeEntry.get(e.id) === 'W' ? t.x : t.x + t.width;
-        if (freeV(px, s.y + s.height, vy, skip) && freeH(vy, px, vx, skip)) { routes.set(e.id, [{x: px, y: s.y + s.height}, {x: px, y: vy}, {x: vx, y: vy}]); continue; }
-      }
-      if (isDiamond(e.source)) {
-        const side = branchSide(e);
-        if (side !== 'S' && r2 === r1 + 1 && takeVertex(e.source, side)) {
-          const vx = side === 'W' ? s.x : s.x + s.width, vy = cyOf(s);
-          const beyond = side === 'W' ? ex < vx - 8 : ex > vx + 8;
-          if (beyond && freeH(vy, vx, ex, skip) && freeV(ex, vy, t.y, skip)) { routes.set(e.id, [{x: vx, y: vy}, {x: ex, y: vy}, {x: ex, y: t.y}]); continue; }
-          const gx = side === 'W' ? vx - 14 : vx + 14;
-          routes.set(e.id, [{x: vx, y: vy}, ...descend(gx, vy, r1, ex, e.target, r2, skip)]);
-          continue;
-        }
-        if (!takeVertex(e.source, 'S')) takeVertex(e.source, side === 'W' ? 'E' : 'W');
-        routes.set(e.id, descend(cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
-        continue;
-      }
-      routes.set(e.id, descend(outPort.get(e.id) ?? cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
-      continue;
-    }
-    // Bucle: sale por un costado al pasillo de su carril, sube y entra por el costado (o por arriba).
-    const {side, tside, enter, below} = loopPlan.get(e.id);
-    if (isDiamond(e.source)) takeVertex(e.source, VERTEX[side]);
-    const sx = side === 'right' ? s.x + s.width : s.x, sy = cyOf(s);
-    const gx = gutterX(lane.get(e.source), side);
-    if (enter) {
-      if (isDiamond(e.target)) takeVertex(e.target, VERTEX[tside]);
-      const tx = tside === 'right' ? t.x + t.width : t.x;
-      routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: cyOf(t)}, {x: tx, y: cyOf(t)}]);
-    } else if (below) {
-      takeVertex(e.target, 'S');
-      const yc = channelY(r2 + 1, gx, cxOf(t));
-      routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: yc}, {x: cxOf(t), y: yc}, {x: cxOf(t), y: t.y + t.height}]);
-    } else {
-      const ex = inPort.get(e.id) ?? cxOf(t), yc = channelY(r2, gx, ex);
-      routes.set(e.id, [{x: sx, y: sy}, {x: gx, y: sy}, {x: gx, y: yc}, {x: ex, y: yc}, {x: ex, y: t.y}]);
-    }
+    const r1 = ctx.rank.get(e.source), r2 = ctx.rank.get(e.target), skip = [e.source, e.target];
+    if (!ctx.back.has(e.id)) routeForward(ctx, e, s, t, r1, r2, skip);
+    else routeLoop(ctx, e, s, t, r2);
   }
-  for (const e of scene.edges.filter(f => f.note)) {
-    const s = box.get(e.source), t = box.get(e.target);
-    if (s && t) routes.set(e.id, [{x: s.x + s.width, y: cyOf(s)}, {x: t.x, y: cyOf(s)}]);
+  for (const e of ctx.scene.edges.filter(f => f.note)) {
+    const s = ctx.box.get(e.source), t = ctx.box.get(e.target);
+    if (s && t) ctx.routes.set(e.id, [{x: s.x + s.width, y: cyOf(s)}, {x: t.x, y: cyOf(s)}]);
   }
+}
 
+function swimlaneOutput(ctx) {
   // ---- salida con la forma del layout de ELK ----
+  const {scene, lanes, laneX, laneW, height, width, sizes, heads, headH, box} = ctx;
   const nodes = lanes.map(l => ({id: l.id, parent: null, depth: 0, x: laneX.get(l.id), y: 0, width: laneW.get(l.id), height,
     container: true, glyph: l.glyph, lines: heads.get(l.id).lines, header: {...heads.get(l.id), x: 0, y: 0, width: laneW.get(l.id), height: headH}, outside: null}));
   for (const n of scene.nodes) {
@@ -297,9 +344,18 @@ export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
     nodes.push({id: n.id, parent, depth: parent ? 1 : 0, x: b.x - dx, y: b.y, width: b.width, height: b.height, container: false,
       glyph: n.glyph, lines: s.lines || [], header: null, outside});
   }
-  const edges = scene.edges.filter(e => routes.has(e.id)).map(e => ({...e, points: simplify(routes.get(e.id)),
-    labelSize: e.label ? edgeLabelBox(e.label, {measure}) : null, labelBox: null}));
-  const layout = {nodes, edges, width: x, height, swimlanes: true};
+  const edges = scene.edges.filter(e => ctx.routes.has(e.id)).map(e => ({...e, points: simplifyPoints(ctx.routes.get(e.id)),
+    labelSize: e.label ? edgeLabelBox(e.label, {measure: ctx.measure}) : null, labelBox: null}));
+  const layout = {nodes, edges, width, height, swimlanes: true};
   placeLabels(layout);
   return layout;
+}
+
+export function swimlaneLayout(scene, {measure, wrapWidth = 170} = {}) {
+  const ctx = swimlanePrepare(scene, {measure, wrapWidth});
+  ctx.measure = measure;
+  swimlaneGeometry(ctx);
+  swimlaneRouteContext(ctx);
+  routeAllMain(ctx);
+  return swimlaneOutput(ctx);
 }

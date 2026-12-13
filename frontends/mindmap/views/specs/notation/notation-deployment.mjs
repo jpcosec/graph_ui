@@ -15,7 +15,7 @@ export const ASPECTS = [0.6, 0.9, 1.2, 1.5, 2, 2.8, 4];
 
 // Rango de flujo entre hermanos: cada arista sube al par de hijos del ancestro común que la contienen;
 // el rango es el camino más largo desde las fuentes (los ciclos se cortan por DFS).
-export function siblingRanks(scene, labelSize = () => null) {
+function siblingPairs(scene, labelSize) {
   const parent = new Map(scene.nodes.map(n => [n.id, n.parent || '']));
   const chain = id => { const out = []; for (let p = id; p; p = parent.get(p)) out.unshift(p); return out; };
   const kids = new Map();
@@ -34,17 +34,25 @@ export function siblingRanks(scene, labelSize = () => null) {
     edgePair.set(e.id, key);
     if (size) { const old = labelBetween.get(key) || {width: 0, height: 0}; labelBetween.set(key, {width: Math.max(old.width, size.width), height: Math.max(old.height, size.height)}); }
   }
+  return {kids, pairs, labelBetween, edgePair};
+}
+
+function siblingGroupRanks(ids, groupPairs) {
+  const out = new Map(ids.map(id => [id, []]));
+  for (const [s, t] of groupPairs || []) if (s !== t && out.has(s) && out.has(t)) out.get(s).push(t);
+  const state = new Map(), forward = [];
+  const visit = id => { state.set(id, 1); for (const t of out.get(id)) { if (!state.has(t)) { forward.push([id, t]); visit(t); } else if (state.get(t) === 2) forward.push([id, t]); } state.set(id, 2); };
+  const incoming = new Set([...out.values()].flat());
+  for (const id of [...ids.filter(id => !incoming.has(id)), ...ids]) if (!state.has(id)) visit(id);
+  const rank = new Map(ids.map(id => [id, 0]));
+  for (let pass = 0; pass < ids.length; pass++) for (const [s, t] of forward) rank.set(t, Math.max(rank.get(t), rank.get(s) + 1));
+  return rank;
+}
+
+export function siblingRanks(scene, labelSize = () => null) {
+  const {kids, pairs, labelBetween, edgePair} = siblingPairs(scene, labelSize);
   const rank = new Map();
-  for (const [group, ids] of kids) {
-    const out = new Map(ids.map(id => [id, []]));
-    for (const [s, t] of pairs.get(group) || []) if (s !== t && out.has(s) && out.has(t)) out.get(s).push(t);
-    const state = new Map(), forward = [];
-    const visit = id => { state.set(id, 1); for (const t of out.get(id)) { if (!state.has(t)) { forward.push([id, t]); visit(t); } else if (state.get(t) === 2) forward.push([id, t]); } state.set(id, 2); };
-    const incoming = new Set([...out.values()].flat());
-    for (const id of [...ids.filter(id => !incoming.has(id)), ...ids]) if (!state.has(id)) visit(id);
-    for (const id of ids) rank.set(id, 0);
-    for (let pass = 0; pass < ids.length; pass++) for (const [s, t] of forward) rank.set(t, Math.max(rank.get(t), rank.get(s) + 1));
-  }
+  for (const [group, ids] of kids) for (const [id, r] of siblingGroupRanks(ids, pairs.get(group))) rank.set(id, r);
   return {rank, kids, labelBetween, edgePair};
 }
 
@@ -183,12 +191,14 @@ class Heap {
 
 const SIDES = {E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1]};
 
-export function routeEdges(layout) {
-  const abs = absoluteBoxes(layout);
+function deploymentObstacles(layout, abs) {
   const leaves = layout.nodes.filter(n => !n.container).map(n => ({id: n.id, ...abs.get(n.id)}));
   const heads = layout.nodes.filter(n => n.container && n.header).map(n => { const b = abs.get(n.id);
     return {id: n.id, x: b.x + n.header.x, y: b.y + n.header.y, width: n.header.width, height: n.header.height}; });
-  const obstacles = [...leaves, ...heads];
+  return [...leaves, ...heads];
+}
+
+function deploymentPorts(layout, abs) {
   // Puertos: el costado que mira al otro extremo; varios en un mismo costado se reparten.
   const centre = id => { const b = abs.get(id); return {x: b.x + b.width / 2, y: b.y + b.height / 2}; };
   const sideOf = (from, to) => { const a = centre(from), b = centre(to), bf = abs.get(from);
@@ -212,6 +222,10 @@ export function routeEdges(layout) {
       port.set(`${x.e.id}|${x.end}`, {p, stub: {x: p.x + dx * STUB, y: p.y + dy * STUB}});
     });
   }
+  return port;
+}
+
+function visibilityGrid(layout, abs, obstacles, port) {
   // Grilla de visibilidad: bordes de los obstáculos (con holgura), sus mitades, los puertos y un anillo exterior.
   const xs = new Set([-CLEAR, layout.width + CLEAR]), ys = new Set([-CLEAR, layout.height + CLEAR]);
   for (const o of obstacles) { xs.add(o.x - CLEAR); xs.add(o.x + o.width + CLEAR); ys.add(o.y - CLEAR); ys.add(o.y + o.height + CLEAR); }
@@ -229,10 +243,14 @@ export function routeEdges(layout) {
   const right = new Uint8Array(W * H), down = new Uint8Array(W * H);
   for (let j = 0; j < H; j++) for (let i = 0; i + 1 < W; i++) right[j * W + i] = free[j * W + i] && free[j * W + i + 1] && !blockedH(Y[j], X[i], X[i + 1]) ? 1 : 0;
   for (let i = 0; i < W; i++) for (let j = 0; j + 1 < H; j++) down[j * W + i] = free[j * W + i] && free[(j + 1) * W + i] && !blockedV(X[i], Y[j], Y[j + 1]) ? 1 : 0;
-  const used = new Map();
+  return {X, Y, W, H, right, down};
+}
+
+function makeAstar(grid, used) {
+  const {X, Y, W, H, right, down} = grid;
   const segKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
   const at = (x, y) => [X.indexOf(x), Y.indexOf(y)];
-  const astar = (from, to) => {
+  return (from, to) => {
     const [si, sj] = at(from.x, from.y), [ti, tj] = at(to.x, to.y);
     if (si < 0 || sj < 0 || ti < 0 || tj < 0) return null;
     const start = sj * W + si, goal = tj * W + ti;
@@ -256,6 +274,17 @@ export function routeEdges(layout) {
     }
     return null;
   };
+}
+
+export function routeEdges(layout) {
+  const abs = absoluteBoxes(layout);
+  const obstacles = deploymentObstacles(layout, abs);
+  const port = deploymentPorts(layout, abs);
+  const grid = visibilityGrid(layout, abs, obstacles, port);
+  const {X, Y, W} = grid;
+  const used = new Map();
+  const segKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  const astar = makeAstar(grid, used);
   for (const e of layout.edges) {
     const s = port.get(`${e.id}|source`), t = port.get(`${e.id}|target`);
     const path = astar(s.stub, t.stub);
@@ -267,7 +296,6 @@ export function routeEdges(layout) {
   nudge(layout, obstacles);
   return layout;
 }
-
 const simplify = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
   .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
     || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));

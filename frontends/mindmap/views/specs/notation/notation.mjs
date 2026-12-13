@@ -182,16 +182,8 @@ export function visibleLegend(legend, nodes) {
 // Escena: nodos con su contenedor (draw: nest → el destino vive dentro del
 // origen), aristas dibujables y avisos. Un link cuyo `draw` no está soportado
 // se dibuja como línea y se avisa; nunca se descarta en silencio.
-export function buildScene(view) {
-  const notices = [];
-  const layout = view.layout || {kind: 'graph'};
-  if (!['graph', 'tree', 'partition-lanes'].includes(layout.kind)) {
-    notices.push(`El layout «${layout.kind}» de la notación todavía no está soportado: se dibuja como grafo.`);
-  }
-  const ids = new Set((view.nodes || []).map(n => n.doc));
-  const parentOf = new Map();
+function sceneEdges(view, ids, parentOf, fallbackDraws) {
   const edges = [];
-  const fallbackDraws = new Set();
   for (const [index, link] of (view.links || []).entries()) {
     if (!ids.has(link.source) || !ids.has(link.target)) continue;
     if (link.draw === 'nest' && link.source !== link.target && !parentOf.has(link.target)) {
@@ -209,8 +201,10 @@ export function buildScene(view) {
       color: link.color || null,
     });
   }
-  for (const draw of fallbackDraws) notices.push(`El dibujo «${draw}» todavía no está soportado: esas relaciones se dibujan como líneas.`);
-  if ((view.skipped || []).length) notices.push(`sldb omitió ${view.skipped.length} elemento(s) sin glifo ni link en la notación.`);
+  return edges;
+}
+
+function cutNestCycles(parentOf, notices) {
   // Un ciclo de anidado (A dentro de B dentro de A) no es dibujable: se corta.
   for (const [child] of parentOf) {
     const seen = new Set([child]);
@@ -219,6 +213,9 @@ export function buildScene(view) {
       seen.add(p);
     }
   }
+}
+
+function partitionScene(view, layout, parentOf, edges) {
   // Carriles por partición (contrato §14): la notación declara `layout: {kind: 'partition-lanes', by: <campo>}`
   // y la vista lee ese campo del nodo (en `data`, o del nodo mismo); sin `by`, el campo es `partition`, el
   // que ya declaraba la actividad UML. El título de cada columna es el valor del campo. No hay rama por
@@ -263,16 +260,36 @@ export function buildScene(view) {
     edges.push({id: `${n.doc}#note-link`, source: n.doc, target: id, relation: 'note', label: '', sourceLabel: '', targetLabel: '',
       dash: dash('dotted'), sourceEnd: null, targetEnd: null, order: 0, color: null, note: true});
   }
+  return {ordered, lanes, laneOf, partitionOf, byParent, laneContainers};
+}
+
+function sceneNodesFrom(ordered, laneOf, partitionOf, parentOf, byParent, laneContainers) {
   const containers = new Set(parentOf.values());
-  const nodes = ordered.map(n => {
+  return ordered.map(n => {
     const [width, height] = glyphSize(n);
     const lane = laneOf.get(n.doc) || laneOf.get(partitionOf(n)) || null;
     // Con `by: parent` la contención ya es el carril: ni el padre en el nodo ni la caja como paso/contenedor.
     return {id: n.doc, parent: byParent ? null : parentOf.get(n.doc) || null, container: byParent ? false : containers.has(n.doc), width, height, glyph: n, lane};
   }).filter(n => !(byParent && laneContainers.has(n.id)));
-  return {nodes, edges, notices, lanes, direction: layout.direction || 'TB', diagramType: view.diagram_type || ''};
 }
 
+export function buildScene(view) {
+  const notices = [];
+  const layout = view.layout || {kind: 'graph'};
+  if (!['graph', 'tree', 'partition-lanes'].includes(layout.kind)) {
+    notices.push(`El layout «${layout.kind}» de la notación todavía no está soportado: se dibuja como grafo.`);
+  }
+  const ids = new Set((view.nodes || []).map(n => n.doc));
+  const parentOf = new Map();
+  const fallbackDraws = new Set();
+  const edges = sceneEdges(view, ids, parentOf, fallbackDraws);
+  for (const draw of fallbackDraws) notices.push(`El dibujo «${draw}» todavía no está soportado: esas relaciones se dibujan como líneas.`);
+  if ((view.skipped || []).length) notices.push(`sldb omitió ${view.skipped.length} elemento(s) sin glifo ni link en la notación.`);
+  cutNestCycles(parentOf, notices);
+  const {ordered, lanes, laneOf, partitionOf, byParent, laneContainers} = partitionScene(view, layout, parentOf, edges);
+  const nodes = sceneNodesFrom(ordered, laneOf, partitionOf, parentOf, byParent, laneContainers);
+  return {nodes, edges, notices, lanes, direction: layout.direction || 'TB', diagramType: view.diagram_type || ''};
+}
 // Profundidad de anidado: React Flow exige que un padre aparezca antes que sus hijos.
 export function byDepth(nodes) {
   const byId = new Map(nodes.map(n => [n.id, n]));
@@ -429,20 +446,17 @@ export function laneFrames(fragments, messages) {
 // Columnas: stages por `data.order`, una grilla por `data.view`. Filas:
 // components en el orden de `nodes`, con la jerarquía de `draw: nest`
 // (preorden, el hijo indentado). Celda: link `cell` fila → columna.
-export function gridScene(view) {
-  const notices = [];
-  const nodes = view.nodes || [];
-  const stages = nodes.filter(n => n.collection === 'stages');
-  const rowsIn = nodes.filter(n => n.collection === 'components');
-  const isRow = new Set(rowsIn.map(n => n.doc)), isCol = new Set(stages.map(n => n.doc));
-  const outside = nodes.filter(n => !isRow.has(n.doc) && !isCol.has(n.doc));
-  if (outside.length) notices.push(`${outside.length} elemento(s) no son filas ni columnas de la grilla y no se dibujan.`);
+function gridViews(stages) {
   const views = new Map();
   for (const st of stages) {
     const key = st.data?.view ?? '';
     if (!views.has(key)) views.set(key, {view: key, label: st.data?.view_label || key || 'Vista', stages: []});
     views.get(key).stages.push(st);
   }
+  return views;
+}
+
+function gridLinks(view, isRow, isCol) {
   const parent = new Map(), cells = new Map(), offDraws = new Set();
   let stray = 0;
   for (const link of view.links || []) {
@@ -454,8 +468,10 @@ export function gridScene(view) {
     } else if (link.draw === 'cell') stray++;
     else offDraws.add(link.draw);
   }
-  if (stray) notices.push(`${stray} celda(s) no unen una fila con una columna y no se dibujan.`);
-  for (const draw of offDraws) notices.push(`El dibujo «${draw}» no tiene lugar en una grilla: esas relaciones no se dibujan.`);
+  return {parent, cells, offDraws, stray};
+}
+
+function gridRows(rowsIn, parent) {
   // Preorden por anidado; un ciclo deja a sus miembros como raíces.
   const children = new Map(), rows = [], placed = new Set();
   for (const n of rowsIn) { const p = parent.get(n.doc); if (p) children.set(p, [...(children.get(p) || []), n]); }
@@ -466,13 +482,28 @@ export function gridScene(view) {
   };
   for (const n of rowsIn) if (!parent.has(n.doc)) visit(n, 0);
   for (const n of rowsIn) visit(n, 0);
+  return rows;
+}
+
+export function gridScene(view) {
+  const notices = [];
+  const nodes = view.nodes || [];
+  const stages = nodes.filter(n => n.collection === 'stages');
+  const rowsIn = nodes.filter(n => n.collection === 'components');
+  const isRow = new Set(rowsIn.map(n => n.doc)), isCol = new Set(stages.map(n => n.doc));
+  const outside = nodes.filter(n => !isRow.has(n.doc) && !isCol.has(n.doc));
+  if (outside.length) notices.push(`${outside.length} elemento(s) no son filas ni columnas de la grilla y no se dibujan.`);
+  const views = gridViews(stages);
+  const {parent, cells, offDraws, stray} = gridLinks(view, isRow, isCol);
+  if (stray) notices.push(`${stray} celda(s) no unen una fila con una columna y no se dibujan.`);
+  for (const draw of offDraws) notices.push(`El dibujo «${draw}» no tiene lugar en una grilla: esas relaciones no se dibujan.`);
+  const rows = gridRows(rowsIn, parent);
   const grids = [...views.values()].map(v => ({view: v.view, label: v.label,
     columns: v.stages.map((st, i) => ({id: st.doc, label: st.label || st.title || st.doc, order: st.data?.order ?? i, index: i}))
       .sort((a, b) => a.order - b.order || a.index - b.index)}));
   if ((view.skipped || []).length) notices.push(`sldb omitió ${view.skipped.length} elemento(s) sin glifo ni link en la notación.`);
   return {kind: 'grid', grids, rows, cells: Object.fromEntries(cells), notices};
 }
-
 export const cellKey = (row, col) => `${row}\u0000${col}`;
 
 // Qué escena toca según el layout de la vista. Una grilla sin columnas no es

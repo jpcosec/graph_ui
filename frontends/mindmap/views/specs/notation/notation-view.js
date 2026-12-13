@@ -81,6 +81,13 @@ async function layoutGraph(scene, element) {
 // cabeceras de carril (que no viven dentro de React Flow).
 const lineList = lines => lines.map((line, i) => html`<span key=${i} className="glyph-line">${line}</span>`);
 
+function glyphContent({g, point, text, label, compartments, container, header, outside, icons}) {
+  if (point) return outside ? html`<span className="glyph-point-label" style=${{left: outside.x + 'px', top: outside.y + 'px', width: outside.width + 'px'}}>${lineList(outside.lines)}</span>` : '';
+  if (g.shape === 'diamond') return html`<span className="glyph-diamond-label">${text}</span>`;
+  return html`<header className="glyph-head" style=${container && header && header.x != null ? {position: 'absolute', left: header.x + 'px', top: header.y + 'px', width: header.width + 'px', height: header.height + 'px'} : undefined}>${g.keyword ? html`<small className="glyph-keyword">${g.keyword}</small>` : ''}<span className="glyph-title-row">${g.style?.icon ? html`<${GlyphIcon} icons=${icons} name=${g.style.icon}/>` : ''}${label}</span></header>
+    ${compartments.map(c => html`<ul key=${c.path} className="glyph-compartment" data-path=${c.path}>${c.items.map((item, i) => html`<li key=${i}>${compartmentLine(item)}</li>`)}</ul>`)}`;
+}
+
 function Glyph({glyph: g, container, selected, children, style, lines, outside, header, size, skin, ink, icons}) {
   const point = POINT_SHAPES.includes(g.shape);
   const text = lines && lines.length ? lineList(lines) : g.label;
@@ -99,13 +106,9 @@ function Glyph({glyph: g, container, selected, children, style, lines, outside, 
       : html`<${ShapeOutline} shape=${g.shape}/>`}
     ${children}
     ${(g.markers || []).map(m => html`<span key=${m.id} className=${'glyph-marker marker-' + m.shape} title=${m.id} data-marker=${m.id}></span>`)}
-    ${point ? (outside ? html`<span className="glyph-point-label" style=${{left: outside.x + 'px', top: outside.y + 'px', width: outside.width + 'px'}}>${lineList(outside.lines)}</span>` : '')
-      : g.shape === 'diamond' ? html`<span className="glyph-diamond-label">${text}</span>`
-      : html`<header className="glyph-head" style=${container && header && header.x != null ? {position: 'absolute', left: header.x + 'px', top: header.y + 'px', width: header.width + 'px', height: header.height + 'px'} : undefined}>${g.keyword ? html`<small className="glyph-keyword">${g.keyword}</small>` : ''}<span className="glyph-title-row">${g.style?.icon ? html`<${GlyphIcon} icons=${icons} name=${g.style.icon}/>` : ''}${label}</span></header>
-        ${compartments.map(c => html`<ul key=${c.path} className="glyph-compartment" data-path=${c.path}>${c.items.map((item, i) => html`<li key=${i}>${compartmentLine(item)}</li>`)}</ul>`)}`}
+    ${glyphContent({g, point, text, label, compartments, container, header, outside, icons})}
   </div>`;
 }
-
 function GlyphNode({data, selected}) {
   const [inPos, outPos] = HANDLES[data.direction] || HANDLES.TB;
   const icons = useIcons([data.glyph.style?.icon]);
@@ -235,6 +238,89 @@ function NodeLinksPanel({node, resolveUrl}) {
   </aside>`;
 }
 
+function fitViewportFor({extent, minimap, width, height, drawn}) {
+  const x0 = Math.min(0, drawn.x), y0 = Math.min(0, drawn.y);
+  const box = {x: x0, y: y0, width: Math.max(extent.width, drawn.x + drawn.width) - x0, height: Math.max(extent.height, drawn.y + drawn.height) - y0};
+  // El margen es el mayor entre el relativo (FIT_PADDING) y el absoluto (FIT_MARGIN px por lado), no la suma.
+  const usable = n => Math.min(n / (1 + FIT_PADDING), n - FIT_MARGIN * 2);
+  const fit = (w, h) => Math.min(1.1, usable(w) / box.width, usable(h) / box.height);
+  const place = (w, h, zoom) => ({x: (w - box.width * zoom) / 2 - box.x * zoom, y: (h - box.height * zoom) / 2 - box.y * zoom, zoom});
+  if (!minimap) return place(width, height, fit(width, height));
+  const beside = width - MINIMAP.width - MINIMAP.margin * 2, above = height - MINIMAP.height - MINIMAP.margin * 2;
+  const [zoomBeside, zoomAbove] = [fit(beside, height), fit(width, above)];
+  return zoomBeside >= zoomAbove ? place(beside, height, zoomBeside) : place(width, above, zoomAbove);
+}
+
+async function exportNotation(fmt, {view, exporting, setExporting, setExportError, canvasRef, scene, current, skin, documents}) {
+  if (!view || exporting) return;
+  setExporting(fmt); setExportError(null);
+  try {
+    const el = canvasRef.current, box = el?.getBoundingClientRect();
+    const svg = await exportSvg(view, {elk: scene?.kind === 'graph' && !scene.lanes?.length ? await elkReady() : null,
+      measure: canvasMeasure(el || document.body), canvas: box ? {width: box.width, height: box.height} : {width: 1200, height: 900},
+      skin: skin || 'light', documents});
+    const text = fmt === 'html' ? exportHtml(svg, {title: view.title, spec: current}) : svg;
+    const url = URL.createObjectURL(new Blob([text], {type: fmt === 'html' ? 'text/html' : 'image/svg+xml'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${String(current || 'notacion').replace(/[^A-Za-z0-9._-]+/g, '-')}.${fmt}`;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  } catch (error) { setExportError(error?.message || 'No se pudo exportar el spec'); }
+  finally { setExporting(null); }
+}
+
+function notationCatalogView({catalog, current, view, skin, ink, choose}) {
+  return html`<nav className="notation-catalog" aria-label="Specs del store">
+      ${catalog.map(group => html`<section key=${group.category}><h3>${group.category}</h3><ul>
+        ${group.specs.map(s => html`<li key=${s.id}><button type="button" className=${s.id === current ? 'active' : ''} aria-current=${s.id === current ? 'true' : undefined}
+          title=${s.summary || s.title} data-spec=${s.id} data-kind=${s.kind} onClick=${() => choose(s.id)}><strong>${s.nav}</strong><small>${s.kind === 'view' ? 'vista' : s.diagramType}${s.notation ? '' : ' · sin notación'}</small></button></li>`)}
+      </ul></section>`)}
+      ${view?.legend ? html`<${NotationLegend} legend=${view.legend} nodes=${view.nodes || []} skin=${skin || 'light'} ink=${ink} notation=${view.notation}/>` : ''}
+    </nav>`;
+}
+
+function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode}) {
+  return html`<div className="notation-bar" role="toolbar" aria-label="Herramientas de la vista">
+        <strong>${view ? view.title : current || 'Specs'}</strong>
+        ${view ? html`<span className="notation-meta">${String(view.notation).replace(/^NotationDoc:/, '')} · ${view.nodes.length} elementos · ${view.links.length} relaciones</span>` : ''}
+        ${scene?.kind === 'lanes' ? html`<button type="button" aria-pressed=${laneFit ? 'true' : 'false'} onClick=${() => setLaneFit(true)}>⛶ Ver todo</button>
+          <button type="button" className="notation-actual-size" aria-pressed=${laneFit ? 'false' : 'true'} onClick=${() => setLaneFit(false)}>100 %</button>` : ''}
+        ${!scene || scene.kind === 'graph' ? html`<button type="button" onClick=${() => fitAll()}>⛶ Ver todo</button>
+          <button type="button" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
+        ${view ? html`<button type="button" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
+          <button type="button" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
+      </div>`;
+}
+
+function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange}) {
+  return !current && documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${documents.error}</p></div>`
+    : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
+    : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
+    : state.phase === 'loading' || !scene ? html`<div className="state"><p>Resolviendo la notación…</p></div>`
+    : scene.kind === 'lanes' ? html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`
+    : scene.kind === 'grid' ? html`<div className="notation-scroll"><${GridDiagram} scene=${scene}/></div>`
+    : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light')}
+        onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
+        onNodesChange=${onNodesChange}
+        minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || 'light'}>
+        <${Controls} showInteractive=${false}/>
+        ${minimap ? html`<${MiniMap} pannable zoomable ariaLabel="Vista general del spec"/>` : ''}
+      </${ReactFlow}>`;
+}
+
+function notationMainView(props) {
+  const {view, exportError, scene, selected, resolveUrl, canvasRef, extent, current, documents, state, laneFit, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange} = props;
+  return html`<div className="notation-main">
+      ${notationBarView(props)}
+      ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
+      ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
+      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
+      <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
+        <${TerminalDefs}/>
+        ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange})}
+      </div>
+    </div>`;
+}
+
 function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
@@ -265,16 +351,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
     if (!extent || !el) return fitView({padding: FIT_PADDING, maxZoom: 1.1, duration});
     const {width, height} = el.getBoundingClientRect();
     const drawn = getNodes().length ? getNodesBounds(getNodes()) : {x: 0, y: 0, width: 0, height: 0};
-    const x0 = Math.min(0, drawn.x), y0 = Math.min(0, drawn.y);
-    const box = {x: x0, y: y0, width: Math.max(extent.width, drawn.x + drawn.width) - x0, height: Math.max(extent.height, drawn.y + drawn.height) - y0};
-    // El margen es el mayor entre el relativo (FIT_PADDING) y el absoluto (FIT_MARGIN px por lado), no la suma.
-    const usable = n => Math.min(n / (1 + FIT_PADDING), n - FIT_MARGIN * 2);
-    const fit = (w, h) => Math.min(1.1, usable(w) / box.width, usable(h) / box.height);
-    const place = (w, h, zoom) => setViewport({x: (w - box.width * zoom) / 2 - box.x * zoom, y: (h - box.height * zoom) / 2 - box.y * zoom, zoom}, {duration});
-    if (!minimap) return place(width, height, fit(width, height));
-    const beside = width - MINIMAP.width - MINIMAP.margin * 2, above = height - MINIMAP.height - MINIMAP.margin * 2;
-    const [zoomBeside, zoomAbove] = [fit(beside, height), fit(width, above)];
-    return zoomBeside >= zoomAbove ? place(beside, height, zoomBeside) : place(width, above, zoomAbove);
+    return setViewport(fitViewportFor({extent, minimap, width, height, drawn}), {duration});
   };
 
   useEffect(() => {
@@ -362,61 +439,12 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const view = state.view;
   // Exportar (G-B2): el cliente genera con el mismo layout y la misma medida que la vista
   // (canvasMeasure sobre este lienzo) y descarga el archivo; el HTML es autocontenido (notation-html.mjs).
-  const exportMode = async fmt => {
-    if (!view || exporting) return;
-    setExporting(fmt); setExportError(null);
-    try {
-      const el = canvasRef.current, box = el?.getBoundingClientRect();
-      const svg = await exportSvg(view, {elk: scene?.kind === 'graph' && !scene.lanes?.length ? await elkReady() : null,
-        measure: canvasMeasure(el || document.body), canvas: box ? {width: box.width, height: box.height} : {width: 1200, height: 900},
-        skin: skin || 'light', documents: kb.documents.working.documents});
-      const text = fmt === 'html' ? exportHtml(svg, {title: view.title, spec: current}) : svg;
-      const url = URL.createObjectURL(new Blob([text], {type: fmt === 'html' ? 'text/html' : 'image/svg+xml'}));
-      const a = document.createElement('a');
-      a.href = url; a.download = `${String(current || 'notacion').replace(/[^A-Za-z0-9._-]+/g, '-')}.${fmt}`;
-      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    } catch (error) { setExportError(error?.message || 'No se pudo exportar el spec'); }
-    finally { setExporting(null); }
-  };
+  const exportMode = fmt => exportNotation(fmt, {view, exporting, setExporting, setExportError, canvasRef, scene, current, skin, documents: kb.documents.working.documents});
   return html`<div className="notation" aria-label="Vista de notación">
-    <nav className="notation-catalog" aria-label="Specs del store">
-      ${catalog.map(group => html`<section key=${group.category}><h3>${group.category}</h3><ul>
-        ${group.specs.map(s => html`<li key=${s.id}><button type="button" className=${s.id === current ? 'active' : ''} aria-current=${s.id === current ? 'true' : undefined}
-          title=${s.summary || s.title} data-spec=${s.id} data-kind=${s.kind} onClick=${() => choose(s.id)}><strong>${s.nav}</strong><small>${s.kind === 'view' ? 'vista' : s.diagramType}${s.notation ? '' : ' · sin notación'}</small></button></li>`)}
-      </ul></section>`)}
-      ${state.view?.legend ? html`<${NotationLegend} legend=${state.view.legend} nodes=${state.view.nodes || []} skin=${skin || 'light'} ink=${ink} notation=${state.view.notation}/>` : ''}
-    </nav>
-    <div className="notation-main">
-      <div className="notation-bar" role="toolbar" aria-label="Herramientas de la vista">
-        <strong>${view ? view.title : current || 'Specs'}</strong>
-        ${view ? html`<span className="notation-meta">${String(view.notation).replace(/^NotationDoc:/, '')} · ${view.nodes.length} elementos · ${view.links.length} relaciones</span>` : ''}
-        ${scene?.kind === 'lanes' ? html`<button type="button" aria-pressed=${laneFit ? 'true' : 'false'} onClick=${() => setLaneFit(true)}>⛶ Ver todo</button>
-          <button type="button" className="notation-actual-size" aria-pressed=${laneFit ? 'false' : 'true'} onClick=${() => setLaneFit(false)}>100 %</button>` : ''}
-        ${!scene || scene.kind === 'graph' ? html`<button type="button" onClick=${() => fitAll()}>⛶ Ver todo</button>
-          <button type="button" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
-        ${view ? html`<button type="button" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
-          <button type="button" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
-      </div>
-      ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
-      ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
-      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
-      <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
-        <${TerminalDefs}/>
-        ${!current && kb.documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${kb.documents.error}</p></div>`
-          : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
-          : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
-          : state.phase === 'loading' || !scene ? html`<div className="state"><p>Resolviendo la notación…</p></div>`
-          : scene.kind === 'lanes' ? html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`
-          : scene.kind === 'grid' ? html`<div className="notation-scroll"><${GridDiagram} scene=${scene}/></div>`
-          : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light')}
-              onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
-              onNodesChange=${changes => setFlowNodes(ns => applyNodeChanges(changes, ns))}
-              minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || 'light'}>
-              <${Controls} showInteractive=${false}/>
-              ${minimap ? html`<${MiniMap} pannable zoomable ariaLabel="Vista general del spec"/>` : ''}
-            </${ReactFlow}>`}
-      </div>
-    </div>
+    ${notationCatalogView({catalog, current, view: state.view, skin, ink, choose})}
+    ${notationMainView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, exportError, selected, resolveUrl,
+      canvasRef, extent, documents: kb.documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin,
+      onNodesChange: changes => setFlowNodes(ns => applyNodeChanges(changes, ns))})}
   </div>`;
 }
 

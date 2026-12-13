@@ -42,55 +42,82 @@ function glyphLook(g, c, skin, inks) {
   return {fill, stroke: vars['--glyph-stroke'] || c.stroke, ink: vars['--glyph-ink'] || c.ink};
 }
 
+function drawPointNode(ctx) {
+  const {g, look, base, x, y, w, h, cx, c} = ctx;
+  if (g.shape === 'filled-circle') return el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2), fill: look.stroke === c.stroke && !g.style?.stroke ? c.ink : look.stroke});
+  return el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2 - 1), ...base, fill: 'none'})
+    + el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2 - 6), fill: c.ink});
+}
+
+function drawDiamondNode(ctx) {
+  const {g, look, base, lines, x, y, w, h, cx} = ctx;
+  return el('polygon', {points: `${r(cx)},${r(y)} ${r(x + w)},${r(y + h / 2)} ${r(cx)},${r(y + h)} ${r(x)},${r(y + h / 2)}`, ...base})
+    + textLines(lines, cx, y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4, {fill: look.ink});
+}
+
+function drawStickNode(ctx) {
+  const {look, lines, x, y, h, cx} = ctx;
+  const hx = cx, top = y + 4;
+  return el('circle', {cx: r(hx), cy: r(top + 9), r: 9, ...ctx.base})
+    + el('path', {d: `M${r(hx)},${r(top + 18)} V${r(top + 44)} M${r(hx - 16)},${r(top + 28)} H${r(hx + 16)} M${r(hx)},${r(top + 44)} L${r(hx - 14)},${r(top + 62)} M${r(hx)},${r(top + 44)} L${r(hx + 14)},${r(top + 62)}`, fill: 'none', stroke: look.stroke, 'stroke-width': 1.4})
+    + textLines(lines, hx, y + h - 6 - (lines.length - 1) * LINE, {fill: look.ink});
+}
+
+function drawOutlineNode(ctx) {
+  const {g, look, base, lines, x, y, w, h, cx} = ctx;
+  return el('path', {d: OUTLINES[g.shape], transform: `translate(${r(x)} ${r(y)}) scale(${r(w / 100)} ${r(h / 100)})`, 'vector-effect': 'non-scaling-stroke', ...base})
+    + textLines(lines, cx, y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4, {fill: look.ink});
+}
+
+function drawContainerNode(ctx) {
+  const {n, g, look, base, lines, x, y, w, h, cx, c} = ctx;
+  const hd = n.header || {x: 0, y: 0, width: w, height: 30, lines};
+  const frame = g.shape === 'package' ? containerOutline('package', {width: w, height: h, header: hd}) : null;
+  let body = frame ? el('path', {d: frame.d, transform: `translate(${r(x)} ${r(y)})`, ...base})
+    : el('rect', {x: r(x), y: r(y), width: r(w), height: r(h), rx: g.function === 'partition' ? 0 : 6, ...base, fill: g.function === 'partition' ? c.panel : 'none', stroke: look.stroke});
+  const hl = hd.lines || lines, hx = hd.width && hd.x != null ? x + hd.x + hd.width / 2 : cx;
+  body += (g.keyword ? textLines([g.keyword], hx, y + (hd.y || 0) + 14, {size: 11, fill: c.muted}) : '')
+    + textLines(hl, hx, y + (hd.y || 0) + (g.keyword ? 28 : 16), {fill: look.ink, weight: 600});
+  return body;
+}
+
+function drawBoxNode(ctx) {
+  const {g, look, base, lines, x, y, w, h, cx} = ctx;
+  // Caja: «rounded-box» redondeada, el resto casi recta; clases con keyword y compartimentos.
+  const rows = (g.compartments || []).filter(cp => cp.items && cp.items.length);
+  let body = el('rect', {x: r(x), y: r(y), width: r(w), height: r(h), rx: g.shape === 'rounded-box' ? 10 : 3, ...base});
+  let ty = y + 8;
+  if (g.keyword) { body += textLines([g.keyword], cx, ty + 10, {size: 11, fill: ctx.c.muted}); ty += 14; }
+  if (g.function === 'note') body += textLines(lines, x + 8, ty + 12, {anchor: 'start', fill: look.ink});
+  else body += textLines(lines, rows.length ? cx : cx, rows.length || lines.length * LINE + 16 > h ? ty + 12 : y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4 + (g.keyword ? 7 : 0), {fill: look.ink, weight: rows.length ? 700 : 600});
+  if (rows.length) {
+    ty += lines.length * LINE + 4;
+    for (const cp of rows) {
+      body += el('line', {x1: r(x), x2: r(x + w), y1: r(ty), y2: r(ty), stroke: look.stroke, 'stroke-width': 1});
+      body += textLines(cp.items.map(compartmentLine), x + 8, ty + 14, {anchor: 'start', size: 12, step: 17, fill: look.ink});
+      ty += 10 + cp.items.length * 17;
+    }
+  }
+  return body;
+}
+
 function drawNode(n, box, c, skin, inks) {
   const g = n.glyph, look = glyphLook(g, c, skin, inks);
   const {x, y, width: w, height: h} = box;
   const base = {fill: look.fill, stroke: look.stroke, 'stroke-width': 1.4};
   const lines = n.lines && n.lines.length ? n.lines : [g.label];
-  let body = '';
   const cx = x + w / 2;
-  if (g.shape === 'filled-circle') body = el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2), fill: look.stroke === c.stroke && !g.style?.stroke ? c.ink : look.stroke});
-  else if (g.shape === 'bullseye') body = el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2 - 1), ...base, fill: 'none'})
-    + el('circle', {cx: r(cx), cy: r(y + h / 2), r: r(Math.min(w, h) / 2 - 6), fill: c.ink});
-  else if (g.shape === 'diamond') body = el('polygon', {points: `${r(cx)},${r(y)} ${r(x + w)},${r(y + h / 2)} ${r(cx)},${r(y + h)} ${r(x)},${r(y + h / 2)}`, ...base})
-    + textLines(lines, cx, y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4, {fill: look.ink});
-  else if (g.shape === 'stick-figure') {
-    const hx = cx, top = y + 4;
-    body = el('circle', {cx: r(hx), cy: r(top + 9), r: 9, ...base})
-      + el('path', {d: `M${r(hx)},${r(top + 18)} V${r(top + 44)} M${r(hx - 16)},${r(top + 28)} H${r(hx + 16)} M${r(hx)},${r(top + 44)} L${r(hx - 14)},${r(top + 62)} M${r(hx)},${r(top + 44)} L${r(hx + 14)},${r(top + 62)}`, fill: 'none', stroke: look.stroke, 'stroke-width': 1.4})
-      + textLines(lines, hx, y + h - 6 - (lines.length - 1) * LINE, {fill: look.ink});
-  } else if (OUTLINE_SHAPES.includes(g.shape) && !(n.container && g.shape === 'package')) {
-    body = el('path', {d: OUTLINES[g.shape], transform: `translate(${r(x)} ${r(y)}) scale(${r(w / 100)} ${r(h / 100)})`, 'vector-effect': 'non-scaling-stroke', ...base})
-      + textLines(lines, cx, y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4, {fill: look.ink});
-  } else if (n.container) {
-    const hd = n.header || {x: 0, y: 0, width: w, height: 30, lines};
-    const frame = g.shape === 'package' ? containerOutline('package', {width: w, height: h, header: hd}) : null;
-    body = frame ? el('path', {d: frame.d, transform: `translate(${r(x)} ${r(y)})`, ...base})
-      : el('rect', {x: r(x), y: r(y), width: r(w), height: r(h), rx: g.function === 'partition' ? 0 : 6, ...base, fill: g.function === 'partition' ? c.panel : 'none', stroke: look.stroke});
-    const hl = hd.lines || lines, hx = hd.width && hd.x != null ? x + hd.x + hd.width / 2 : cx;
-    body += (g.keyword ? textLines([g.keyword], hx, y + (hd.y || 0) + 14, {size: 11, fill: c.muted}) : '')
-      + textLines(hl, hx, y + (hd.y || 0) + (g.keyword ? 28 : 16), {fill: look.ink, weight: 600});
-  } else {
-    // Caja: «rounded-box» redondeada, el resto casi recta; clases con keyword y compartimentos.
-    const rows = (g.compartments || []).filter(cp => cp.items && cp.items.length);
-    body = el('rect', {x: r(x), y: r(y), width: r(w), height: r(h), rx: g.shape === 'rounded-box' ? 10 : 3, ...base});
-    let ty = y + 8;
-    if (g.keyword) { body += textLines([g.keyword], cx, ty + 10, {size: 11, fill: c.muted}); ty += 14; }
-    if (g.function === 'note') body += textLines(lines, x + 8, ty + 12, {anchor: 'start', fill: look.ink});
-    else body += textLines(lines, rows.length ? cx : cx, rows.length || lines.length * LINE + 16 > h ? ty + 12 : y + h / 2 - ((lines.length - 1) * LINE) / 2 + 4 + (g.keyword ? 7 : 0), {fill: look.ink, weight: rows.length ? 700 : 600});
-    if (rows.length) {
-      ty += lines.length * LINE + 4;
-      for (const cp of rows) {
-        body += el('line', {x1: r(x), x2: r(x + w), y1: r(ty), y2: r(ty), stroke: look.stroke, 'stroke-width': 1});
-        body += textLines(cp.items.map(compartmentLine), x + 8, ty + 14, {anchor: 'start', size: 12, step: 17, fill: look.ink});
-        ty += 10 + cp.items.length * 17;
-      }
-    }
-  }
+  const ctx = {n, g, look, base, lines, x, y, w, h, cx, c};
+  let body;
+  if (g.shape === 'filled-circle' || g.shape === 'bullseye') body = drawPointNode(ctx);
+  else if (g.shape === 'diamond') body = drawDiamondNode(ctx);
+  else if (g.shape === 'stick-figure') body = drawStickNode(ctx);
+  else if (OUTLINE_SHAPES.includes(g.shape) && !(n.container && g.shape === 'package')) body = drawOutlineNode(ctx);
+  else if (n.container) body = drawContainerNode(ctx);
+  else body = drawBoxNode(ctx);
   if (POINT_SHAPES.includes(g.shape) && n.outside) body += textLines(n.outside.lines, x + n.outside.x + n.outside.width / 2, y + n.outside.y + 12, {fill: c.ink, size: 12});
   return el('g', {class: 'nv-node' + (n.container ? ' is-container' : ''), 'data-id': n.id, 'data-x': r(x), 'data-y': r(y), 'data-w': r(w), 'data-h': r(h), 'data-shape': g.shape}, body);
 }
-
 const labelBox = (b, c, extra = {}) => (b && b.lines ? el('g', {class: 'nv-label', 'data-x': r(b.x), 'data-y': r(b.y), ...extra},
   el('rect', {x: r(b.x), y: r(b.y), width: r(b.width), height: r(b.height), fill: c.fill, opacity: .85})
   + textLines(b.lines, b.x + b.width / 2, b.y + 12, {size: 12, fill: c.ink})) : '');
