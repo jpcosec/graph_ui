@@ -512,7 +512,7 @@ function OutlineRow({sec,focus,setFocus}) {
                           </li>
                         `;
 }
-function IrFieldRow({f,focus,graphEdges,openDocId,modeled,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
+function IrFieldRow({f,focus,setFocus,graphEdges,openDocId,modeled,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
   return html`
                         <div
                           
@@ -580,7 +580,7 @@ function IrContent({modeled,unmodeled,source,sections,focus,setFocus,graphEdges,
                   ${irFieldList.length ? html`
                     <div className="workspace-doc-content">
                       <h3>Campos del Documento (IR)</h3>
-                      ${irFieldList.map((f, i) => html`<${IrFieldRow} key=${i} f=${f} focus=${focus} graphEdges=${graphEdges} openDocId=${openDocId} modeled=${modeled} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField}/>`)}
+                      ${irFieldList.map((f, i) => html`<${IrFieldRow} key=${i} f=${f} focus=${focus} setFocus=${setFocus} graphEdges=${graphEdges} openDocId=${openDocId} modeled=${modeled} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField}/>`)}
                     </div>
                   ` : modeled && source.descriptor?.payload && Object.keys(source.descriptor.payload).length ? html`
                     <div className="workspace-doc-content">
