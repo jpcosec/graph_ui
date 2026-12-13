@@ -472,6 +472,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-las-funciones-de-graph-ui-con-mas-de-5-parametros-reciben-un-objeto-de-parametros-sin-cambiar-su-com.md
+  - desk/tasks/task-test-reader-edge-focus-marks-only-fields-of-the-open-document-pasa-con-el-deskops-actual.md
 graph_backend: networkx
 policy: {}
 tag_models:
