@@ -78,3 +78,4 @@
 {"task_id": "task-partition-lanes-toma-el-carril-de-la-caja-que-contiene-al-nodo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-vistas-drawer-e-inbox-de-graph-ui-siguen-mostrando-el-desk-despues-de-que-deskops-las-sirve-desd", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-vista-changes-lee-stale-data-mutation-y-dependientes-con-sldb-api-store-changes", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-decisi\u00f3n-de-jp-el-workspace-de-graph-ui-edita-y-ancla-c\u00f3digo-softfactory-k03-k05-k12-o-solo-muestra", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
