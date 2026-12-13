@@ -1,12 +1,16 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T08:04:00Z'
+  at: '2026-12-13T08:18:00Z'
   authority: generated
-  via: create_document
+  via: save_document_payload
 id: task-el-import-map-fija-la-version-de-build-de-esm-sh-para-que-los-modulos-no-cambien-de-contenido-bajo-l
 status: draft
-summary: ''
+summary: 'Intento ember/esm-pin (1742eed) NO integrado: ?pin=v135 solo fija build
+  legacy para react/react-dom/htm; para el cierre de markdown-it (donde cambió punycode)
+  esm.sh cae al build actual, y además el producto pasaría a cargar react legacy v135.
+  Opciones a decidir: ruta profunda /v135/ (cierre de 15 a 77 módulos) o servir markdown-it
+  desde node_modules local como elkjs (hoy fuera de alcance).'
 tags: []
 current_node: ritual-execution
 history: []
