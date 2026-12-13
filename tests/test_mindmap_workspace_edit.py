@@ -262,7 +262,7 @@ def test_relation_doc_add_remove_and_validation(test_env, server):
         'revision': revision})
     assert status == 200, data
     assert data['relation_doc']
-    from sldb.models.relation_doc import RelationDoc
+    from sldb.api import RelationDoc
     rows = [r for r in _relation_doc_payloads(root)
             if r.get('relation_type') == choice['relation_type']
             and r.get('source_id') == f'TaskCodeDoc:{task_a}'
@@ -317,12 +317,39 @@ def test_prose_edge_cannot_be_removed(test_env, server):
 
 def _relation_doc_payloads(root):
     # El payload indexado de RelationDoc viene vacio: se lee el documento trackeado.
-    from sldb.api import indexed_payloads
-    from sldb.models.relation_doc import RelationDoc
+    from sldb.api import RelationDoc, indexed_payloads
     out = []
     for row in indexed_payloads(root / '.sldb', 'RelationDoc'):
         out.append(doc_access.read_doc(root / row['path'], RelationDoc))
     return out
+
+
+def test_edit_field_guards_the_batch_with_doc_version(test_env, server, monkeypatch):
+    """El lote de edición guarda con expected_version=doc_version, no con el payload."""
+    from types import SimpleNamespace
+    import sldb.api as sldb_api
+    root, _ops, task_a, _b, _c = test_env
+    version_before = sldb_api.doc_version(SimpleNamespace(
+        store_path=root / '.sldb', model_name='TaskCodeDoc', name=task_a))
+    assert version_before
+    captured = []
+    real_apply_batch = sldb_api.apply_batch
+    def spy(store, changes, pythonpath=None, **kwargs):
+        captured.append([dict(change) for change in changes])
+        return real_apply_batch(store, changes, pythonpath, **kwargs)
+    monkeypatch.setattr(sldb_api, 'apply_batch', spy)
+    revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
+    status, data = post(server, '/api/workspace/field', {
+        'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title',
+        'value': 'Titulo con guarda de version', 'op': 'set', 'revision': revision})
+    assert status == 200, data
+    assert captured, 'apply_batch no fue llamado'
+    change = captured[0][0]
+    assert change['id'] == f'TaskCodeDoc/{task_a}'
+    assert change.get('expected_version') == version_before
+    assert 'expected' not in change and 'expected_source_hash' not in change
+    # el content_hash devuelto es la nueva doc_version, distinta de la anterior
+    assert data['content_hash'] and data['content_hash'] != version_before
 
 
 def test_cross_origin_post_rejected(test_env, server):

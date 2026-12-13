@@ -166,7 +166,11 @@ class WorkspaceRoutes:
     # Edición contextual (solo local): campos y relaciones con control de concurrencia.
     # Escritura únicamente con sldb.api.apply_batch (guard atomico por cambio bajo el
     # store_lock entre procesos); payload por sldb.api (índice + extract).
-    # La revision es el source_hash que ya exponen /source (revision) y /node (file_revision).
+    # La revision del cliente es el hash de los bytes que expone /source (revision);
+    # tambien se acepta el doc_version (content_hash) que expone /node. Contrastada
+    # esa revision contra el documento recien leido, la guarda atomica del lote es
+    # `expected_version` de apply_batch: el doc_version de ese mismo documento,
+    # importado de sldb.api como el resto de nombres de esta region.
     # ------------------------------------------------------------------
 
     def handle_post(self, route: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
@@ -250,6 +254,48 @@ class WorkspaceRoutes:
             raise WorkspaceError(f'Documento no encontrado: {model_name}:{name}', 404)
         return str(row.get('source_hash') or ''), dict(row.get('payload') or {})
 
+    def _doc_version_of(self, doc: Any) -> str | None:
+        from sldb.api import doc_version
+        try:
+            return doc_version(doc) or None
+        except Exception:
+            return None
+
+    def _stale_conflict(self, doc: Any, revision: str) -> tuple[dict[str, Any], int] | None:
+        """409 si la revision del cliente no es la del documento recien leido.
+
+        La revision valida es el hash de los bytes leidos (el de /source) o el
+        doc_version del documento (el content_hash de /node): si el cliente
+        vio el documento tal cual esta ahora, una de las dos coincide."""
+        if doc.data is not None:
+            file_revision = hashlib.sha256(doc.data).hexdigest()
+            if file_revision == revision:
+                return None
+            if self._doc_version_of(doc) == revision:
+                return None
+            return self._conflict_body(doc.model_name, doc.name, revision, file_revision), 409
+        cur_revision, _payload = self._current_of(doc.model_name, doc.name)
+        if cur_revision and cur_revision != revision:
+            return self._conflict_body(doc.model_name, doc.name, revision, cur_revision), 409
+        return None
+
+    def _guarded_change(self, doc: Any, payload: dict[str, Any], original: dict[str, Any]) -> dict[str, Any]:
+        """Cambio update de un documento con la guarda atomica de apply_batch.
+
+        El id va con scope `Model/name`: un nombre pelado es ambiguo entre homonimos
+        (un PillDoc con el mismo id resolveria la guarda contra el documento
+        equivocado) y apply_batch lo rechaza. La guarda es `expected_version`
+        (el doc_version del documento cuyo payload muto el llamador, ya
+        contrastado contra la revision del cliente); solo si sldb no puede
+        dar la version se cae al payload vigente como guarda."""
+        change: dict[str, Any] = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload}
+        version = self._doc_version_of(doc)
+        if version:
+            change['expected_version'] = version
+        else:
+            change['expected'] = original
+        return change
+
     def _conflict_body(self, model_name: str, name: str, expected: Any, actual: Any) -> dict[str, Any]:
         # El payload vigente se relee del documento ya autorizado (payload completo,
         # no el proyectado del indice) y la revision es el hash de sus bytes.
@@ -269,14 +315,15 @@ class WorkspaceRoutes:
         return {
             'ok': False, 'estado': 'revision_obsoleta',
             'error': 'El documento cambió desde que se leyó; no se escribió nada.',
-            'expected': expected, 'actual': actual if actual is not None else revision,
+            # `actual` es la revision vigente en el protocolo del cliente (la de
+            # `current`), aunque la guarda que salto sea el doc_version interno.
+            'expected': expected, 'actual': revision,
             'current': {'revision': revision, 'payload': payload},
         }
 
     def _apply_changes(self, changes: list[dict[str, Any]]) -> Any:
         """apply_batch bajo adapter.lock y tras refresh_for_concurrent_sessions, como el guardado."""
-        from sldb.api import apply_batch
-        from sldb.core.exceptions import SLDBStoreError
+        from sldb.api import SLDBStoreError, apply_batch
         adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
         lock = getattr(adapter, 'lock', None) if adapter is not None else None
         import contextlib
@@ -292,29 +339,31 @@ class WorkspaceRoutes:
             return apply_batch(self.store_path, changes, pythonpath=self._pythonpath())
 
     def _success_body(self, model_name: str, name: str) -> dict[str, Any]:
+        # `revision` vuelve en el protocolo del cliente (hash de los bytes, el
+        # de /source): primero los bytes recien leidos, despues el indice.
         revision = ''
         content_hash = None
-        row = self._indexed_row(model_name, name)
-        if row is not None:
-            revision = str(row.get('source_hash') or '')
         try:
-            from sldb.api.documents.document_serialization import doc_version
+            from sldb.api import doc_version
             doc = self._resolve_document(f'{model_name}:{name}', markdown_only=False)
             if doc.data is not None:
-                revision = revision or hashlib.sha256(doc.data).hexdigest()
+                revision = hashlib.sha256(doc.data).hexdigest()
             content_hash = doc_version(doc)
         except Exception:
             pass
+        if not revision:
+            row = self._indexed_row(model_name, name)
+            if row is not None:
+                revision = str(row.get('source_hash') or '')
         return {'ok': True, 'revision': revision, 'content_hash': content_hash}
 
     def _run_batch(self, changes: list[dict[str, Any]], model_name: str, name: str, expected: Any) -> tuple[dict[str, Any], int]:
-        from sldb.api import ConflictError
-        from sldb.core.exceptions import SLDBValidationError
+        from sldb.api import ConflictError, SLDBValidationError
         try:
             self._apply_changes(changes)
         except ConflictError as exc:
-            # `expected` es la revision del cliente (el guard atómico compara payloads;
-            # ver la nota en workspace_edit_field sobre el source_hash del shard).
+            # La guarda atomica (expected_version) salto entre la lectura y el
+            # lote: `expected` es la revision del cliente y el cuerpo relee la vigente.
             return self._conflict_body(model_name, name, expected, exc.actual), 409
         except SLDBValidationError as exc:
             raise WorkspaceError(str(exc), 422) from exc
@@ -338,17 +387,13 @@ class WorkspaceRoutes:
             raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
         import copy
         from sldb.api import deep_delete, deep_set
-        # Control de concurrencia: la revision del cliente es el hash de los bytes
-        # que exponen /source y /node. Se contrasta contra los bytes recien leidos
-        # (409 sin escribir) y el guard atomico de apply_batch compara el payload
-        # (`expected`), tambien bajo el store_lock entre procesos. No se usa
-        # `expected_source_hash` de apply_batch: compara contra el source_hash del
-        # shard del documento, que para documentos escritos por deskops no coincide
-        # con la revision de los bytes (falta una operacion publica de sldb que
-        # resincronice el shard; hasta entonces daria 409 en toda edicion).
-        file_revision = hashlib.sha256(doc.data).hexdigest() if doc.data is not None else None
-        if file_revision is not None and file_revision != revision:
-            return self._conflict_body(doc.model_name, doc.name, revision, file_revision), 409
+        # Control de concurrencia: la revision del cliente se contrasta contra
+        # el documento recien leido (409 sin escribir si cambio) y la guarda
+        # atomica del lote es su doc_version (`expected_version`), revisada por
+        # apply_batch bajo el store_lock entre procesos.
+        stale = self._stale_conflict(doc, revision)
+        if stale is not None:
+            return stale
         original = copy.deepcopy(doc.payload or {})
         payload = copy.deepcopy(doc.payload or {})
         try:
@@ -358,9 +403,7 @@ class WorkspaceRoutes:
                 deep_delete(payload, field_path)
         except Exception as exc:
             raise WorkspaceError(str(exc), 422) from exc
-        # El id va con scope `Model/name`: un nombre pelado es ambiguo entre homonimos
-        # (un PillDoc con el mismo id resolveria el guard contra el documento equivocado).
-        change = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload, 'expected': original}
+        change = self._guarded_change(doc, payload, original)
         return self._run_batch([change], doc.model_name, doc.name, revision)
 
     def _prose_link_target(self, text: str | None, canon: str, name: str, requested: str) -> bool:
@@ -413,9 +456,9 @@ class WorkspaceRoutes:
         if not isinstance(field, str) or not field.strip():
             raise WorkspaceError('field es obligatorio para kind=field.', 400)
         import copy
-        file_revision = hashlib.sha256(doc.data).hexdigest() if doc.data is not None else None
-        if file_revision is not None and file_revision != revision:
-            return self._conflict_body(doc.model_name, doc.name, revision, file_revision), 409
+        stale = self._stale_conflict(doc, revision)
+        if stale is not None:
+            return stale
         original = copy.deepcopy(doc.payload or {})
         payload = copy.deepcopy(doc.payload or {})
         current = payload.get(field)
@@ -454,9 +497,7 @@ class WorkspaceRoutes:
                 payload[field] = [t_canon]
             else:
                 raise WorkspaceError('Esa relación no está en este documento.', 422)
-        # El id va con scope `Model/name`: un nombre pelado es ambiguo entre homonimos
-        # (un PillDoc con el mismo id resolveria el guard contra el documento equivocado).
-        change = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload, 'expected': original}
+        change = self._guarded_change(doc, payload, original)
         return self._run_batch([change], doc.model_name, doc.name, revision)
 
     def _payloads_of_model(self, model_name: str) -> list[dict[str, Any]]:
@@ -490,9 +531,13 @@ class WorkspaceRoutes:
         if not isinstance(relation_type, str) or not relation_type.strip():
             raise WorkspaceError('relation_type es obligatorio para kind=relation_doc.', 400)
         # La revision es la del documento fuente: si cambio, 409 antes de tocar nada.
-        cur_revision, _cur_payload = self._current_of(doc.model_name, doc.name)
-        if cur_revision and cur_revision != revision:
-            return self._conflict_body(doc.model_name, doc.name, revision, cur_revision), 409
+        # El alta/baja de un RelationDoc no lleva la guarda del fuente (apply_batch
+        # guarda el documento de cada cambio: un create no chequea version y un
+        # untrack guardaria el RelationDoc, no el fuente), asi que esta
+        # contrastacion previa es su control de concurrencia.
+        stale = self._stale_conflict(doc, revision)
+        if stale is not None:
+            return stale
         types = {str(t.get('name') or ''): t for t in self._relation_types()}
         rtype = types.get(relation_type)
         if rtype is None:
