@@ -466,6 +466,12 @@ class WorkspaceRoutes:
         # Una arista que solo viene de la prosa no se quita desde el panel: se edita el texto.
         if action == 'remove' and not present and self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
             raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
+        self._check_field_relation_allowed(doc, field, t_model, t_canon, bases)
+        self._apply_field_relation(payload, field, current, action, aliases, t_canon, present)
+        change = self._guarded_change(doc, payload, original)
+        return self._run_batch([change], doc.model_name, doc.name, revision)
+
+    def _check_field_relation_allowed(self, doc, field, t_model, t_canon, bases):
         try:
             model_type = self._model_type(doc.model_name)
         except Exception as exc:
@@ -476,6 +482,8 @@ class WorkspaceRoutes:
         allowed = ref_models.get(field) or containment.get(field) or []
         if allowed and not self._model_allowed(allowed, t_model, bases):
             raise WorkspaceError(f'Relación no válida: {t_canon} no está permitido en {field} de {doc.model_name} (permitidos: {allowed}).', 422)
+
+    def _apply_field_relation(self, payload, field, current, action, aliases, t_canon, present):
         if isinstance(current, list):
             if action == 'add':
                 if not present:
@@ -486,18 +494,19 @@ class WorkspaceRoutes:
             if action == 'add':
                 payload[field] = t_canon
             else:
-                if current in aliases:
-                    payload[field] = ''
-                elif current:
-                    raise WorkspaceError('Esa relación no está en este documento.', 422)
+                self._remove_simple_field_relation(payload, field, current, aliases)
         else:
             # Campo de referencia ausente/Ninguno: solo una lista admite el alta.
             if action == 'add':
                 payload[field] = [t_canon]
             else:
                 raise WorkspaceError('Esa relación no está en este documento.', 422)
-        change = self._guarded_change(doc, payload, original)
-        return self._run_batch([change], doc.model_name, doc.name, revision)
+
+    def _remove_simple_field_relation(self, payload, field, current, aliases):
+        if current in aliases:
+            payload[field] = ''
+        elif current:
+            raise WorkspaceError('Esa relación no está en este documento.', 422)
 
     def _payloads_of_model(self, model_name: str) -> list[dict[str, Any]]:
         """Payloads completos de un modelo, leidos uno a uno tras las guardias.
@@ -537,6 +546,19 @@ class WorkspaceRoutes:
         stale = self._stale_conflict(doc, revision)
         if stale is not None:
             return stale
+        rtype = self._check_relation_doc_type(relation_type, doc, canon, t_model, t_canon, bases)
+        existing = self._relation_docs()
+        matching = self._matching_relation_docs(existing, relation_type, canon, doc, t_canon, t_name)
+        if action == 'remove':
+            return self._remove_relation_doc(body, doc, matching, t_canon, t_name, revision)
+        if matching:
+            body_ok = self._success_body(doc.model_name, doc.name)
+            body_ok['relation_doc'] = matching[0]['name']
+            return body_ok, 200
+        self._check_relation_cardinality(rtype, relation_type, existing, canon, t_canon)
+        return self._create_relation_doc(relation_type, doc, canon, t_canon, t_name, existing, revision)
+
+    def _check_relation_doc_type(self, relation_type, doc, canon, t_model, t_canon, bases):
         types = {str(t.get('name') or ''): t for t in self._relation_types()}
         rtype = types.get(relation_type)
         if rtype is None:
@@ -547,26 +569,27 @@ class WorkspaceRoutes:
             raise WorkspaceError(f'Relación no válida: {canon} no es un origen de {relation_type!r} (origenes: {source_types}).', 422)
         if not self._model_allowed(target_types, t_model, bases):
             raise WorkspaceError(f'Relación no válida: {t_canon} no es un destino de {relation_type!r} (destinos: {target_types}).', 422)
-        existing = self._relation_docs()
+        return rtype
+
+    def _matching_relation_docs(self, existing, relation_type, canon, doc, t_canon, t_name):
         def _same(row):
             p = row['payload']
             return (str(p.get('relation_type') or '') == relation_type and str(p.get('source_id') or '') in (canon, doc.name)
                     and str(p.get('target_id') or '') in (t_canon, t_name))
-        matching = [r for r in existing if _same(r)]
-        if action == 'remove':
-            if not matching:
-                if self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
-                    raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
-                raise WorkspaceError('Esa relación no está en este documento.', 422)
-            change = {'id': f"RelationDoc/{matching[0]['name']}", 'action': 'untrack'}
-            status_body, status = self._run_batch([change], doc.model_name, doc.name, revision)
-            if status == 200:
-                status_body['relation_doc'] = matching[0]['name']
-            return status_body, status
-        if matching:
-            body_ok = self._success_body(doc.model_name, doc.name)
-            body_ok['relation_doc'] = matching[0]['name']
-            return body_ok, 200
+        return [r for r in existing if _same(r)]
+
+    def _remove_relation_doc(self, body, doc, matching, t_canon, t_name, revision):
+        if not matching:
+            if self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
+                raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
+            raise WorkspaceError('Esa relación no está en este documento.', 422)
+        change = {'id': f"RelationDoc/{matching[0]['name']}", 'action': 'untrack'}
+        status_body, status = self._run_batch([change], doc.model_name, doc.name, revision)
+        if status == 200:
+            status_body['relation_doc'] = matching[0]['name']
+        return status_body, status
+
+    def _check_relation_cardinality(self, rtype, relation_type, existing, canon, t_canon):
         cardinality = str(rtype.get('cardinality') or 'many_to_many')
         same_type = [r for r in existing if str(r['payload'].get('relation_type') or '') == relation_type]
         def _uses(row, key, value):
@@ -577,6 +600,8 @@ class WorkspaceRoutes:
             raise WorkspaceError(f'Relación no válida: {relation_type!r} es one_to_many y el destino ya tiene un origen.', 422)
         if cardinality == 'many_to_one' and any(_uses(r, 'source_id', canon) for r in same_type):
             raise WorkspaceError(f'Relación no válida: {relation_type!r} es many_to_one y el origen ya tiene un destino.', 422)
+
+    def _create_relation_doc(self, relation_type, doc, canon, t_canon, t_name, existing, revision):
         slug = re.sub(r'[^A-Za-z0-9_-]+', '-', f'{relation_type}-{doc.name}-{t_name}').strip('-') or 'relation'
         taken = {str(r.get('name') or '') for r in existing}
         rel_name, n = slug, 2
@@ -706,40 +731,12 @@ class WorkspaceRoutes:
         sldb (``record_anchor_from_selection``)— con su cita y su anotación
         W3C, y responde el CodeAnchorDoc escrito con su estado."""
         _rel, rel, data, selection = self._selection_source(body)
-        claim = body.get('claim')
-        if not isinstance(claim, str) or not claim.strip():
-            raise WorkspaceError('claim es obligatoria.', 400)
-        name = body.get('name')
-        if name is not None and (not isinstance(name, str) or not name.strip()):
-            raise WorkspaceError('name inválido.', 400)
-        tags = body.get('tags')
-        if tags is not None and (not isinstance(tags, list) or not all(isinstance(t, str) and t for t in tags)):
-            raise WorkspaceError('tags debe ser una lista de textos.', 400)
-        from sldb.api import record_anchor_from_selection
-        from sldb.api.anchors import anchor_status, write_anchor
-        try:
-            block = record_anchor_from_selection(self.repo_root, rel, selection)
-        except ValueError as exc:
-            raise WorkspaceError(str(exc), 400) from exc
-        except FileNotFoundError as exc:
-            raise WorkspaceError(str(exc), 400) from exc
-        if tags:
-            block = {**block, 'tags': list(tags)}
+        claim, name, tags = self._validate_mark_body(body)
+        block = self._record_mark_block(rel, selection, tags)
         anchor_name = (name or '').strip() or None
-        _ref_tail = block['ref'].partition('::')[2] or block['ref'].partition('#')[2]
-        target = self._anchor_target(rel, body, anchor_name or re.sub(r'[^A-Za-z0-9_-]+', '-', _ref_tail or rel).strip('-') or 'ancla')
-        import contextlib
-        adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
-        lock = getattr(adapter, 'lock', None) if adapter is not None else None
-        with lock if lock is not None else contextlib.nullcontext():
-            if adapter is not None:
-                try:
-                    adapter.refresh_for_concurrent_sessions()
-                except Exception as exc:
-                    if 'store not prepared' in str(exc):
-                        raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
-                    raise
-            written = write_anchor(self.store_path, self._pythonpath(), target, block, claim.strip(), anchor_name)
+        target = self._anchor_target(rel, body, self._mark_target_name(block, rel, anchor_name))
+        written = self._write_mark_anchor(target, block, claim, anchor_name)
+        from sldb.api.anchors import anchor_status
         report = anchor_status({**block, 'claim': claim.strip()}, data, written.name)
         try:
             anchor_rel = target.relative_to(self.repo_root).as_posix()
@@ -751,6 +748,49 @@ class WorkspaceRoutes:
             'claim': claim.strip(), 'selection': block.get('selection'), 'quote': (block.get('selection') or {}).get('quote'),
             'annotation': block.get('annotation'),
         }, 200
+
+    def _validate_mark_body(self, body):
+        claim = body.get('claim')
+        if not isinstance(claim, str) or not claim.strip():
+            raise WorkspaceError('claim es obligatoria.', 400)
+        name = body.get('name')
+        if name is not None and (not isinstance(name, str) or not name.strip()):
+            raise WorkspaceError('name inválido.', 400)
+        tags = body.get('tags')
+        if tags is not None and (not isinstance(tags, list) or not all(isinstance(t, str) and t for t in tags)):
+            raise WorkspaceError('tags debe ser una lista de textos.', 400)
+        return claim, name, tags
+
+    def _record_mark_block(self, rel, selection, tags):
+        from sldb.api import record_anchor_from_selection
+        try:
+            block = record_anchor_from_selection(self.repo_root, rel, selection)
+        except (ValueError, FileNotFoundError) as exc:
+            raise WorkspaceError(str(exc), 400) from exc
+        if tags:
+            block = {**block, 'tags': list(tags)}
+        return block
+
+    def _mark_target_name(self, block, rel, anchor_name):
+        if anchor_name:
+            return anchor_name
+        _ref_tail = block['ref'].partition('::')[2] or block['ref'].partition('#')[2]
+        return re.sub(r'[^A-Za-z0-9_-]+', '-', _ref_tail or rel).strip('-') or 'ancla'
+
+    def _write_mark_anchor(self, target, block, claim, anchor_name):
+        from sldb.api.anchors import write_anchor
+        import contextlib
+        adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
+        lock = getattr(adapter, 'lock', None) if adapter is not None else None
+        with lock if lock is not None else contextlib.nullcontext():
+            if adapter is not None:
+                try:
+                    adapter.refresh_for_concurrent_sessions()
+                except Exception as exc:
+                    if 'store not prepared' in str(exc):
+                        raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+                    raise
+            return write_anchor(self.store_path, self._pythonpath(), target, block, claim.strip(), anchor_name)
 
     # ------------------------------------------------------------------
     # Lectura sin mutación y guardias previas (WS13.1 corrección).
@@ -1597,8 +1637,23 @@ class WorkspaceRoutes:
         """
         if not self.store_path or not self.store_path.exists():
             raise WorkspaceError('El store no está disponible.', 503)
-        changes: list[dict[str, Any]] = []
         source_errors: list[dict[str, Any]] = []
+        mutation_details, stale_from_changes, incoming_edges = self._changes_store_report(source_errors)
+        idx, idx_error = self._load_index()
+        edges = self._changes_edges(idx, incoming_edges)
+        stale = stale_from_changes if stale_from_changes is not None else (
+            list(getattr(idx, 'stale', []) or []) if idx is not None else [])
+        state = self._relations_state(idx, idx_error)
+        changes = self._changes_cards(stale, mutation_details, state, edges, source_errors)
+        if ident:
+            changes = self._changes_filter_ident(changes, ident)
+        changes.sort(key=lambda c: (c['document'], c['source']))
+        return {
+            'ok': True, 'changes': changes, 'count': len(changes),
+            'stale': stale, 'source_errors': source_errors, 'error': None,
+        }
+
+    def _changes_store_report(self, source_errors):
         mutation_details: list[tuple[str, dict[str, Any]]] = []
         stale_from_changes: list[str] | None = None
         incoming_edges: dict[str, Any] = {}
@@ -1612,7 +1667,9 @@ class WorkspaceRoutes:
                 mutation_details.append((mutation.get('export_id', ''), mutation))
         except Exception as exc:  # noqa: BLE001  (la fuente se nombra, no se oculta ni se inventa)
             source_errors.append({'source': 'store_changes', 'error': str(exc)})
-        idx, idx_error = self._load_index()
+        return mutation_details, stale_from_changes, incoming_edges
+
+    def _changes_edges(self, idx, incoming_edges):
         edges: list[dict[str, Any]] = []
         if idx is not None:
             try:
@@ -1635,9 +1692,10 @@ class WorkspaceRoutes:
                     continue
                 _seen_edges.add(normalized)
                 edges.append({'source': normalized[0], 'target': normalized[1], 'type': normalized[2]})
-        stale = stale_from_changes if stale_from_changes is not None else (
-            list(getattr(idx, 'stale', []) or []) if idx is not None else [])
-        state = self._relations_state(idx, idx_error)
+        return edges
+
+    def _changes_cards(self, stale, mutation_details, state, edges, source_errors):
+        changes: list[dict[str, Any]] = []
         for sid in stale:
             changes.append({
                 'document': sid, 'source': 'stale',
@@ -1649,6 +1707,11 @@ class WorkspaceRoutes:
                 'document': subject, 'source': 'data_mutation', 'detail': detail,
                 'dependents': self._dependents_of(subject, edges),
             })
+        changes.extend(self._changes_anchor_cards(edges, source_errors))
+        return changes
+
+    def _changes_anchor_cards(self, edges, source_errors):
+        changes: list[dict[str, Any]] = []
         try:
             entries = [e for e in self._indexed() if e['model'] == 'CodeAnchorDoc']
             for anchor in self._all_anchor_reports(entries):
@@ -1661,20 +1724,17 @@ class WorkspaceRoutes:
                 })
         except Exception as exc:  # noqa: BLE001
             source_errors.append({'source': 'anchor', 'error': str(exc)})
-        if ident:
-            covering: set[str] = set()
-            try:
-                from sldb.api.anchors import anchors_covering
+        return changes
 
-                covering = {item['doc'] for item in anchors_covering(self.store_path, ident)}
-            except Exception:
-                covering = set()
-            changes = [c for c in changes if c['document'] == ident or c['document'] in covering]
-        changes.sort(key=lambda c: (c['document'], c['source']))
-        return {
-            'ok': True, 'changes': changes, 'count': len(changes),
-            'stale': stale, 'source_errors': source_errors, 'error': None,
-        }
+    def _changes_filter_ident(self, changes, ident):
+        covering: set[str] = set()
+        try:
+            from sldb.api.anchors import anchors_covering
+
+            covering = {item['doc'] for item in anchors_covering(self.store_path, ident)}
+        except Exception:
+            covering = set()
+        return [c for c in changes if c['document'] == ident or c['document'] in covering]
 
     def _anchor_report(self, name: str, ref: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Estado de un ancla ya leído con guardias, vía ``anchor_status`` de sldb.
@@ -1907,11 +1967,49 @@ class WorkspaceRoutes:
             raise WorkspaceError('El store no está disponible.', 503)
         if not self.repo_root:
             raise WorkspaceError('No se configuró repo_root.', 503, 'sin_repo_root')
+        requested, doc, model_name, name, rel_str, data = self._source_resolve(ident, path_param)
+        modeled = model_name is not None
+        revision = hashlib.sha256(data).hexdigest()
+        text, replaced = self._decode(data)
+        ir, ir_error, fields, sections = self._source_ir(doc, modeled, text)
+        canon_id = f'{model_name}:{name}' if modeled else None
+        links = self._resolve_links(text, rel_str, canon_id, rel_str)
+        context = self._source_context(canon_id, model_name, name, rel_str, revision)
+        extracted = doc is not None and doc.extract_error is None
+        descriptor = None
+        if extracted:
+            descriptor = {'payload': doc.payload or {}, 'semantic_tags': doc.semantic_tags or []}
+        return {
+            'ok': True,
+            'identity': {
+                'kind': 'modeled' if modeled else 'unmodeled',
+                'id': canon_id,
+                'model_name': model_name,
+                'name': name,
+                'repo': 'local',
+                'path': rel_str,
+                'requested': requested,
+            },
+            'revision': revision,
+            'size': len(data),
+            'encoding': 'utf-8-replaced' if replaced else 'utf-8',
+            'line_count': len(text.splitlines()),
+            'text': text,
+            'sections': sections,
+            'fields': fields,
+            'ir': ir,
+            'ir_error': ir_error,
+            'descriptor': descriptor,
+            'degraded': bool(modeled and not extracted),
+            'degraded_reason': doc.extract_error if (modeled and not extracted) else None,
+            'links': links,
+            'context': context,
+        }
 
+    def _source_resolve(self, ident, path_param):
         requested: dict[str, str] = {}
         doc: ResolvedNodeDoc | None = None
         model_name = name = None
-
         if ident:
             if '..' in ident or ident.startswith(('/', '\\')):
                 raise WorkspaceError('Identificador inválido o con intento de escape.', 400)
@@ -1933,12 +2031,9 @@ class WorkspaceRoutes:
             if status is not None and status.status == 'ok':
                 model_name, name = status.model, status.name
                 doc = self._materialize(model_name, name, rel_str, data)
+        return requested, doc, model_name, name, rel_str, data
 
-        modeled = model_name is not None
-        size = len(data)
-        revision = hashlib.sha256(data).hexdigest()
-        text, replaced = self._decode(data)
-
+    def _source_ir(self, doc, modeled, text):
         ir = None
         ir_error = None
         fields: list[dict[str, Any]] = []
@@ -1953,51 +2048,23 @@ class WorkspaceRoutes:
             ir_error = f'Documento degradado: {doc.extract_error}'
         if ir is not None:
             sections = self._sections_from_ir(ir.get('structure') or [])
-            for node in ir.get('nodes') or []:
-                if node.get('kind') == 'field':
-                    span = node.get('span') or {}
-                    has_span = span.get('line_start') is not None or span.get('line_end') is not None
-                    fields.append({
-                        'field_path': node.get('field_path') or node.get('name'),
-                        'value': node.get('value'),
-                        'span': {'line_start': span.get('line_start'), 'line_end': span.get('line_end')} if has_span else None,
-                    })
+            fields = self._source_fields(ir)
         else:
             sections = self._sections_from_text(text)
+        return ir, ir_error, fields, sections
 
-        canon_id = f'{model_name}:{name}' if modeled else None
-        links = self._resolve_links(text, rel_str, canon_id, rel_str)
-        context = self._source_context(canon_id, model_name, name, rel_str, revision)
-
-        descriptor = None
-        if extracted:
-            descriptor = {'payload': doc.payload or {}, 'semantic_tags': doc.semantic_tags or []}
-        return {
-            'ok': True,
-            'identity': {
-                'kind': 'modeled' if modeled else 'unmodeled',
-                'id': canon_id,
-                'model_name': model_name,
-                'name': name,
-                'repo': 'local',
-                'path': rel_str,
-                'requested': requested,
-            },
-            'revision': revision,
-            'size': size,
-            'encoding': 'utf-8-replaced' if replaced else 'utf-8',
-            'line_count': len(text.splitlines()),
-            'text': text,
-            'sections': sections,
-            'fields': fields,
-            'ir': ir,
-            'ir_error': ir_error,
-            'descriptor': descriptor,
-            'degraded': bool(modeled and not extracted),
-            'degraded_reason': doc.extract_error if (modeled and not extracted) else None,
-            'links': links,
-            'context': context,
-        }
+    def _source_fields(self, ir):
+        fields: list[dict[str, Any]] = []
+        for node in ir.get('nodes') or []:
+            if node.get('kind') == 'field':
+                span = node.get('span') or {}
+                has_span = span.get('line_start') is not None or span.get('line_end') is not None
+                fields.append({
+                    'field_path': node.get('field_path') or node.get('name'),
+                    'value': node.get('value'),
+                    'span': {'line_start': span.get('line_start'), 'line_end': span.get('line_end')} if has_span else None,
+                })
+        return fields
 
     @staticmethod
     def _sections_from_ir(structure: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -384,32 +384,9 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             else:
                 self._remote_read(route)
             return
-        if route == '/api/schema':
-            try:
-                self.json_response(self.editor_store.schema())
-            except Exception as exc:  # noqa: BLE001  never drop the connection: say what failed
-                self.json_response({'ok': False, 'error': f'No se pudo leer el schema del store: {exc}'}, 500)
-        elif route == '/api/graph':
-            try:
-                self.json_response(self.editor_store.graph())
-            except Exception as exc:
-                self.json_response({'ok': False, 'error': str(exc)}, 500)
-        elif route in ('/api/document', '/api/document/ir'):
-            # Lectura con IR: misma forma que GET /document de sldb serve
-            # ({id, model_name, path, payload, semantic_tags, ir}). En modo
-            # remote lo sirve _remote_read; aquí es el equivalente local.
-            name = (parse_qs(urlparse(self.path).query).get('id') or [None])[0]
-            if not name:
-                return self.json_response({'ok': False, 'error': 'id es obligatorio'}, 400)
-            try:
-                doc = self.editor_store.document_ir(name)
-            except self.save_error as exc:
-                return self.json_response({'ok': False, 'error': str(exc)}, exc.status)
-            body = doc['ir'] if route == '/api/document/ir' else doc
-            self.json_response(body)
-        elif route.startswith('/api/'):
-            self.json_response({'ok': False, 'error': 'Ruta desconocida.'}, 404)
-        elif route.startswith('/sldb/'):
+        if self._get_local_api(route):
+            return
+        if route.startswith('/sldb/'):
             self._proxy_request('GET')
         else:
             # SPA fallback: a client-side route (/documents/map, /draft/tree,
@@ -421,129 +398,180 @@ class ProxyHandler(SimpleHTTPRequestHandler):
                 self.path = '/index.html'
             super().do_GET()
 
+    def _get_local_api(self, route):
+        """Lecturas locales /api/* (schema, graph, document); True si respondió."""
+        if route == '/api/schema':
+            try:
+                self.json_response(self.editor_store.schema())
+            except Exception as exc:  # noqa: BLE001  never drop the connection: say what failed
+                self.json_response({'ok': False, 'error': f'No se pudo leer el schema del store: {exc}'}, 500)
+            return True
+        if route == '/api/graph':
+            try:
+                self.json_response(self.editor_store.graph())
+            except Exception as exc:
+                self.json_response({'ok': False, 'error': str(exc)}, 500)
+            return True
+        if route in ('/api/document', '/api/document/ir'):
+            self._get_local_document(route)
+            return True
+        if route.startswith('/api/'):
+            self.json_response({'ok': False, 'error': 'Ruta desconocida.'}, 404)
+            return True
+        return False
+
+    def _get_local_document(self, route):
+        # Lectura con IR: misma forma que GET /document de sldb serve
+        # ({id, model_name, path, payload, semantic_tags, ir}). En modo
+        # remote lo sirve _remote_read; aquí es el equivalente local.
+        name = (parse_qs(urlparse(self.path).query).get('id') or [None])[0]
+        if not name:
+            return self.json_response({'ok': False, 'error': 'id es obligatorio'}, 400)
+        try:
+            doc = self.editor_store.document_ir(name)
+        except self.save_error as exc:
+            return self.json_response({'ok': False, 'error': str(exc)}, exc.status)
+        body = doc['ir'] if route == '/api/document/ir' else doc
+        self.json_response(body)
+
+    def _origin_allowed(self):
+        origin = self.headers.get('Origin')
+        return not origin or urlparse(origin).netloc == self.headers.get('Host')
+
+    def _post_workspace(self, route):
+        if self.backend_mode == 'remote':
+            return self.json_response({'ok': False, 'error': 'La edición del workspace solo existe en modo local.'}, 501)
+        if not self._origin_allowed():
+            return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
+        if route not in ('/api/workspace/field', '/api/workspace/relation', '/api/workspace/selection', '/api/workspace/mark'):
+            return self.json_response({'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405)
+        request = self._read_remote_body()
+        if request is not None:
+            payload, status = self.workspace_routes.handle_post(route, request)
+            self.json_response(payload, status)
+
+    def _post_views(self, route):
+        if not self._origin_allowed():
+            return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
+        request = self._read_remote_body()
+        if request is not None:
+            self._api_views('POST', request)
+
+
+    def _post_remote(self, route):
+        # ── /api/save: changes → POST /save de sldb; vista → local (§3) ──
+        if route == '/api/save':
+            request = self._read_remote_body()
+            if request is not None:
+                self._remote_save(request)
+            return
+        # ── editor de clases: lecturas traducidas al GET homólogo ──
+        if route in ('/api/models/list', '/api/models/detail'):
+            return self._post_remote_models_read(route)
+        # ── editor de clases: escrituras → POST homólogo de sldb ──
+        if route.startswith('/api/models/'):
+            return self._post_remote_models_write(route)
+        # ── compilación: sin equivalente en sldb, sigue local-only ──
+        # (compilation.py + compiler.py + contract.py; §2.3 del doc.)
+        if route in ('/api/validate', '/api/plan', '/api/compile', '/api/export'):
+            return self.json_response({'ok': False,
+                'error': f'Modo remote: {route} no tiene equivalente en sldb serve y sigue en el proceso local (no migrado). Arranca en modo local para usarlo.'}, 501)
+        return self.json_response({'ok': False, 'error': 'Ruta desconocida.'}, 404)
+
+    def _post_remote_models_read(self, route):
+        request = self._read_remote_body()
+        if request is None:
+            return
+        if route == '/api/models/list':
+            payload, status = self._remote_get('/models')
+        else:
+            model = request.get('model')
+            if not model:
+                return self.json_response({'ok': False, 'error': 'model es obligatorio'}, 400)
+            payload, status = self._remote_get('/models/detail?model=' + quote(str(model)))
+        self.json_response(payload, status)
+
+    def _post_remote_models_write(self, route):
+        action = route.rsplit('/', 1)[-1]
+        if action not in ('fields-add', 'fields-remove', 'template-edit', 'validate', 'promote'):
+            return self.json_response({'ok': False, 'error': f'Acción desconocida: {action}'}, 400)
+        request = self._read_remote_body()
+        if request is not None:
+            # El class-dialog.js manda las mismas claves que sldb
+            # (model, field_name, field_type, description, default,
+            # content): reenvío 1:1, respuesta tal cual.
+            payload, status = self._remote_post('/models/' + action, request)
+            self.json_response(payload, status)
+
+    def _post_local(self, route):
+        # A local write endpoint must not accept cross-origin browser writes.
+        if not self._origin_allowed():
+            return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
+        try:
+            size = int(self.headers.get('Content-Length', 0))
+            if size < 0:
+                raise ValueError('Content-Length inválido.')
+            if size > 5_000_000:
+                return self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
+            request = json.loads(self.rfile.read(size))
+            if not isinstance(request, dict):
+                raise ValueError('Solicitud inválida.')
+            if route == '/api/save':
+                self.json_response(self.editor_store.save(request))
+                return
+            if route.startswith('/api/models/'):
+                self._post_local_models(route, request)
+                return
+            report, status = self.compilation.run(route.rsplit('/', 1)[1], request)
+            self.json_response(report, status)
+        except self.save_error as exc:
+            if getattr(exc, 'estado', None):
+                # store_no_preparado: save no escribió nada y no se vuelve a leer un store
+                # sin preparar para adjuntar el grafo; la respuesta lleva el estado (como workspace).
+                return self.json_response({'ok': False, 'error': str(exc), 'estado': exc.estado,
+                    'completed': exc.completed}, exc.status)
+            self.json_response({'ok': False, 'error': str(exc), 'completed': exc.completed,
+                **self.editor_store.graph()}, exc.status)
+        except (ValueError, KeyError, TypeError) as exc:
+            self.json_response({'ok': False, 'error': str(exc)}, 400)
+        except (Exception, SystemExit) as exc:
+            self.json_response({'ok': False, 'error': str(exc)}, 500)
+
+    def _post_local_models(self, route, request):
+        from mindmap.models_service import (detail as _detail, list_models as _list_models,
+            template_edit as _template_edit, fields_add as _fields_add,
+            fields_remove as _fields_remove, validate as _validate, promote as _promote)
+        action = route.rsplit('/', 1)[-1]
+        store = self.editor_store.adapter
+        handlers = {
+            'detail': lambda: _detail(store, request['model']),
+            'list': lambda: {'models': _list_models(store)},
+            'template-edit': lambda: _template_edit(store, request['model'], request['content']),
+            'fields-add': lambda: _fields_add(store, request['model'], request['field_name'],
+                request.get('field_type', 'str'), request.get('description', ''), request.get('default', '')),
+            'fields-remove': lambda: _fields_remove(store, request['model'], request['field_name']),
+            'validate': lambda: _validate(store, request['model']),
+            'promote': lambda: _promote(store, request['model']),
+        }
+        if action in ('fields-add', 'fields-remove') and not str(request.get('field_name') or '').strip():
+            return self.json_response({'ok': False, 'error': 'field_name es obligatorio'}, 400)
+        handler = handlers.get(action)
+        if handler is None:
+            return self.json_response({'ok': False, 'error': f'Acción desconocida: {action}'}, 400)
+        self.json_response(handler())
+
     def do_POST(self):
         route = urlparse(self.path).path
         if route.startswith('/api/workspace/'):
-            if self.backend_mode == 'remote':
-                return self.json_response({'ok': False, 'error': 'La edición del workspace solo existe en modo local.'}, 501)
-            origin = self.headers.get('Origin')
-            if origin and urlparse(origin).netloc != self.headers.get('Host'):
-                return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
-            if route not in ('/api/workspace/field', '/api/workspace/relation', '/api/workspace/selection', '/api/workspace/mark'):
-                return self.json_response({'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405)
-            request = self._read_remote_body()
-            if request is not None:
-                payload, status = self.workspace_routes.handle_post(route, request)
-                self.json_response(payload, status)
-            return
+            return self._post_workspace(route)
         if route.startswith('/api/desk/'):
             return self.desk_routes.dispatch(self, 'POST')
         if route.startswith('/api/views/'):
-            origin = self.headers.get('Origin')
-            if origin and urlparse(origin).netloc != self.headers.get('Host'):
-                return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
-            request = self._read_remote_body()
-            if request is not None:
-                self._api_views('POST', request)
-            return
+            return self._post_views(route)
         if route in ('/api/save', '/api/validate', '/api/plan', '/api/compile', '/api/export') or route.startswith('/api/models/'):
             if self.backend_mode == 'remote':
-                # ── /api/save: changes → POST /save de sldb; vista → local (§3) ──
-                if route == '/api/save':
-                    request = self._read_remote_body()
-                    if request is not None:
-                        self._remote_save(request)
-                    return
-                # ── editor de clases: lecturas traducidas al GET homólogo ──
-                if route in ('/api/models/list', '/api/models/detail'):
-                    request = self._read_remote_body()
-                    if request is None:
-                        return
-                    if route == '/api/models/list':
-                        payload, status = self._remote_get('/models')
-                    else:
-                        model = request.get('model')
-                        if not model:
-                            return self.json_response({'ok': False, 'error': 'model es obligatorio'}, 400)
-                        payload, status = self._remote_get('/models/detail?model=' + quote(str(model)))
-                    self.json_response(payload, status)
-                    return
-                # ── editor de clases: escrituras → POST homólogo de sldb ──
-                if route.startswith('/api/models/'):
-                    action = route.rsplit('/', 1)[-1]
-                    if action not in ('fields-add', 'fields-remove', 'template-edit', 'validate', 'promote'):
-                        return self.json_response({'ok': False, 'error': f'Acción desconocida: {action}'}, 400)
-                    request = self._read_remote_body()
-                    if request is not None:
-                        # El class-dialog.js manda las mismas claves que sldb
-                        # (model, field_name, field_type, description, default,
-                        # content): reenvío 1:1, respuesta tal cual.
-                        payload, status = self._remote_post('/models/' + action, request)
-                        self.json_response(payload, status)
-                    return
-                # ── compilación: sin equivalente en sldb, sigue local-only ──
-                # (compilation.py + compiler.py + contract.py; §2.3 del doc.)
-                if route in ('/api/validate', '/api/plan', '/api/compile', '/api/export'):
-                    return self.json_response({'ok': False,
-                        'error': f'Modo remote: {route} no tiene equivalente en sldb serve y sigue en el proceso local (no migrado). Arranca en modo local para usarlo.'}, 501)
-                return self.json_response({'ok': False, 'error': 'Ruta desconocida.'}, 404)
-            # A local write endpoint must not accept cross-origin browser writes.
-            origin = self.headers.get('Origin')
-            if origin and urlparse(origin).netloc != self.headers.get('Host'):
-                return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
-            try:
-                size = int(self.headers.get('Content-Length', 0))
-                if size < 0:
-                    raise ValueError('Content-Length inválido.')
-                if size > 5_000_000:
-                    return self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
-                request = json.loads(self.rfile.read(size))
-                if not isinstance(request, dict):
-                    raise ValueError('Solicitud inválida.')
-                if route == '/api/save':
-                    self.json_response(self.editor_store.save(request))
-                    return
-                if route.startswith('/api/models/'):
-                    from mindmap.models_service import (detail as _detail, list_models as _list_models,
-                        template_edit as _template_edit, fields_add as _fields_add,
-                        fields_remove as _fields_remove, validate as _validate, promote as _promote)
-                    action = route.rsplit('/', 1)[-1]
-                    store = self.editor_store.adapter
-                    if action == 'detail':
-                        self.json_response(_detail(store, request['model']))
-                    elif action == 'list':
-                        self.json_response({'models': _list_models(store)})
-                    elif action == 'template-edit':
-                        self.json_response(_template_edit(store, request['model'], request['content']))
-                    elif action in ('fields-add', 'fields-remove') and not str(request.get('field_name') or '').strip():
-                        self.json_response({'ok': False, 'error': 'field_name es obligatorio'}, 400)
-                    elif action == 'fields-add':
-                        self.json_response(_fields_add(store, request['model'], request['field_name'],
-                            request.get('field_type', 'str'), request.get('description', ''), request.get('default', '')))
-                    elif action == 'fields-remove':
-                        self.json_response(_fields_remove(store, request['model'], request['field_name']))
-                    elif action == 'validate':
-                        self.json_response(_validate(store, request['model']))
-                    elif action == 'promote':
-                        self.json_response(_promote(store, request['model']))
-                    else:
-                        self.json_response({'ok': False, 'error': f'Acción desconocida: {action}'}, 400)
-                    return
-                else:
-                    report, status = self.compilation.run(route.rsplit('/', 1)[1], request)
-                    self.json_response(report, status)
-            except self.save_error as exc:
-                if getattr(exc, 'estado', None):
-                    # store_no_preparado: save no escribió nada y no se vuelve a leer un store
-                    # sin preparar para adjuntar el grafo; la respuesta lleva el estado (como workspace).
-                    return self.json_response({'ok': False, 'error': str(exc), 'estado': exc.estado,
-                        'completed': exc.completed}, exc.status)
-                self.json_response({'ok': False, 'error': str(exc), 'completed': exc.completed,
-                    **self.editor_store.graph()}, exc.status)
-            except (ValueError, KeyError, TypeError) as exc:
-                self.json_response({'ok': False, 'error': str(exc)}, 400)
-            except (Exception, SystemExit) as exc:
-                self.json_response({'ok': False, 'error': str(exc)}, 500)
+                return self._post_remote(route)
+            return self._post_local(route)
         elif route.startswith('/sldb/'):
             self._proxy_request('POST')
         else:

@@ -67,7 +67,14 @@ def validate(spec: Any) -> dict[str, Any]:
     if spec.get("version", CONTRACT_VERSION) != CONTRACT_VERSION:
         raise ContractError(f"Versión de contrato no soportada: {spec.get('version')!r}; se espera {CONTRACT_VERSION}.")
 
-    models = spec.get("models", [])
+    registered = _validate_models(spec.get("models", []))
+    _cross_check_references(spec.get("models", []), registered)
+    _validate_documents(spec.get("documents", []))
+    _validate_view(spec.get("view", {}))
+    return spec
+
+
+def _validate_models(models: Any) -> dict[str, dict[str, Any]]:
     registered: dict[str, dict[str, Any]] = {}
     for raw in _list(models, "models"):
         model = _object(raw, "Cada model")
@@ -76,52 +83,61 @@ def validate(spec: Any) -> dict[str, Any]:
             raise ContractError(f"Nombre de modelo inválido: {name!r}.")
         if name in registered:
             raise ContractError(f"Modelo duplicado: {name}.")
-        if "ref" in model:
-            ref = model["ref"]
-            if not isinstance(ref, str) or not REF_EXPR.fullmatch(ref):
-                raise ContractError(f"Ref inválida para {name}: {ref!r}.")
-            if ref.rsplit(":", 1)[1].split(".")[-1] != name:
-                raise ContractError(f"El nombre {name!r} no coincide con la clase de {ref!r}.")
-        else:
-            _validate_fields(model.get("fields", []), name)
-        template = model.get("template")
-        if template is not None and not isinstance(template, str):
-            raise ContractError(f"Template inválido para {name}.")
-        if "containment" in model:
-            _validate_containment(model["containment"], name, model.get("fields"), registered)
-        if "references" in model:
-            _validate_references(model["references"], name, model.get("fields"), registered)
+        _validate_model_body(model, name, registered)
         registered[name] = model
+    return registered
 
-    _cross_check_references(spec.get("models", []), registered)
 
-    documents = spec.get("documents", [])
+def _validate_model_body(model: dict[str, Any], name: str, registered: dict[str, Any]) -> None:
+    if "ref" in model:
+        ref = model["ref"]
+        if not isinstance(ref, str) or not REF_EXPR.fullmatch(ref):
+            raise ContractError(f"Ref inválida para {name}: {ref!r}.")
+        if ref.rsplit(":", 1)[1].split(".")[-1] != name:
+            raise ContractError(f"El nombre {name!r} no coincide con la clase de {ref!r}.")
+    else:
+        _validate_fields(model.get("fields", []), name)
+    template = model.get("template")
+    if template is not None and not isinstance(template, str):
+        raise ContractError(f"Template inválido para {name}.")
+    if "containment" in model:
+        _validate_containment(model["containment"], name, model.get("fields"), registered)
+    if "references" in model:
+        _validate_references(model["references"], name, model.get("fields"), registered)
+
+
+def _validate_documents(documents: Any) -> None:
     seen: set[str] = set()
     for raw in _list(documents, "documents"):
         doc = _object(raw, "Cada document")
-        doc_id = doc.get("id", doc.get("name"))
-        if not isinstance(doc_id, str) or not DOC_ID.fullmatch(doc_id):
-            raise ContractError(f"ID de documento inválido: {doc_id!r}.")
-        if doc_id in seen:
-            raise ContractError(f"ID de documento duplicado: {doc_id}.")
-        seen.add(doc_id)
-        model_name = doc.get("model")
-        if not isinstance(model_name, str) or not IDENTIFIER.fullmatch(model_name):
-            raise ContractError(f"Modelo inválido en {doc_id}: {model_name!r}.")
-        payload = doc.get("payload", {})
-        _object(payload, f"payload de {doc_id}")
-        if "title" not in payload:
-            raise ContractError(f"Falta title en el payload de {doc_id}.")
-        for key in ("contained_in", "contains"):
-            if key in doc:
-                refs = doc[key]
-                for ref in (_list(refs, f"{doc_id}.{key}") if key == "contains" else [refs]):
-                    if not isinstance(ref, str) or not DOC_ID.fullmatch(ref):
-                        raise ContractError(f"Referencia inválida en {doc_id}.{key}: {ref!r}.")
+        _validate_document(doc, seen)
 
-    view = spec.get("view", {})
-    _validate_view(view)
-    return spec
+
+def _validate_document(doc: dict[str, Any], seen: set[str]) -> None:
+    doc_id = doc.get("id", doc.get("name"))
+    if not isinstance(doc_id, str) or not DOC_ID.fullmatch(doc_id):
+        raise ContractError(f"ID de documento inválido: {doc_id!r}.")
+    if doc_id in seen:
+        raise ContractError(f"ID de documento duplicado: {doc_id}.")
+    seen.add(doc_id)
+    model_name = doc.get("model")
+    if not isinstance(model_name, str) or not IDENTIFIER.fullmatch(model_name):
+        raise ContractError(f"Modelo inválido en {doc_id}: {model_name!r}.")
+    payload = doc.get("payload", {})
+    _object(payload, f"payload de {doc_id}")
+    if "title" not in payload:
+        raise ContractError(f"Falta title en el payload de {doc_id}.")
+    for key in ("contained_in", "contains"):
+        _validate_document_refs(doc, doc_id, key)
+
+
+def _validate_document_refs(doc: dict[str, Any], doc_id: str, key: str) -> None:
+    if key not in doc:
+        return
+    refs = doc[key]
+    for ref in (_list(refs, f"{doc_id}.{key}") if key == "contains" else [refs]):
+        if not isinstance(ref, str) or not DOC_ID.fullmatch(ref):
+            raise ContractError(f"Referencia inválida en {doc_id}.{key}: {ref!r}.")
 
 
 def _validate_fields(fields: Any, model_name: str) -> None:

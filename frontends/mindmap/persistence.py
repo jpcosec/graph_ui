@@ -89,56 +89,72 @@ class EditorStore:
             if request.get('viewRevision') != adapter.view()['revision']:
                 raise SaveError('El mapa cambió en otra sesión. Recarga antes de guardar.', 409)
             existing = {d.name: d for d in adapter.documents()}
-            seen, prepared = set(), []
-            for change in changes:
-                name, action = change.get('id'), change.get('action')
-                if not isinstance(name, str) or name in seen:
-                    raise SaveError('Identificador duplicado o inválido.')
-                seen.add(name)
-                current = existing.get(name)
-                if action not in ('create', 'update', 'delete'):
-                    raise SaveError('Operación inválida.')
-                if action == 'create':
-                    if current:
-                        raise SaveError(f'Ya existe el documento {name}.', 409)
-                    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}', name):
-                        raise SaveError('El ID nuevo solo admite letras, números, guiones y guiones bajos.')
-                elif not current or current.payload != change.get('expected'):
-                    raise SaveError(f'{name} cambió en SLDB. Recarga para evitar sobrescribirlo.', 409)
-                if action != 'delete':
-                    model_name = change.get('model')
-                    if current and model_name != current.model_name:
-                        raise SaveError('No se puede cambiar la clase de un documento existente.')
-                    payload = change.get('payload')
-                    if not isinstance(payload, dict):
-                        raise SaveError(f'Contenido inválido: {name}.')
-                    try:
-                        valid, details = adapter.validate_payload(model_name, payload)
-                        if not valid:
-                            raise ValueError(str(details))
-                    except (Exception, SystemExit) as exc:
-                        raise SaveError(f'{name}: {exc}', 422) from exc
-                    path = adapter.default_document_path(model_name, name)
-                    if action == 'create' and path.exists():
-                        raise SaveError(f'El archivo de {name} ya existe; elige otro ID.', 409)
-                else:
-                    path = None
-                prepared.append((change, current, path))
-            completed = []
-            try:
-                # ── semántica → store (create → update → delete; untrack al final) ──
-                order = {'create': 0, 'update': 1, 'delete': 2}
-                for change, current, path in sorted(prepared, key=lambda item: order[item[0]['action']]):
-                    name, action = change['id'], change['action']
-                    if action == 'create':
-                        adapter.create_document(name, change['model'], change['payload'], path)
-                    elif action == 'update':
-                        adapter.update_document(current, change['payload'])
-                    else:
-                        adapter.delete_document(name)
-                    completed.append(name)
-                # ── presentación → archivo local de vista (nunca al store) ──
-                adapter.write_view(view)
-            except (Exception, SystemExit) as exc:
-                raise SaveError(f'No se completó el guardado: {exc}', 500, completed) from exc
+            prepared = self._prepare_changes(adapter, changes, existing)
+            completed = self._write_prepared(adapter, prepared, view)
             return {'ok': True, 'saved': completed, **adapter.graph()}
+
+    def _prepare_changes(self, adapter, changes, existing):
+        seen, prepared = set(), []
+        for change in changes:
+            prepared.append(self._prepare_change(adapter, change, existing, seen))
+        return prepared
+
+    def _prepare_change(self, adapter, change, existing, seen):
+        name, action = change.get('id'), change.get('action')
+        if not isinstance(name, str) or name in seen:
+            raise SaveError('Identificador duplicado o inválido.')
+        seen.add(name)
+        current = existing.get(name)
+        self._check_change_identity(change, action, name, current)
+        if action == 'delete':
+            return (change, current, None)
+        return (change, current, self._prepare_payload_path(adapter, change, action, name, current))
+
+    def _check_change_identity(self, change, action, name, current):
+        if action not in ('create', 'update', 'delete'):
+            raise SaveError('Operación inválida.')
+        if action == 'create':
+            if current:
+                raise SaveError(f'Ya existe el documento {name}.', 409)
+            if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}', name):
+                raise SaveError('El ID nuevo solo admite letras, números, guiones y guiones bajos.')
+        elif not current or current.payload != change.get('expected'):
+            raise SaveError(f'{name} cambió en SLDB. Recarga para evitar sobrescribirlo.', 409)
+
+    def _prepare_payload_path(self, adapter, change, action, name, current):
+        model_name = change.get('model')
+        if current and model_name != current.model_name:
+            raise SaveError('No se puede cambiar la clase de un documento existente.')
+        payload = change.get('payload')
+        if not isinstance(payload, dict):
+            raise SaveError(f'Contenido inválido: {name}.')
+        try:
+            valid, details = adapter.validate_payload(model_name, payload)
+            if not valid:
+                raise ValueError(str(details))
+        except (Exception, SystemExit) as exc:
+            raise SaveError(f'{name}: {exc}', 422) from exc
+        path = adapter.default_document_path(model_name, name)
+        if action == 'create' and path.exists():
+            raise SaveError(f'El archivo de {name} ya existe; elige otro ID.', 409)
+        return path
+
+    def _write_prepared(self, adapter, prepared, view):
+        completed = []
+        try:
+            # ── semántica → store (create → update → delete; untrack al final) ──
+            order = {'create': 0, 'update': 1, 'delete': 2}
+            for change, current, path in sorted(prepared, key=lambda item: order[item[0]['action']]):
+                name, action = change['id'], change['action']
+                if action == 'create':
+                    adapter.create_document(name, change['model'], change['payload'], path)
+                elif action == 'update':
+                    adapter.update_document(current, change['payload'])
+                else:
+                    adapter.delete_document(name)
+                completed.append(name)
+            # ── presentación → archivo local de vista (nunca al store) ──
+            adapter.write_view(view)
+        except (Exception, SystemExit) as exc:
+            raise SaveError(f'No se completó el guardado: {exc}', 500, completed) from exc
+        return completed

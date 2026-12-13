@@ -81,46 +81,57 @@ def generate_models_module(spec: dict[str, Any], destination: Path) -> list[str]
         model = _ensure_object(raw, "Cada model")
         if model.get("ref"):
             continue
-        name = _identifier(model.get("name"), "El nombre del modelo")
-        fields = model.get("fields", [])
-        if not isinstance(fields, list) or not fields:
-            raise CompileError(f"El modelo {name} debe declarar fields o ref.")
-        lines.append(f"class {name}(StructuredNLDoc):")
-        lines.append(f"    __mindmap_spec__ = {model!r}")
-        if "family" in model:
-            lines.append(f"    __family__ = {model['family']!r}")
-        if "semantics" in model:
-            lines.append(f"    __semantics__ = {model['semantics']!r}")
-        fields_by_name = [_identifier(_ensure_object(item, f"Campo de {name}").get("name"), "El nombre del campo") for item in fields]
-        default_template = "---\n" + "\n".join(
-            f"{field}: ⸢rev•{field}⸥" for field in fields_by_name if field != "title"
-        ) + "\n---\n" + (
-            "# ⸢rev•title⸥" if "title" in fields_by_name else "\n".join(f"## {field}\n⸢rev•{field}⸥" for field in fields_by_name)
-        )
-        template = model.get("template", default_template)
-        if not isinstance(template, str):
-            raise CompileError(f"Template inválido para {name}.")
-        lines.append(f"    __template__ = {template!r}")
-        # Metadatos de grafo del contrato: referencias y contención declaradas.
-        reference_names = [r.get("field") for r in model.get("references", []) or [] if isinstance(r, dict)]
-        if reference_names:
-            lines.append(f"    __references__ = {reference_names!r}")
-        containment = model.get("containment")
-        if containment:
-            if not isinstance(containment, dict) or not all(
-                isinstance(k, str) and isinstance(v, list) and all(isinstance(t, str) for t in v)
-                for k, v in containment.items()
-            ):
-                raise CompileError(f"containment inválido para {name}: debe ser campo -> [modelos].")
-            lines.append(f"    __containment__ = {containment!r}")
-        for raw_field in fields:
-            lines.append(_field_source(_ensure_object(raw_field, f"Campo de {name}")))
-        lines.append("")
+        name, model_lines = _model_class_lines(model)
+        lines.extend(model_lines)
         generated.append(name)
     if generated:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text("\n".join(lines), encoding="utf-8")
     return generated
+
+
+def _model_class_lines(model: dict[str, Any]) -> tuple[str, list[str]]:
+    name = _identifier(model.get("name"), "El nombre del modelo")
+    fields = model.get("fields", [])
+    if not isinstance(fields, list) or not fields:
+        raise CompileError(f"El modelo {name} debe declarar fields o ref.")
+    lines = [f"class {name}(StructuredNLDoc):", f"    __mindmap_spec__ = {model!r}"]
+    if "family" in model:
+        lines.append(f"    __family__ = {model['family']!r}")
+    if "semantics" in model:
+        lines.append(f"    __semantics__ = {model['semantics']!r}")
+    fields_by_name = [_identifier(_ensure_object(item, f"Campo de {name}").get("name"), "El nombre del campo") for item in fields]
+    default_template = "---\n" + "\n".join(
+        f"{field}: ⸢rev•{field}⸥" for field in fields_by_name if field != "title"
+    ) + "\n---\n" + (
+        "# ⸢rev•title⸥" if "title" in fields_by_name else "\n".join(f"## {field}\n⸢rev•{field}⸥" for field in fields_by_name)
+    )
+    template = model.get("template", default_template)
+    if not isinstance(template, str):
+        raise CompileError(f"Template inválido para {name}.")
+    lines.append(f"    __template__ = {template!r}")
+    lines.extend(_model_graph_lines(model, name))
+    for raw_field in fields:
+        lines.append(_field_source(_ensure_object(raw_field, f"Campo de {name}")))
+    lines.append("")
+    return name, lines
+
+
+def _model_graph_lines(model: dict[str, Any], name: str) -> list[str]:
+    lines: list[str] = []
+    # Metadatos de grafo del contrato: referencias y contención declaradas.
+    reference_names = [r.get("field") for r in model.get("references", []) or [] if isinstance(r, dict)]
+    if reference_names:
+        lines.append(f"    __references__ = {reference_names!r}")
+    containment = model.get("containment")
+    if containment:
+        if not isinstance(containment, dict) or not all(
+            isinstance(k, str) and isinstance(v, list) and all(isinstance(t, str) for t in v)
+            for k, v in containment.items()
+        ):
+            raise CompileError(f"containment inválido para {name}: debe ser campo -> [modelos].")
+        lines.append(f"    __containment__ = {containment!r}")
+    return lines
 
 
 def _model_ref(model: dict[str, Any], generated_module: str) -> str:
@@ -179,78 +190,12 @@ def plan_source(source: str | Path | dict[str, Any], store: str | Path) -> dict[
             else model != declarations[name]
         )
     ]
-    refs = dict(registered_models)
-    generated_names = []
-    temp_dir = None
+    refs, temp_dir = dict(registered_models), None
     try:
-        for name, model in spec_models.items():
-            if name in refs:
-                continue
-            if model.get("ref"):
-                refs[name] = model["ref"]
-            elif not generated_names:
-                temp_dir = tempfile.mkdtemp(prefix="kb-plan-")
-                # El nombre de módulo se reusa entre dry-runs del mismo proceso:
-                # sin esto, un segundo dry-run con schemas inline distintos
-                # resolvería las clases viejas desde sys.modules.
-                sys.modules.pop("_plan_models", None)
-                generated_names = generate_models_module(
-                    {'models': [m for n, m in spec_models.items() if n not in registered_models]},
-                    Path(temp_dir) / "_plan_models.py")
-                for generated in generated_names:
-                    refs[generated] = f"_plan_models:{generated}"
-
-        # Un modelo sin documentos también debe ser importable. De otro modo
-        # el plan puede aprobarlo y fallar tras registrar otros modelos.
-        invalid_models = []
-        for name in spec_models:
-            try:
-                SldbAdapter.resolve_ref(refs[name], str(Path(temp_dir)) if temp_dir else None)
-            except AdapterError as exc:
-                invalid_models.append({'model': name, 'error': str(exc)})
-
-        creates, updates, unchanged, conflicts, invalid, unknown_models = [], [], [], [], [], []
-        for raw in spec.get("documents", []):
-            doc = _ensure_object(raw, "Cada document")
-            name, model_name = doc.get("id", doc.get("name")), doc.get("model")
-            if model_name not in refs and model_name not in spec_models:
-                unknown_models.append(name)
-                continue
-            payload = dict(doc.get("payload") or {})
-            payload.setdefault("id", name)
-            if payload['id'] != name:
-                invalid.append({'id': name, 'error': 'payload.id debe coincidir con documents[].id.'})
-                continue
-            # Validación real contra SLDB: por ref si ya está resuelta.
-            if model_name in refs:
-                try:
-                    valid, details = SldbAdapter.validate_ref(refs[model_name], payload, str(Path(temp_dir)) if temp_dir else None)
-                except AdapterError as exc:
-                    invalid.append({"id": name, "error": str(exc)})
-                    continue
-                if not valid:
-                    invalid.append({"id": name, "error": f"payload no pasa el round-trip: {details}"})
-                    continue
-            current = existing.get(name)
-            if current is None:
-                # Mismo pythonpath (por defecto) con el que se cargó `existing` arriba:
-                # los modelos nuevos del temp_dir nunca tienen documentos previos, así
-                # que no necesitan resolverse para este chequeo.
-                output = adapter.default_document_path(model_name, name)
-                if output.exists():
-                    conflicts.append({'id': name, 'reason': 'El archivo destino ya existe sin estar registrado.'})
-                else:
-                    creates.append(name)
-            elif current.model_name != model_name:
-                conflicts.append({"id": name, "reason": f"ya existe como {current.model_name}"})
-            elif current.payload != payload:
-                updates.append(name)
-            else:
-                unchanged.append(name)
-        return {"ok": True, "creates": creates, "updates": updates, "unchanged": unchanged,
-                "conflicts": conflicts, "invalid_payloads": invalid,
-                "unknown_models": unknown_models,
-                "model_conflicts": model_conflicts,
+        refs, temp_dir = _plan_resolve_refs(spec_models, registered_models, refs)
+        invalid_models = _plan_invalid_models(spec_models, refs, temp_dir)
+        result = _plan_documents(spec.get("documents", []), adapter, existing, refs, spec_models, temp_dir)
+        return {"ok": True, **result, "model_conflicts": model_conflicts,
                 "invalid_models": invalid_models,
                 "new_models": [n for n in spec_models if n not in registered_models]}
     finally:
@@ -258,6 +203,98 @@ def plan_source(source: str | Path | dict[str, Any], store: str | Path) -> dict[
             sys.modules.pop("_plan_models", None)
             import shutil
             shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _plan_resolve_refs(spec_models, registered_models, refs):
+    generated_names, temp_dir = [], None
+    for name, model in spec_models.items():
+        if name in refs:
+            continue
+        if model.get("ref"):
+            refs[name] = model["ref"]
+        elif not generated_names:
+            temp_dir = tempfile.mkdtemp(prefix="kb-plan-")
+            # El nombre de módulo se reusa entre dry-runs del mismo proceso:
+            # sin esto, un segundo dry-run con schemas inline distintos
+            # resolvería las clases viejas desde sys.modules.
+            sys.modules.pop("_plan_models", None)
+            generated_names = generate_models_module(
+                {'models': [m for n, m in spec_models.items() if n not in registered_models]},
+                Path(temp_dir) / "_plan_models.py")
+            for generated in generated_names:
+                refs[generated] = f"_plan_models:{generated}"
+    return refs, temp_dir
+
+
+def _plan_invalid_models(spec_models, refs, temp_dir):
+    # Un modelo sin documentos también debe ser importable. De otro modo
+    # el plan puede aprobarlo y fallar tras registrar otros modelos.
+    invalid_models = []
+    for name in spec_models:
+        try:
+            SldbAdapter.resolve_ref(refs[name], str(Path(temp_dir)) if temp_dir else None)
+        except AdapterError as exc:
+            invalid_models.append({'model': name, 'error': str(exc)})
+    return invalid_models
+
+
+def _plan_documents(documents, adapter, existing, refs, spec_models, temp_dir):
+    creates, updates, unchanged, conflicts, invalid, unknown_models = [], [], [], [], [], []
+    buckets = {'creates': creates, 'updates': updates, 'conflicts': conflicts}
+    for raw in documents:
+        _plan_one_document(raw, adapter, existing, refs, spec_models, temp_dir,
+                           buckets, unchanged, invalid, unknown_models)
+    return {"creates": creates, "updates": updates, "unchanged": unchanged,
+            "conflicts": conflicts, "invalid_payloads": invalid,
+            "unknown_models": unknown_models}
+
+
+def _plan_one_document(raw, adapter, existing, refs, spec_models, temp_dir, buckets, unchanged, invalid, unknown_models):
+    doc = _ensure_object(raw, "Cada document")
+    name, model_name = doc.get("id", doc.get("name")), doc.get("model")
+    if model_name not in refs and model_name not in spec_models:
+        unknown_models.append(name)
+        return
+    payload = dict(doc.get("payload") or {})
+    payload.setdefault("id", name)
+    if payload['id'] != name:
+        invalid.append({'id': name, 'error': 'payload.id debe coincidir con documents[].id.'})
+        return
+    if model_name in refs and not _plan_validate_ref(name, model_name, payload, refs, temp_dir, invalid):
+        return
+    _plan_classify(adapter, existing, name, model_name, payload, buckets, unchanged)
+
+
+def _plan_validate_ref(name, model_name, payload, refs, temp_dir, invalid):
+    # Validación real contra SLDB: por ref si ya está resuelta.
+    try:
+        valid, details = SldbAdapter.validate_ref(refs[model_name], payload, str(Path(temp_dir)) if temp_dir else None)
+    except AdapterError as exc:
+        invalid.append({"id": name, "error": str(exc)})
+        return False
+    if not valid:
+        invalid.append({"id": name, "error": f"payload no pasa el round-trip: {details}"})
+        return False
+    return True
+
+
+def _plan_classify(adapter, existing, name, model_name, payload, buckets, unchanged):
+    current = existing.get(name)
+    if current is None:
+        # Mismo pythonpath (por defecto) con el que se cargó `existing` arriba:
+        # los modelos nuevos del temp_dir nunca tienen documentos previos, así
+        # que no necesitan resolverse para este chequeo.
+        output = adapter.default_document_path(model_name, name)
+        if output.exists():
+            buckets['conflicts'].append({'id': name, 'reason': 'El archivo destino ya existe sin estar registrado.'})
+        else:
+            buckets['creates'].append(name)
+    elif current.model_name != model_name:
+        buckets['conflicts'].append({"id": name, "reason": f"ya existe como {current.model_name}"})
+    elif current.payload != payload:
+        buckets['updates'].append(name)
+    else:
+        unchanged.append(name)
 
 
 def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, module_path: str | Path | None = None) -> dict[str, Any]:
@@ -288,6 +325,14 @@ def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, modu
     sys.modules.pop(module_name, None)
 
     # ---- Fase 1: resolver refs y prevalidar TODO sin tocar el store. ----
+    registered, existing = _compile_resolve(models, store_path, pythonpath, module_name)
+    prepared = _compile_prepare_documents(documents, registered, existing, pythonpath)
+    # ---- Fase 2: todo validado; registrar modelos y escribir documentos. ----
+    written, models_added = _compile_apply(store_path, spec, plan, registered, existing, prepared, pythonpath)
+    return {"ok": True, "store": str(store_path), "module": str(module_file), "models": list(registered), "generated_models": generated, "documents": written}
+
+
+def _compile_resolve(models, store_path, pythonpath, module_name):
     store_existed = is_sldb_store(store_path)
     registered: dict[str, str] = SldbAdapter(store_path).model_refs() if store_existed else {}
     for raw in models:
@@ -295,40 +340,48 @@ def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, modu
         name = _identifier(model.get("name"), "El nombre del modelo")
         if name not in registered:
             registered[name] = _model_ref(model, module_name)
-
     existing = {}
     if store_existed:
         existing = {d.name: d for d in SldbAdapter(store_path).documents(pythonpath)}
+    return registered, existing
 
+
+def _compile_prepare_documents(documents, registered, existing, pythonpath):
     prepared: list[tuple[dict[str, Any], str, str, dict[str, Any]]] = []
     seen: set[str] = set()
     for raw in documents:
-        doc = _ensure_object(raw, "Cada document")
-        name = doc.get("id", doc.get("name"))
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,159}", name) or name in seen:
-            raise CompileError(f"ID de documento inválido o duplicado: {name!r}.")
-        seen.add(name)
-        model_name = doc.get("model")
-        if model_name not in registered:
-            raise CompileError(f"El documento {name} referencia un modelo desconocido: {model_name!r}.")
-        payload = doc.get("payload", {})
-        if not isinstance(payload, dict):
-            raise CompileError(f"payload inválido en {name}.")
-        payload = dict(payload)
-        payload.setdefault("id", name)
-        # Validación por ref: no requiere que el modelo esté registrado en el store.
-        try:
-            valid, details = SldbAdapter.validate_ref(registered[model_name], payload, pythonpath)
-        except AdapterError as exc:
-            raise CompileError(f"{name}: {exc}") from exc
-        if not valid:
-            raise CompileError(f"{name}: payload no pasa el round-trip de SLDB: {details}")
-        current = existing.get(name)
-        if current and current.model_name != model_name:
-            raise CompileError(f"{name} ya existe como {current.model_name}; no se cambia de clase automáticamente.")
-        prepared.append((doc, name, model_name, payload))
+        prepared.append(_compile_prepare_one(raw, registered, existing, pythonpath, seen))
+    return prepared
 
-    # ---- Fase 2: todo validado; registrar modelos y escribir documentos. ----
+
+def _compile_prepare_one(raw, registered, existing, pythonpath, seen):
+    doc = _ensure_object(raw, "Cada document")
+    name = doc.get("id", doc.get("name"))
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,159}", name) or name in seen:
+        raise CompileError(f"ID de documento inválido o duplicado: {name!r}.")
+    seen.add(name)
+    model_name = doc.get("model")
+    if model_name not in registered:
+        raise CompileError(f"El documento {name} referencia un modelo desconocido: {model_name!r}.")
+    payload = doc.get("payload", {})
+    if not isinstance(payload, dict):
+        raise CompileError(f"payload inválido en {name}.")
+    payload = dict(payload)
+    payload.setdefault("id", name)
+    # Validación por ref: no requiere que el modelo esté registrado en el store.
+    try:
+        valid, details = SldbAdapter.validate_ref(registered[model_name], payload, pythonpath)
+    except AdapterError as exc:
+        raise CompileError(f"{name}: {exc}") from exc
+    if not valid:
+        raise CompileError(f"{name}: payload no pasa el round-trip de SLDB: {details}")
+    current = existing.get(name)
+    if current and current.model_name != model_name:
+        raise CompileError(f"{name} ya existe como {current.model_name}; no se cambia de clase automáticamente.")
+    return (doc, name, model_name, payload)
+
+
+def _compile_apply(store_path, spec, plan, registered, existing, prepared, pythonpath):
     adapter = SldbAdapter(store_path)
     adapter.init_store()
     existing_models = adapter.model_names()
@@ -353,7 +406,7 @@ def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, modu
             adapter.write_view(view)
     except (Exception, SystemExit) as exc:
         raise CompileError(f'La compilación no se completó: {exc}', completed=written, models_added=models_added) from exc
-    return {"ok": True, "store": str(store_path), "module": str(module_file), "models": list(registered), "generated_models": generated, "documents": written}
+    return written, models_added
 
 
 def main(argv: list[str] | None = None) -> int:
