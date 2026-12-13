@@ -472,6 +472,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-las-funciones-de-graph-ui-con-complejidad-ciclomatica-mayor-a-25-se-parten-sin-cambiar-su-comportami.md
+  - desk/tasks/task-las-funciones-de-graph-ui-con-mas-de-5-parametros-reciben-un-objeto-de-parametros-sin-cambiar-su-com.md
 graph_backend: networkx
 policy: {}
 tag_models:
