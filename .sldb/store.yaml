@@ -217,7 +217,6 @@ include:
   - desk/tasks/Board.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
   - desk/tasks/task-el-workspace-marca-y-edita-codigo-y-texto-seleccionando-sobre-lo-que-se-ve-con-la-marca-en-el-nodo-d.md
 - model: RuleDoc
   paths:

@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T03:29:47Z'
+  at: '2026-12-13T03:47:29Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -10,7 +10,6 @@ id: board-graph-ui
 scope: graph_ui
 # List of task-xxx paths
 tasks:
-- desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
 - desk/tasks/task-el-workspace-marca-y-edita-codigo-y-texto-seleccionando-sobre-lo-que-se-ve-con-la-marca-en-el-nodo-d.md
 # List of pill-xxx paths
 pills: []
@@ -44,5 +43,4 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 
 _Generated from the task references above._
 
-- Edicion contextual de relaciones y campos con control de concurrencia [draft] - En el workspace de Mindmap (/workspace/node, puerto 8088; no el visor standalone de solo lectura de frontends/workspace en el 8090) se puede editar un campo de un documento desde 'Campos del Documento (IR)' de la proyección Documento y agregar o quitar una relación válida según el modelo desde el panel 'Contexto y Relaciones'. Cada escritura lleva la revisión del documento (su source_hash) y el servidor la rechaza con 409 si el documento cambió desde que se leyó, sin perder lo que el usuario escribió.
 - el workspace marca y edita código y texto seleccionando sobre lo que se ve, con la marca en el nodo del AST [draft] - En /workspace, seleccionar un tramo del código o del texto de un documento, marcarlo con su afirmación (el anclaje queda sobre el nodo del AST que lo contiene) y editar ese fragmento, con el anclaje regrabado después.
