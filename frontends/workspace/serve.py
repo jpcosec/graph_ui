@@ -7,12 +7,10 @@ Strictly read-only over the real `.sldb` store, `deskops`, and git repository.
 from __future__ import annotations
 
 import errno
-import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys

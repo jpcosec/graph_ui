@@ -22,7 +22,7 @@ for _mod in list(sys.modules):
 import pytest
 from deskops import doc_access
 from deskops.bootstrap import SLDBBootstrap
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.models import PillDoc, TaskCodeDoc, TaskDoc
 from deskops.operations import DeskopsOperations
@@ -39,7 +39,7 @@ def test_env(tmp_path, monkeypatch):
     subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
     task_c = ops.create_task_bundle(dict(
         title='Tarea C', goal='Tercero', scope='Desk temporal', implementation_path='C',

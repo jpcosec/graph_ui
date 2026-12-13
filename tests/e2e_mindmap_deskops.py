@@ -10,7 +10,7 @@ from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.models import BoardDoc
 from deskops.operations import DeskopsOperations
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from desk_receipts import accept_activation_receipts
 from deskops_viewdocs import install_views
 from mindmap.serve import make_server
@@ -22,7 +22,7 @@ def workflow_server(tmp_path, monkeypatch):
     root.mkdir()
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
     ids = []
     for title in ("Revisar el contexto", "Preparar la entrega"):

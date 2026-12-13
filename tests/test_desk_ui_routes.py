@@ -25,7 +25,7 @@ import deskops  # noqa: E402
 from deskops.bootstrap import SLDBBootstrap  # noqa: E402
 from deskops.lifecycle import write_lifecycle_graph  # noqa: E402
 from deskops.operations import DeskopsOperations  # noqa: E402
-from deskops.desk_seed import seed_desk  # noqa: E402
+from deskops.ops.desk_seed import seed_desk  # noqa: E402
 from desk import serve as desk_serve  # noqa: E402
 from desk_receipts import accept_activation_receipts  # noqa: E402
 from deskops_viewdocs import install_views  # noqa: E402
@@ -45,7 +45,7 @@ def _make_desk(root, titles):
     _git(root, 'config', 'user.email', 'test@example.com')
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
     ids = [ops.create_task_bundle({
         'title': title, 'goal': f'Objetivo de {title}', 'scope': 's', 'implementation_path': 'i',

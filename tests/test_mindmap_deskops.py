@@ -12,7 +12,7 @@ from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.models import BoardDoc, TaskDoc
 from deskops.operations import DeskopsOperations
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from desk_receipts import accept_activation_receipts
 from deskops_viewdocs import install_views
 from mindmap import serve
@@ -26,7 +26,7 @@ def make_desk(tmp_path, monkeypatch, *, lifecycle=True):
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
     if lifecycle:
-        write_lifecycle_graph(root)
+        write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
     task = ops.create_task_bundle(dict(title='Revisar contrato real', goal='Comprobar rutas', scope='Desk temporal', implementation_path='Operaciones reales', validation=['pytest'], done_when='Rutas verificadas')).task_id
     if lifecycle:

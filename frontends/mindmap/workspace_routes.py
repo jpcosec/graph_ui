@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 from http.server import BaseHTTPRequestHandler
-import json
 import os
 from pathlib import Path
 import re
@@ -2067,7 +2066,7 @@ class WorkspaceRoutes:
             if pl.raw in seen:
                 continue
             seen.add(pl.raw)
-            line = next((i + 1 for i, l in enumerate(lines) if pl.raw in l), None)
+            line = next((i + 1 for i, text_line in enumerate(lines) if pl.raw in text_line), None)
             entry = {
                 'raw': pl.raw, 'target': pl.target, 'kind': pl.kind, 'predicate': pl.predicate,
                 'line': line, 'anchor': None, 'status': 'roto', 'cause': '', 'open': None,

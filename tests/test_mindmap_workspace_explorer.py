@@ -26,7 +26,7 @@ import pytest
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from mindmap import serve
 from sldb.api.records.extract import extract_sections
 
@@ -79,7 +79,7 @@ def git_init(root: Path) -> None:
 def prepare_store(root: Path) -> DeskopsOperations:
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     return DeskopsOperations(root)
 
 

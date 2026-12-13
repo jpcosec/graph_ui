@@ -31,7 +31,7 @@ import sldb.api as api
 from sldb.api.anchors import record_anchor, write_anchor
 from sldb.code.runtime import available
 from deskops.bootstrap import SLDBBootstrap
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
 from mindmap import serve
@@ -51,7 +51,7 @@ def world(tmp_path):
     (root / '.gitignore').write_text('secrets.env\n', encoding='utf-8')
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
 
     def new(title, **kw):

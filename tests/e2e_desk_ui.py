@@ -24,8 +24,8 @@ from deskops.cli.main import main as deskops_main  # noqa: E402
 from deskops.lifecycle import write_lifecycle_graph  # noqa: E402
 from deskops.operations import DeskopsOperations  # noqa: E402
 from deskops.cli.commands import view as deskops_view  # noqa: E402
-from deskops.runtime.desk_agents import agents_view  # noqa: E402
-from deskops.desk_seed import seed_desk  # noqa: E402
+from deskops.surfaces.view.desk_agents import agents_view  # noqa: E402
+from deskops.ops.desk_seed import seed_desk  # noqa: E402
 from desk import serve as desk_serve  # noqa: E402
 from desk_receipts import accept_activation_receipts  # noqa: E402
 from deskops_viewdocs import install_views  # noqa: E402
@@ -47,7 +47,7 @@ def desk(tmp_path, monkeypatch):
         subprocess.run(['git', *argv], cwd=root, check=True, capture_output=True)
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
 
     def task(title, **extra):

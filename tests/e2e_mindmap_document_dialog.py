@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import expect, sync_playwright
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from mindmap.serve import make_server
 from mindmap.sldb_adapter import SldbAdapter
 
@@ -22,7 +22,7 @@ def editor_server(tmp_path, monkeypatch):
     root.mkdir()
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     monkeypatch.setenv("DESKOPS_ROOT", str(root))
     server = make_server(0, root / ".sldb")
     thread = threading.Thread(target=server.serve_forever, daemon=True)

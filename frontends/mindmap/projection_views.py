@@ -93,7 +93,7 @@ def _notation(store: Path, view: dict[str, Any], nodes: list[dict[str, Any]], ed
     keys = ('glyph', 'shape', 'function', 'keyword', 'label', 'style')
     styled = {n['id']: {k: by_doc[ref].get(k) for k in keys}
               for n in nodes if (ref := f"{n['model']}:{n['name']}") in by_doc}
-    links = {(l['source'], l['target'], l['relation']): l for l in resolved['links']}
+    links = {(link['source'], link['target'], link['relation']): link for link in resolved['links']}
     plain = lambda ref: ref[len(DOCUMENT_PREFIX):] if ref.startswith(DOCUMENT_PREFIX) else ref  # noqa: E731
     keys = ('link', 'draw', 'line', 'color', 'source_end', 'target_end', 'label')
     edge_styles = [{k: link.get(k) for k in keys} if (link := links.get((plain(e['source']), plain(e['target']), e['relation_type']))) else None

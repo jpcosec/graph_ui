@@ -15,7 +15,7 @@ import pytest
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from workspace import serve as ws_serve
 
 
@@ -30,7 +30,7 @@ def parallel_env(tmp_path, monkeypatch):
 
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
 
     src_dir = root / 'src'

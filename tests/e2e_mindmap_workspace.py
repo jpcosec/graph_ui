@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
-from deskops.desk_seed import seed_desk
+from deskops.ops.desk_seed import seed_desk
 from mindmap.serve import make_server
 
 
@@ -38,7 +38,7 @@ def workspace_e2e_server(tmp_path, monkeypatch):
 
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
 
     # Crear archivo de código real
@@ -227,7 +227,7 @@ def reader_e2e_server(tmp_path, monkeypatch):
 
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
 
     (root / 'src').mkdir()
@@ -872,7 +872,7 @@ def _explorer_repo(tmp_path, name):
     (root / '.gitignore').write_text('desk/privado/\n', encoding='utf-8')
     assert SLDBBootstrap().init_local_store(root) == 0
     seed_desk(root)
-    write_lifecycle_graph(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     return root
 
 

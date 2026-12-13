@@ -8,7 +8,7 @@ compiler = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(compiler)
 compile_json = compiler.compile_json
 plan_source = compiler.plan_source
-from sldb.api import load_runtime_documents, resolve_model_ref
+from sldb.api import load_runtime_documents
 
 
 def test_compile_json_generates_models_and_documents(tmp_path):
@@ -24,7 +24,7 @@ def test_compile_json_generates_models_and_documents(tmp_path):
     }
     result = compile_json(spec, store)
     assert result["generated_models"] == ["Board"]
-    docs = load_runtime_documents(store, resolve_model_ref, str(tmp_path))
+    docs = load_runtime_documents(store, str(tmp_path))
     assert [(d.name, d.model_name, d.payload["title"]) for d in docs] == [("main-board", "Board", "Main")]
     assert json.loads((store / "runtime" / "mindmap-view.json").read_text())["positions"]["main-board"]["x"] == 10
 
@@ -119,7 +119,7 @@ def test_compile_json_valid_batch_still_registers_models(tmp_path):
         "documents": [{"id": "main-board", "model": "Board", "payload": {"title": "Main"}}],
     }
     compile_json(spec, store)
-    docs = load_runtime_documents(store, resolve_model_ref, str(tmp_path))
+    docs = load_runtime_documents(store, str(tmp_path))
     assert [d.model_name for d in docs] == ["Board"]
 
 
