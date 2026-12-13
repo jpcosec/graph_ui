@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T04:27:30Z'
+  at: '2026-12-13T04:44:23Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -9,8 +9,7 @@ id: board-graph-ui
 # Affected workspace or domain
 scope: graph_ui
 # List of task-xxx paths
-tasks:
-- desk/tasks/task-el-workspace-marca-selecciones-de-texto-markdown-sobre-su-nodo-cuando-sldb-lo-permita.md
+tasks: []
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -42,5 +41,3 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 ## Task Details
 
 _Generated from the task references above._
-
-- el workspace marca selecciones de texto (Markdown) sobre su nodo cuando sldb lo permita [draft] - Que marcar un párrafo de Markdown en el workspace deje un anclaje sobre su nodo, visible en el inspector con su estado.

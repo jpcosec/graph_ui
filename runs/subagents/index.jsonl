@@ -82,3 +82,4 @@
 {"task_id": "task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-workspace-marca-y-edita-codigo-y-texto-seleccionando-sobre-lo-que-se-ve-con-la-marca-en-el-nodo-d", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-edicion-del-workspace-usa-la-guarda-doc-version-de-apply-batch-y-los-nombres-de-sldb-api", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-el-workspace-marca-selecciones-de-texto-markdown-sobre-su-nodo-cuando-sldb-lo-permita", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
