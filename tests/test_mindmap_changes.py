@@ -163,6 +163,9 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
     assert stale_card['detail']['stale'] == mid_id
     stale_dependents = {d['id']: d['depth'] for d in stale_card['dependents']}
     assert stale_dependents.get('BoardDoc:Board') == 1, stale_card['dependents']
+    # El TaskCodeDoc que depende de él llega aunque el campo nombre el modelo base
+    # (TaskDoc): sldb 6d78b4aa7 reconoce el subtipo en allowed_models.
+    assert stale_dependents.get(top_id) == 1, stale_card['dependents']
 
     anchor_card = _by_source(data['changes'], 'CodeAnchorDoc:watch').get('anchor')
     assert anchor_card is not None, data['changes']
