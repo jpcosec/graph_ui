@@ -680,11 +680,11 @@ def test_reader_edge_focus_marks_only_fields_of_the_open_document(reader_e2e_ser
         from_a = page.locator('li').filter(has=prov_in).filter(has_text=f'TaskCodeDoc:{source_id}')
         expect(from_a).to_have_count(1)
         expect(from_a.locator('[data-testid="rel-prov-in"]')).to_contain_text(f'{source_id}.depends_on')
-        # las entrantes del Board (Board.tasks y task_summaries nombran a B) son referencias
-        # reales: se muestran con su dueño BoardDoc:Board, nunca como 'este documento'
-        from_board = prov_in.filter(has_text='BoardDoc:Board.')
-        expect(from_board.first).to_be_visible()
-        for text in from_board.all_inner_texts():
+        # deskops ya no mantiene Board.tasks (lista legada vacía; el Board se calcula
+        # de los archivos en desk/tasks/), así que ya no hay arista Board->B en el store
+        # sembrado: ninguna procedencia entrante se presenta como 'este documento'.
+        expect(prov_in.first).to_be_visible()
+        for text in prov_in.all_inner_texts():
             assert 'este documento' not in text, text
         # A (origen): la misma arista si resalta sus dos campos
         page.goto(f"{url}/workspace/node?id=TaskCodeDoc:{source_id}&tab=graph")
