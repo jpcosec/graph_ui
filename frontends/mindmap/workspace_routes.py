@@ -1523,19 +1523,12 @@ class WorkspaceRoutes:
             return {'ok': False, 'anchors': [], 'coverage': [], 'error': str(exc)}
 
     @staticmethod
-    def _text_ref_parts(ref: str) -> tuple[str, str] | None:
-        """`(fuente, sección)` de una ref de texto `<ruta>#<sección>`, o None.
+    def _anchor_ref_parts(ref: str) -> tuple[str, str] | None:
+        """`(fuente, nodo)` de una ref de ancla de código o de texto, con `sldb.api.parse_anchor_ref`."""
+        from sldb.api import parse_anchor_ref
 
-        Local a propósito: `parse_text_ref` no es API pública de sldb (solo
-        `sldb.api.anchors` sin submódulos) y aquí solo hace falta la fuente
-        para leerla tras las guardias; quien juzga la ref es `anchor_status`.
-        Una ruta de código (sufijo de símbolo) o con traversal no es ref de texto."""
-        if not isinstance(ref, str) or ref.startswith('code:') or '#' not in ref:
-            return None
-        path, _, title = ref.partition('#')
-        if not path or path.startswith('/') or '..' in path.split('/'):
-            return None
-        return path, title.strip()
+        parsed = parse_anchor_ref(ref) if isinstance(ref, str) else None
+        return (parsed['source'], parsed['node']) if parsed else None
 
     def _all_anchor_reports(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Todos los ``CodeAnchorDoc`` indexados con su estado, leídos tras las guardias.
@@ -1543,8 +1536,6 @@ class WorkspaceRoutes:
         Cada ancla se lee solo tras ``_read_authorized`` y su fuente solo tras las
         guardias de ``_anchor_report``; un ancla no autorizada se omite, nunca se abre.
         """
-        from sldb.api.anchors import parse_code_ref
-
         models: dict[str, Any] = {}
         all_anchors: list[dict[str, Any]] = []
         for entry in entries:
@@ -1555,7 +1546,7 @@ class WorkspaceRoutes:
             except Exception:
                 continue
             ref = str(anchor_payload.get('ref', ''))
-            parsed = parse_code_ref(ref) or self._text_ref_parts(ref)
+            parsed = self._anchor_ref_parts(ref)
             source, symbol = parsed if parsed is not None else (ref, '')
             report = self._anchor_report(entry['name'], ref, anchor_payload)
             all_anchors.append({**report, 'source': source, 'symbol': symbol})
@@ -1694,13 +1685,13 @@ class WorkspaceRoutes:
         sin abrirla. Una ref mal formada la resuelve ``anchor_status`` como
         ``invalid`` sin leer ninguna fuente.
         """
-        from sldb.api.anchors import anchor_status, parse_code_ref
+        from sldb.api.anchors import anchor_status
 
         def unavailable(detail: str) -> dict[str, Any]:
             return {'document': name, 'ref': ref, 'state': 'unavailable', 'level': 'error',
                     'changed': [], 'to': None, 'candidates': [], 'detail': detail}
 
-        parsed = parse_code_ref(ref) or self._text_ref_parts(ref)
+        parsed = self._anchor_ref_parts(ref)
         if parsed is None:
             return anchor_status(payload, '', name).as_dict()
         if self.repo_root is None:
