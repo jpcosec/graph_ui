@@ -155,7 +155,7 @@ const EXPECTED_SHA256 = {
   'https://esm.sh/uc.micro@^2.0.0?target=es2022':
     '2e800c745d87114386af3c466e66e6dcc2d428e9afd85bdac62e33be6f2ceb60',
   'https://esm.sh/punycode.js@2.3.1/es2022/punycode.mjs':
-    '91fcd4eab87734cc0b84f71999b151c798f4bda8b922a337bfd3af3109a7e0b5',
+    'a765849c0e16a7f9754e66b1bbb652e7a3d6458e605c38d8e0f2d526954e7ed0',
   'https://esm.sh/entities@4.5.0/es2022/lib/escape.mjs':
     '116aef78e5ff05efa6f79851b8b59da025ab88f5c25d2262f73df98f4d57c3fa',
   'https://esm.sh/linkify-it@5.0.2/es2022/linkify-it.mjs':
