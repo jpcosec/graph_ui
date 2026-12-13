@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T08:04:00Z'
+  at: '2026-12-13T08:39:53Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -10,7 +10,6 @@ id: board-graph-ui
 scope: graph_ui
 # List of task-xxx paths
 tasks:
-- desk/tasks/task-el-layout-de-notacion-vuelve-a-no-pasar-de-56-corridas-de-elk-en-la-actividad-de-13-nodos-con-los-ca.md
 - desk/tasks/task-el-import-map-fija-la-version-de-build-de-esm-sh-para-que-los-modulos-no-cambien-de-contenido-bajo-l.md
 # List of pill-xxx paths
 pills: []
@@ -44,5 +43,4 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 
 _Generated from the task references above._
 
-- el layout de notación vuelve a no pasar de 56 corridas de ELK en la actividad de 13 nodos con los candidatos ordered [draft] - Volver a ≤56 corridas sin perder lo que arreglaron fbe07e7 y 94d4a2c (cadena en una columna, sin rodeos).
 - el import map fija la versión de build de esm.sh para que los módulos no cambien de contenido bajo la misma versión [draft] - Que el import map de frontends/mindmap/index.html use URLs de esm.sh con build fijado (p. ej. ?pin=v<N> o la ruta /v<N>/ que documenta esm.sh) y que la tabla de sha256 de la prueba quede estable.
