@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T13:30:04Z'
+  at: '2026-12-13T13:38:07Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -11,6 +11,7 @@ scope: graph_ui
 # List of task-xxx paths
 tasks:
 - desk/tasks/task-la-suite-python-de-graph-ui-pasa-sin-los-fallos-que-arrastra-y-ruff-queda-limpio-en-frontends.md
+- desk/tasks/task-las-funciones-de-graph-ui-con-complejidad-ciclomatica-mayor-a-25-se-parten-sin-cambiar-su-comportami.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -44,3 +45,4 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 _Generated from the task references above._
 
 - la suite Python de graph_ui pasa sin los fallos que arrastra y ruff queda limpio en frontends [draft] - Que la suite Python completa de graph_ui pase (o que cada fallo restante tenga causa escrita y nota o tarea), y ruff limpio en frontends.
+- las funciones de graph_ui con complejidad ciclomática mayor a 25 se parten sin cambiar su comportamiento [draft] - Que lizard -C 25 -w frontends/mindmap -x '*/vendor/*' no marque ninguna función, sin cambiar comportamiento.
