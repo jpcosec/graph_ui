@@ -702,11 +702,10 @@ class WorkspaceRoutes:
     def workspace_mark_selection(self, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         """POST /api/workspace/mark {path, selection, claim, name?, anchor_path?, tags?}.
 
-        Ancla la afirmación (`claim`) sobre el nodo del AST que contiene la
-        selección, con su cita y su anotación W3C, y responde el CodeAnchorDoc
-        escrito con su estado. Una selección de texto (Markdown) resuelve a su
-        sección pero sldb no la ancla como código: se responde 422 con lo
-        resuelto, sin inventar un formato propio de anclaje."""
+        Ancla la afirmación (`claim`) sobre el nodo que contiene la selección
+        —un símbolo de código o una sección de texto/Markdown, según resuelva
+        sldb (``record_anchor_from_selection``)— con su cita y su anotación
+        W3C, y responde el CodeAnchorDoc escrito con su estado."""
         _rel, rel, data, selection = self._selection_source(body)
         claim = body.get('claim')
         if not isinstance(claim, str) or not claim.strip():
@@ -717,28 +716,19 @@ class WorkspaceRoutes:
         tags = body.get('tags')
         if tags is not None and (not isinstance(tags, list) or not all(isinstance(t, str) and t for t in tags)):
             raise WorkspaceError('tags debe ser una lista de textos.', 400)
-        from sldb.api import record_anchor_from_selection, resolve_selection
+        from sldb.api import record_anchor_from_selection
         from sldb.api.anchors import anchor_status, write_anchor
         try:
             block = record_anchor_from_selection(self.repo_root, rel, selection)
         except ValueError as exc:
-            if 'not a code symbol' in str(exc):
-                try:
-                    resolved = resolve_selection(self.repo_root, rel, selection)
-                except Exception:  # noqa: BLE001 - lo resuelto es solo contexto del rechazo
-                    resolved = None
-                return {
-                    'ok': False, 'estado': 'seleccion_no_anclable',
-                    'error': f'{exc} El texto resuelve a una sección, pero sldb ancla código sobre nodos del AST; no se inventa otro formato.',
-                    'resolved': resolved,
-                }, 422
             raise WorkspaceError(str(exc), 400) from exc
         except FileNotFoundError as exc:
             raise WorkspaceError(str(exc), 400) from exc
         if tags:
             block = {**block, 'tags': list(tags)}
         anchor_name = (name or '').strip() or None
-        target = self._anchor_target(rel, body, anchor_name or re.sub(r'[^A-Za-z0-9_-]+', '-', block['ref'].partition('::')[2] or rel).strip('-') or 'ancla')
+        _ref_tail = block['ref'].partition('::')[2] or block['ref'].partition('#')[2]
+        target = self._anchor_target(rel, body, anchor_name or re.sub(r'[^A-Za-z0-9_-]+', '-', _ref_tail or rel).strip('-') or 'ancla')
         import contextlib
         adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
         lock = getattr(adapter, 'lock', None) if adapter is not None else None
@@ -1487,7 +1477,7 @@ class WorkspaceRoutes:
         }
 
     def _build_anchors_projection(self, canon_id: str, payload: dict[str, Any], doc: Any) -> dict[str, Any]:
-        """Anclajes de código que cubren el documento, con estado y cobertura por fuente.
+        """Anclajes (de código o de texto) que cubren el documento, con estado y cobertura por fuente.
 
         Solo lectura, por la API pública de anclajes de sldb (``sldb.api.anchors``):
         ``anchors_covering`` dice qué ``CodeAnchorDoc`` cubren el documento leyendo
@@ -1532,6 +1522,21 @@ class WorkspaceRoutes:
         except Exception as exc:
             return {'ok': False, 'anchors': [], 'coverage': [], 'error': str(exc)}
 
+    @staticmethod
+    def _text_ref_parts(ref: str) -> tuple[str, str] | None:
+        """`(fuente, sección)` de una ref de texto `<ruta>#<sección>`, o None.
+
+        Local a propósito: `parse_text_ref` no es API pública de sldb (solo
+        `sldb.api.anchors` sin submódulos) y aquí solo hace falta la fuente
+        para leerla tras las guardias; quien juzga la ref es `anchor_status`.
+        Una ruta de código (sufijo de símbolo) o con traversal no es ref de texto."""
+        if not isinstance(ref, str) or ref.startswith('code:') or '#' not in ref:
+            return None
+        path, _, title = ref.partition('#')
+        if not path or path.startswith('/') or '..' in path.split('/'):
+            return None
+        return path, title.strip()
+
     def _all_anchor_reports(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Todos los ``CodeAnchorDoc`` indexados con su estado, leídos tras las guardias.
 
@@ -1550,7 +1555,7 @@ class WorkspaceRoutes:
             except Exception:
                 continue
             ref = str(anchor_payload.get('ref', ''))
-            parsed = parse_code_ref(ref)
+            parsed = parse_code_ref(ref) or self._text_ref_parts(ref)
             source, symbol = parsed if parsed is not None else (ref, '')
             report = self._anchor_report(entry['name'], ref, anchor_payload)
             all_anchors.append({**report, 'source': source, 'symbol': symbol})
@@ -1695,7 +1700,7 @@ class WorkspaceRoutes:
             return {'document': name, 'ref': ref, 'state': 'unavailable', 'level': 'error',
                     'changed': [], 'to': None, 'candidates': [], 'detail': detail}
 
-        parsed = parse_code_ref(ref)
+        parsed = parse_code_ref(ref) or self._text_ref_parts(ref)
         if parsed is None:
             return anchor_status(payload, '', name).as_dict()
         if self.repo_root is None:

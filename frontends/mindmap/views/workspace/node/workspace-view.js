@@ -1435,13 +1435,13 @@ function WorkspaceView() {
           </section>
 
           <section className="workspace-sidebar-section" data-testid="anchors-section">
-            <h3>Anclajes de código (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : anchorsInfo.total)})</h3>
+            <h3>Anclajes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : anchorsInfo.total)})</h3>
             ${unmodeled ? html`
               <p className="workspace-empty">No aplica: el documento no está en el store.</p>
             ` : nodeLoading ? html`
               <p className="workspace-empty" data-testid="panel-loading" data-panel="anchors">Cargando anclajes…</p>
             ` : nodeData?.anchors?.ok === false ? html`
-              <div className="workspace-alert" role="status">No se pudieron leer los anclajes de código: ${nodeData.anchors.error || 'error desconocido'}</div>
+              <div className="workspace-alert" role="status">No se pudieron leer los anclajes: ${nodeData.anchors.error || 'error desconocido'}</div>
             ` : anchorsInfo.total ? html`
               ${anchorsInfo.alerts ? html`<div className="workspace-alert" role="status" data-testid="anchors-alert">⚠ ${anchorsInfo.alerts} anclaje(s) no intacto(s) (${anchorsInfo.alertStates.join(', ')}): la fuente se movió respecto de lo anclado; es una alerta, no un error.</div>` : ''}
               <ul className="workspace-rel-list">
@@ -1460,7 +1460,7 @@ function WorkspaceView() {
                   ${formatAnchorCoverage(nodeData.anchors.coverage).map((line, idx) => html`<li key=${idx} data-testid="anchor-coverage"><code>${line}</code></li>`)}
                 </ul>
               ` : ''}
-            ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes de código.</p>`}
+            ` : html`<p className="workspace-empty" data-testid="anchors-empty">Sin anclajes.</p>`}
           </section>
 
           <section className="workspace-sidebar-section" data-testid="integrity-section">

@@ -5,9 +5,10 @@ secciones. Resolver una selección de código da ``code:src/x.py::free`` con su 
 su anotación W3C; marcarla escribe el ``CodeAnchorDoc`` (vía ``sldb.api``) y el
 inspector lo muestra ``intact``. Editar la función lo deja ``changed`` y regrabar la
 misma selección (mismo ``anchor_path``) lo deja ``intact`` con la cita nueva. Una
-selección de texto resuelve a su sección Markdown, pero sldb no la ancla como
-código: el marcado responde 422 con lo resuelto y no escribe nada (sin formato
-propio). Las guardias del workspace corren antes de que sldb lea el archivo.
+selección de texto (Markdown) ancla igual sobre su sección (``<ruta>#<sección>``,
+vía sldb): queda ``intact`` en el inspector, editar el párrafo lo deja
+``changed`` (también en la vista Changes) y regrabarlo lo deja ``intact``. Las
+guardias del workspace corren antes de que sldb lea el archivo.
 """
 import json
 import subprocess
@@ -171,19 +172,56 @@ def test_edit_marks_changed_and_rerecording_the_selection_restores_intact(world,
     assert payload['annotation']['target']['selector'][0]['exact'] == 'return a + 1'
 
 
-def test_mark_markdown_resolves_to_section_but_writes_no_anchor(world, server):
-    _root, _store = world
+def test_mark_markdown_anchors_its_section_intact_changed_and_rerecorded(world, server):
+    root, _store = world
     status, data = post(server, '/api/workspace/mark', {
         'path': 'docs/page.md', 'selection': _sel(MARKDOWN, 'Texto alpha'),
-        'claim': 'alpha dice algo', 'name': 'alpha-a',
+        'claim': 'alpha dice algo', 'name': 'alpha-a', 'tags': ['layer.interface.panel'],
     })
-    assert status == 422, data
-    assert data['ok'] is False and data['estado'] == 'seleccion_no_anclable'
-    assert data['resolved']['ref'] == 'docs/page.md#Alpha'
-    # Sin ancla escrita: el inspector del padre sigue vacío.
+    assert status == 200, data
+    assert data['name'] == 'alpha-a' and data['ref'] == 'docs/page.md#Alpha'
+    assert data['state'] == 'intact' and data['quote'] == 'Texto alpha'
+    assert data['annotation']['target']['source'] == 'docs/page.md'
+    anchor_path = data['path']
+
+    # El inspector lo muestra intacto sobre su sección, directo y por el tag padre.
+    status, node = get(server, '/api/workspace/node?id=CodeAnchorDoc:alpha-a&depth=1')
+    assert status == 200, node
+    anchors = node['projections']['anchors']['anchors']
+    assert [(a['document'], a['ref'], a['source'], a['state'], a['via']) for a in anchors] == [
+        ('alpha-a', 'docs/page.md#Alpha', 'docs/page.md', 'intact', 'direct')]
+    assert node['projections']['anchors']['coverage'] == [
+        {'source': 'docs/page.md', 'total': 1, 'by_state': {'intact': 1}}]
     status, parent = get(server, '/api/workspace/node?id=Note:parent&depth=1')
     assert status == 200, parent
-    assert parent['projections']['anchors']['anchors'] == []
+    assert [(a['document'], a['state']) for a in parent['projections']['anchors']['anchors']] == [('alpha-a', 'intact')]
+
+    # Editar el párrafo lo deja changed en el inspector y en la vista Changes.
+    edited = MARKDOWN.replace('Texto alpha aquí.', 'Texto alpha editado.')
+    (root / 'docs' / 'page.md').write_text(edited, encoding='utf-8')
+    status, node = get(server, '/api/workspace/node?id=CodeAnchorDoc:alpha-a&depth=1')
+    assert status == 200, node
+    [anchor] = node['projections']['anchors']['anchors']
+    assert anchor['state'] == 'changed' and anchor['changed'] == ['body']
+    status, changes = get(server, '/api/workspace/changes?id=CodeAnchorDoc:alpha-a')
+    assert status == 200, changes
+    [card] = [c for c in changes['changes'] if c['source'] == 'anchor']
+    assert card['document'] == 'CodeAnchorDoc:alpha-a'
+    assert card['detail']['ref'] == 'docs/page.md#Alpha' and card['detail']['state'] == 'changed'
+
+    # Regrabar la misma selección (mismo anchor_path) lo deja intact con la cita nueva.
+    status, data = post(server, '/api/workspace/mark', {
+        'path': 'docs/page.md', 'selection': _sel(edited, 'Texto alpha editado'),
+        'claim': 'alpha dice algo', 'name': 'alpha-a', 'anchor_path': anchor_path,
+    })
+    assert status == 200, data
+    assert data['state'] == 'intact' and data['quote'] == 'Texto alpha editado'
+    status, node = get(server, '/api/workspace/node?id=CodeAnchorDoc:alpha-a&depth=1')
+    assert status == 200, node
+    [anchor] = node['projections']['anchors']['anchors']
+    assert anchor['state'] == 'intact'
+    payload = node['projections']['document']['payload']
+    assert payload['selection']['quote'] == 'Texto alpha editado'
 
 
 def test_guards_and_validation_run_before_anything(world, server):
