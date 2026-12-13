@@ -469,9 +469,6 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-las-ultimas-tres-e2e-rojas-de-graph-ui-pasan-en-master.md
 - model: TaskDebugDoc
   paths:
   - desk/tasks/task-la-suite-python-completa-de-graph-ui-pasa-entera-en-master-sin-contaminacion-entre-pruebas.md
