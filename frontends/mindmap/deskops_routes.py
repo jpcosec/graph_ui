@@ -153,7 +153,11 @@ class DeskRoutes:
         ops = self.operations()
         board = doc_access.read_doc(self.root / 'desk/tasks/Board.md', BoardDoc)
         entries, errors = [], []
-        for ref in board.get('tasks') or []:
+        # Deskops ya no mantiene la lista en el BoardDoc: una tarea se enruta por
+        # existir como archivo task-*.md bajo desk/tasks/ (board_task_refs conserva
+        # el orden legacy de las supervivientes y descarta las referencias muertas).
+        refs = doc_access.board_task_refs(self.root) if hasattr(doc_access, 'board_task_refs') else (board.get('tasks') or [])
+        for ref in refs:
             try:
                 path = (self.root / ref).resolve()
                 if not path.is_relative_to(self.root) or not path.is_relative_to((self.root / 'desk/tasks').resolve()) or path.suffix != '.md' or path.name == 'Board.md':

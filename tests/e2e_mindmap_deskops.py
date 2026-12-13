@@ -5,10 +5,8 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
-from deskops import doc_access
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
-from deskops.models import BoardDoc
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from desk_receipts import accept_activation_receipts
@@ -59,13 +57,21 @@ def _screenshot(page, name):
 def test_workflow_board_context_filters_advance_and_real_empty_error(workflow_server):
     url, ops, ids = workflow_server
     with sync_playwright() as pw:
-        expect.set_options(timeout=30000)
+        # El primer detalle paga el arranque de `sldb serve` y las vistas del desk:
+        # bajo carga del barrido completo supera los 30s de defecto.
+        expect.set_options(timeout=90000)
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 1000})
         errors = []
         page.on("pageerror", lambda error: (errors.append(str(error)), print("Browser error:", error)))
         page.goto(url + "/workflow/deskops")
         expect(page.locator(".desk-task")).to_have_count(2)
+        # El Board computado ordena por ruta (task-preparar… < task-revisar…): la
+        # selección inicial es la primera por ruta, no la primera creada. Se espera
+        # ese detalle antes de cambiar: si no, el segundo detalle queda en cola
+        # tras el lock serializado del servidor y vence la espera.
+        expect(page.locator(".desk-detail h2")).to_have_text("Preparar la entrega")
+        page.locator(".desk-task").filter(has_text="Revisar el contexto").click()
         expect(page.locator(".desk-detail h2")).to_have_text("Revisar el contexto")
         expect(page.locator(".desk-overview p")).to_be_visible()
         expect(page.locator(".desk-meta code")).to_be_visible()
@@ -102,23 +108,32 @@ def test_workflow_board_context_filters_advance_and_real_empty_error(workflow_se
         page.set_viewport_size({"width": 390, "height": 844})
         page.evaluate("localStorage.setItem('kb-skin', 'dark')")
         page.reload()
+        # Tras recargar la selección vuelve a la primera por ruta: se espera ese
+        # detalle y recién entonces se reselecciona la tarea avanzada.
+        expect(page.locator(".desk-detail h2")).to_have_text("Preparar la entrega")
+        page.locator(".desk-task").filter(has_text="Revisar el contexto").click()
         expect(page.locator(".desk-detail h2")).to_have_text("Revisar el contexto")
         expect(page.locator("html")).to_have_attribute("data-skin", "dark")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         _screenshot(page, "deskops-mobile.png")
 
-        # Change the actual disposable Board through the document operations layer.
-        board_path = ops.root / "desk/tasks/Board.md"
-        board = doc_access.read_doc(board_path, BoardDoc)
-        board["tasks"] = []
-        doc_access.write_doc(ops.root, board_path, BoardDoc, board)
+        # Deskops computa el Board desde los archivos task-*.md de desk/tasks/
+        # (board_task_refs): la lista legacy del BoardDoc ya no enruta ni desenruta
+        # nada. Un Board vacío real exige sacar los archivos del patrón; siguen en
+        # disco con otro nombre.
+        hidden = []
+        for ident in ids:
+            source = ops.root / "desk/tasks" / f"{ident}.md"
+            target = ops.root / "desk/tasks" / f"{ident}.md.hidden"
+            source.rename(target)
+            hidden.append(target)
         page.get_by_role("button", name="Actualizar", exact=True).click()
         expect(page.get_by_text("Este Board todavía no tiene tareas enrutadas.")).to_be_visible()
         expect(page.locator(".desk-task")).to_have_count(0)
-        # Existing files are now unrouted and must remain absent from the board.
-        assert all((ops.root / "desk/tasks" / f"{ident}.md").exists() for ident in ids)
-        board["tasks"] = ["desk/tasks/task-does-not-exist.md"]
-        doc_access.write_doc(ops.root, board_path, BoardDoc, board)
+        assert all(path.exists() for path in hidden)
+        # Una referencia computable pero inválida (un task-*.md que no lee como
+        # TaskDoc) sí es el error real que la vista debe mostrar.
+        (ops.root / "desk/tasks/task-does-not-exist.md").write_text("# Roto\n\nsin frontmatter\n")
         page.get_by_role("button", name="Actualizar", exact=True).click()
         expect(page.get_by_role("alert")).to_contain_text("task-does-not-exist.md")
         expect(page.get_by_text("Este Board todavía no tiene tareas enrutadas.")).to_have_count(0)

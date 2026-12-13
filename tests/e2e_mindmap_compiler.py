@@ -60,11 +60,13 @@ def test_compiler_dialog_import_and_roundtrip():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(f"http://127.0.0.1:{PORT}/")
-            page.wait_for_selector(".state", timeout=10000)  # KB vacía
+            # .state también cubre la pantalla de carga: se espera la KB vacía ya lista,
+            # no el placeholder, o el clic pelea con la carga bajo el barrido completo.
+            page.wait_for_selector('.state:has-text("Tu KB está vacía")', timeout=30000)
 
             # --- Importar JSON: validar → plan → aplicar ---
             page.get_by_role("button", name="Importar JSON").click()
-            page.wait_for_selector("dialog.compiler-dialog", timeout=5000)
+            page.wait_for_selector("dialog.compiler-dialog", timeout=30000)
             page.locator("dialog.compiler-dialog textarea").fill(json.dumps(source))
             page.get_by_role("button", name="Validar").click()
             page.wait_for_selector("dialog.compiler-dialog .compiler-report", timeout=15000)

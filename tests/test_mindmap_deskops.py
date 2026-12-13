@@ -94,13 +94,24 @@ def test_board_routing_errors_empty_and_orphans(desk, server):
     status, board = http(server, '/api/desk/board')
     assert status == 200 and board['root'] == str(root)
     assert [t['id'] for t in board['tasks']] == [ident]
+    # Deskops computa el Board desde los archivos task-*.md (board_task_refs): la
+    # lista legacy del BoardDoc ya no enruta; una referencia muerta se descarta.
     edit_board(root, ops, ['desk/tasks/missing.md', '../outside.md'])
     status, board = http(server, '/api/desk/board')
-    assert status == 200 and not board['tasks'] and len(board['errors']) == 2
-    assert http(server, '/api/desk/task?id='+ident)[0] == 404
-    edit_board(root, ops, [])
+    assert status == 200 and [t['id'] for t in board['tasks']] == [ident] and board['errors'] == []
+    assert http(server, '/api/desk/task?id='+ident)[0] == 200
+    # El error real es un archivo computable que no lee como TaskDoc.
+    broken = root / 'desk/tasks/task-roto.md'
+    broken.write_text('# Roto\n\nsin frontmatter\n')
+    status, board = http(server, '/api/desk/board')
+    assert [t['id'] for t in board['tasks']] == [ident]
+    assert len(board['errors']) == 1 and 'task-roto.md' in board['errors'][0]['reference']
+    broken.unlink()
+    # Vacío real: sin archivos task-*.md no hay tareas ruteadas.
+    (root / f'desk/tasks/{ident}.md').rename(root / f'desk/tasks/{ident}.md.hidden')
     assert http(server, '/api/desk/board')[1]['errors'] == []
     assert http(server, '/api/desk/board')[1]['tasks'] == []
+    assert http(server, '/api/desk/task?id='+ident)[0] == 404
 
 
 def test_real_advance_stale_origin_and_types(desk, server):
@@ -156,9 +167,10 @@ def test_blocked_and_missing_lifecycle(desk, server, tmp_path, monkeypatch):
 
 def test_duplicate_routes_and_configuration(desk, server):
     root, ops, ident = desk
+    # La lista legacy duplicada ya no manda: el Board computado deduplica por archivo.
     edit_board(root, ops, [f'desk/tasks/{ident}.md'] * 2)
-    assert not http(server, '/api/desk/board')[1]['tasks']
-    assert http(server, '/api/desk/task?id='+ident)[0] == 404
+    assert [t['id'] for t in http(server, '/api/desk/board')[1]['tasks']] == [ident]
+    assert http(server, '/api/desk/task?id='+ident)[0] == 200
     assert configured_routes(root / '.sldb', 'local', None).root == root
     assert 'remote' in configured_routes(None, 'remote', None).error
     assert 'absoluta' in configured_routes(None, 'remote', 'relative').error
@@ -175,11 +187,13 @@ def test_terminal_cannot_close_and_path_escape(desk, server, tmp_path):
     assert ops.show_task(ident)[0].current_node == 'ritual-closeout'
     external = tmp_path / 'external.md'
     external.write_bytes(path.read_bytes())
-    link = root / 'desk/tasks/escape.md'
+    # Un task-* que es un enlace fuera del desk no se enruta: el Board computado
+    # resuelve el destino y lo descarta, y la tarea real sigue ruteada.
+    link = root / 'desk/tasks/task-escape.md'
     link.symlink_to(external)
-    edit_board(root, ops, ['desk/tasks/escape.md'])
+    edit_board(root, ops, ['desk/tasks/task-escape.md'])
     board = http(server, '/api/desk/board')[1]
-    assert not board['tasks'] and board['errors']
+    assert [t['id'] for t in board['tasks']] == [ident] and board['errors'] == []
 
 
 def test_remote_without_root_is_explicit_http_error(monkeypatch):

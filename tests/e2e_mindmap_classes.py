@@ -89,7 +89,8 @@ def test_class_editor_add_field_validate_and_promote():
             row.locator('input[placeholder="default"]').fill("normal")
             row.locator('input[placeholder="description"]').fill("Prioridad")
             row.get_by_role("button", name="+", exact=True).click()
-            expect(report).to_contain_text("Added field draft", timeout=30000)
+            # El alta responde el shape estructurado, no un texto libre.
+            expect(report).to_contain_text('"field_name": "priority"', timeout=30000)
             expect(promote).to_be_disabled()  # el draft cambió: hay que validar
 
             page.get_by_role("button", name="Validar draft").click()
