@@ -1,16 +1,15 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T08:18:00Z'
+  at: '2026-12-13T12:26:33Z'
   authority: generated
   via: save_document_payload
 id: task-el-import-map-fija-la-version-de-build-de-esm-sh-para-que-los-modulos-no-cambien-de-contenido-bajo-l
 status: draft
-summary: 'Intento ember/esm-pin (1742eed) NO integrado: ?pin=v135 solo fija build
-  legacy para react/react-dom/htm; para el cierre de markdown-it (donde cambió punycode)
-  esm.sh cae al build actual, y además el producto pasaría a cargar react legacy v135.
-  Opciones a decidir: ruta profunda /v135/ (cierre de 15 a 77 módulos) o servir markdown-it
-  desde node_modules local como elkjs (hoy fuera de alcance).'
+summary: 'Decidido (coordinación, siguiendo el precedente de frontends/mindmap/vendor/elk.bundled.js):
+  markdown-it se vendoriza como un solo ESM en frontends/mindmap/vendor/ y el import
+  map apunta ahí; la prueba del lector lo importa local, sin red ni tabla de sha256.
+  El intento ?pin=v135 (1742eed) quedó descartado.'
 tags: []
 current_node: ritual-execution
 history: []
