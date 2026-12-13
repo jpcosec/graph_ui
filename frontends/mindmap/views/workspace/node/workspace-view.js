@@ -506,7 +506,7 @@ function DocumentPane({activeTab,source,modeled,unmodeled,nodeData,revisionMisma
 }
 function OutlineRow({sec,focus,setFocus}) {
   return html`
-                          <li key=${i} className=${sectionHighlighted(sec, focus) ? 'is-focused' : ''} style=${{marginLeft: `${Math.max(0, (sec.level || 1) - 1) * 14}px`}}>
+                          <li className=${sectionHighlighted(sec, focus) ? 'is-focused' : ''} style=${{marginLeft: `${Math.max(0, (sec.level || 1) - 1) * 14}px`}}>
                             <button type="button" className="workspace-ir-focus-btn" data-testid="section-focus" onClick=${() => setFocus(sectionFocus(sec))}>${sec.title}</button>
                             <small className="workspace-badge">L${sec.line_start}-${sec.line_end}</small>
                           </li>
@@ -515,7 +515,7 @@ function OutlineRow({sec,focus,setFocus}) {
 function IrFieldRow({f,focus,graphEdges,openDocId,modeled,fieldDrafts,setFieldDrafts,editBusy,saveField}) {
   return html`
                         <div
-                          key=${i}
+                          
                           className=${'workspace-payload-field' + (fieldHighlighted(f.field_path, focus, graphEdges, openDocId) ? ' is-focused' : '')}
                           data-field-path=${f.field_path}
                         >
@@ -715,7 +715,7 @@ function CodePane({source,activeTab,unmodeled,nodeData,nodeError,revisionMismatc
                       docId=${openDocId}
                       onFocus=${setFocus}
                       range=${ranges[referenceKey(file)] || null}
-                      onRange=${handleRange}
+                      onRange=${onRange}
                       onOpenPath=${onOpenPath}
                       onMarkSelect=${onMarkSelect}
                     />
@@ -751,7 +751,7 @@ function ChangesPane({source,activeTab,changesData,changesError,changesLoading,o
 
 function OutgoingRow({rel,openDocId,editBusy,onSelect,onRemove}) {
   return html`
-                  <li key=${idx}>
+                  <li >
                     <button
                       className="workspace-rel-item-btn"
                       onClick=${() => onSelect(rel.target)}
@@ -766,7 +766,7 @@ function OutgoingRow({rel,openDocId,editBusy,onSelect,onRemove}) {
 }
 function IncomingRow({rel,openDocId,onSelect}) {
   return html`
-                  <li key=${idx}>
+                  <li >
                     <button
                       className="workspace-rel-item-btn"
                       onClick=${() => onSelect(rel.source)}
@@ -780,7 +780,7 @@ function IncomingRow({rel,openDocId,onSelect}) {
 }
 function LinkRow({l,handleOpenLink}) {
   return html`
-                  <li key=${idx} data-status=${l.status} data-testid="link-item">
+                  <li data-status=${l.status} data-testid="link-item">
                     ${l.status === 'ok' && l.open ? html`
                       <button className="workspace-rel-item-btn" onClick=${() => handleOpenLink(l)}>
                         <span className="workspace-edge-rel">→</span>
@@ -796,7 +796,7 @@ function LinkRow({l,handleOpenLink}) {
 function AnchorRow({a:anchor,prepareRerecord}) {
   const a = anchor;
   return html`
-                  <li key=${idx} data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
+                  <li data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
                     <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
                     <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
                     <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
@@ -1548,7 +1548,7 @@ function WorkspaceView() {
 
   return html`
     <div className="workspace-view">
-      <${WorkspaceHeader} headerTitle=${headerTitle} searchQuery=${searchQuery} setSearchQuery=${setSearchQuery} modelFilter=${modelFilter} setModelFilter=${setModelFilter} availableModels=${availableModels} selectValue=${selectValue} target=${target} filteredNodes=${filteredNodes} onSelectNode=${handleSelectNode} onDepthChange=${handleDepthChange} loading=${loading} setReloadCount=${setReloadCount}/>
+      <${WorkspaceHeader} headerTitle=${headerTitle} searchQuery=${searchQuery} setSearchQuery=${setSearchQuery} modelFilter=${modelFilter} setModelFilter=${setModelFilter} availableModels=${availableModels} selectValue=${selectValue} target=${target} filteredNodes=${filteredNodes} depth=${depth} onSelectNode=${handleSelectNode} onDepthChange=${handleDepthChange} loading=${loading} setReloadCount=${setReloadCount}/>
 
       <${WorkspaceTabs} activeTab=${activeTab} onTabChange=${handleTabChange}/>
 
