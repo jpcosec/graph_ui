@@ -75,14 +75,7 @@ def dispatch(method: str, route: str, query: dict[str, list[str]], body: dict[st
     body = body or {}
     try:
         store = _store(default_store, body.get('store') or params.get('store'))
-        if method == 'GET' and route == '/api/views':
-            return {'views': list_views(store)}, 200
-        if route == '/api/views/evaluate':
-            view = _view_payload(store, body if method == 'POST' else {'view': params.get('view')})
-            return {'ok': True, 'store': str(store), **evaluate_view(store, view)}, 200
-        if method == 'POST' and route == '/api/views/save':
-            return save_view(store, body), 200
-        return {'ok': False, 'error': 'Ruta desconocida.'}, 404
+        return _dispatch_inner(method, route, params, body, store)
     except RouteError as exc:
         return {'ok': False, 'error': str(exc)}, exc.status
     except ViewError as exc:
@@ -93,3 +86,14 @@ def dispatch(method: str, route: str, query: dict[str, list[str]], body: dict[st
         if 'store not prepared' in str(exc):
             return {'ok': False, 'error': str(exc), 'estado': STORE_NO_PREPARADO}, 503
         raise
+
+
+def _dispatch_inner(method, route, params, body, store):
+    if method == 'GET' and route == '/api/views':
+        return {'views': list_views(store)}, 200
+    if route == '/api/views/evaluate':
+        view = _view_payload(store, body if method == 'POST' else {'view': params.get('view')})
+        return {'ok': True, 'store': str(store), **evaluate_view(store, view)}, 200
+    if method == 'POST' and route == '/api/views/save':
+        return save_view(store, body), 200
+    return {'ok': False, 'error': 'Ruta desconocida.'}, 404

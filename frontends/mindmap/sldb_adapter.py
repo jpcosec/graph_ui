@@ -118,54 +118,59 @@ class SldbAdapter:
         sin duplicar reglas de SLDB.
         """
         with self.lock:
-            out = []
-            for entry in self._entries():
-                try:
-                    fields = [f.model_dump(exclude_none=True) for f in describe_model_fields(self.model_for(entry.name))]
-                except Exception as exc:  # noqa: BLE001  (G1: el resto del schema sigue sirviendo)
-                    # Un modelo que no se importa no tumba el schema: se informa con su error
-                    # real para que la UI lo muestre en vez de "no hay specs".
-                    out.append({"id": entry.name, "model_ref": entry.model_ref, "fields": [],
-                                "import_error": f"{exc} ({exc.__cause__})" if exc.__cause__ else str(exc)})
-                    continue
-                model_dict = {"id": entry.name, "model_ref": entry.model_ref, "fields": fields}
-                try:
-                    model_type = self.model_for(entry.name)
-                except Exception:  # noqa: BLE001  (modelo no importable: schema base igual sirve)
-                    out.append(model_dict)
-                    continue
-                # Metadatos de grafo declarados por el modelo (una sola fuente).
-                model_dict["containment"] = dict(getattr(model_type, "__containment__", {}) or {})
-                model_dict["references"] = list(getattr(model_type, "__references__", []) or [])
-                model_dict["reference_models"] = {str(k): list(v or []) for k, v in dict(getattr(model_type, "__reference_models__", {}) or {}).items()}
-                for descriptor, (name, field) in zip(fields, model_type.model_fields.items()):
-                    descriptor.setdefault("name", name)
-                    if field.is_required() or descriptor.get("kind") == "enum":
-                        continue
-                    try:
-                        default = field.get_default(call_default_factory=True)
-                        descriptor["default"] = default.value if isinstance(default, Enum) else default
-                    except Exception:  # noqa: BLE001
-                        pass
-                # La UI no ve validadores (patrones, no-vacío): se le dice si un
-                # payload de solo título pasa el round-trip real, para no ofrecer
-                # una captura rápida que acabaría en 422 al guardar.
-                # Un modelo puede exigir un prefijo en el id (deskops: ``atom-<slug>``); si el id
-                # sin prefijo no pasa, se prueba el candidato y, si el modelo lo acepta, la UI
-                # recibe ``id_prefix`` para construir ids que validen.
-                model_dict["quick_capture"] = False
-                for prefix in ("", id_prefix_candidate(entry.name)):
-                    try:
-                        valid = bool(self.validate_payload(entry.name, quick_payload(fields, prefix))[0])
-                    except Exception:  # noqa: BLE001
-                        valid = False
-                    if valid:
-                        model_dict["quick_capture"] = True
-                        if prefix:
-                            model_dict["id_prefix"] = prefix
-                        break
-                out.append(model_dict)
-            return out
+            return [self._schema_entry(entry) for entry in self._entries()]
+
+    def _schema_entry(self, entry) -> dict[str, Any]:
+        try:
+            fields = [f.model_dump(exclude_none=True) for f in describe_model_fields(self.model_for(entry.name))]
+        except Exception as exc:  # noqa: BLE001  (G1: el resto del schema sigue sirviendo)
+            # Un modelo que no se importa no tumba el schema: se informa con su error
+            # real para que la UI lo muestre en vez de "no hay specs".
+            return {"id": entry.name, "model_ref": entry.model_ref, "fields": [],
+                    "import_error": f"{exc} ({exc.__cause__})" if exc.__cause__ else str(exc)}
+        model_dict = {"id": entry.name, "model_ref": entry.model_ref, "fields": fields}
+        try:
+            model_type = self.model_for(entry.name)
+        except Exception:  # noqa: BLE001  (modelo no importable: schema base igual sirve)
+            return model_dict
+        # Metadatos de grafo declarados por el modelo (una sola fuente).
+        model_dict["containment"] = dict(getattr(model_type, "__containment__", {}) or {})
+        model_dict["references"] = list(getattr(model_type, "__references__", []) or [])
+        model_dict["reference_models"] = {str(k): list(v or []) for k, v in dict(getattr(model_type, "__reference_models__", {}) or {}).items()}
+        self._schema_defaults(fields, model_type)
+        self._schema_quick_capture(entry, fields, model_dict)
+        return model_dict
+
+    @staticmethod
+    def _schema_defaults(fields, model_type) -> None:
+        for descriptor, (name, field) in zip(fields, model_type.model_fields.items()):
+            descriptor.setdefault("name", name)
+            if field.is_required() or descriptor.get("kind") == "enum":
+                continue
+            try:
+                default = field.get_default(call_default_factory=True)
+                descriptor["default"] = default.value if isinstance(default, Enum) else default
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _schema_quick_capture(self, entry, fields, model_dict) -> None:
+        # La UI no ve validadores (patrones, no-vacío): se le dice si un
+        # payload de solo título pasa el round-trip real, para no ofrecer
+        # una captura rápida que acabaría en 422 al guardar.
+        # Un modelo puede exigir un prefijo en el id (deskops: ``atom-<slug>``); si el id
+        # sin prefijo no pasa, se prueba el candidato y, si el modelo lo acepta, la UI
+        # recibe ``id_prefix`` para construir ids que validen.
+        model_dict["quick_capture"] = False
+        for prefix in ("", id_prefix_candidate(entry.name)):
+            try:
+                valid = bool(self.validate_payload(entry.name, quick_payload(fields, prefix))[0])
+            except Exception:  # noqa: BLE001
+                valid = False
+            if valid:
+                model_dict["quick_capture"] = True
+                if prefix:
+                    model_dict["id_prefix"] = prefix
+                break
 
     # ---------------------------------------------------------------- lectura
 

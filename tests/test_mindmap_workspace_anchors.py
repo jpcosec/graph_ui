@@ -83,7 +83,7 @@ def test_anchors_projection_uses_only_the_public_sldb_api():
     paquete público). Los nombres prohibidos se arman por partes para que esta prueba
     no los contenga literales."""
     import ast
-    src = (Path(_frontends_dir) / 'mindmap' / 'workspace_routes.py').read_text(encoding='utf-8')
+    src = '\n'.join(f.read_text(encoding='utf-8') for f in sorted((Path(_frontends_dir) / 'mindmap').glob('workspace_*.py')))
     mods = []
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.ImportFrom) and node.module:

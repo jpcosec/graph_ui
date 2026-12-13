@@ -706,7 +706,7 @@ def test_refresh_path_has_no_sldb_store_import():
     """El camino del refresco usa la API publica: ningun import del paquete interno de store.
     El nombre prohibido se arma por partes para que esta prueba no lo contenga literal."""
     import ast
-    src = (Path(_frontends_dir) / 'mindmap' / 'workspace_routes.py').read_text(encoding='utf-8')
+    src = '\n'.join(f.read_text(encoding='utf-8') for f in sorted((Path(_frontends_dir) / 'mindmap').glob('workspace_*.py')))
     mods = []
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.ImportFrom) and node.module:
@@ -751,7 +751,8 @@ def test_frontends_do_not_import_sldb_internal_readers():
     assert offenders == [], offenders
     # la lectura publica que los reemplaza
     assert 'read_store' in api_names.get('mindmap/sldb_adapter.py', set()), api_names
-    assert {'read_store', 'extract_payload'} <= api_names.get('mindmap/workspace_routes.py', set()), api_names
+    _ws_api = set().union(*(v for k, v in api_names.items() if k.startswith('mindmap/workspace_')))
+    assert {'read_store', 'extract_payload'} <= _ws_api, api_names
 
 
 def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, monkeypatch):

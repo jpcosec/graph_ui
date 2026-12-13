@@ -152,20 +152,34 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         Solo modo local, como /api/notation/view (resolve_view necesita el store en disco)."""
         if self.backend_mode == 'remote':
             return self.json_response({'ok': False, 'error': 'La exportación de notación solo existe en modo local: resolve_view necesita el store en disco.'}, 501)
-        query = parse_qs(urlparse(self.path).query)
-        spec = (query.get('spec') or [None])[0]
-        if not spec:
-            return self.json_response({'ok': False, 'error': 'spec es obligatorio'}, 400)
-        fmt = (query.get('format') or ['html'])[0]
-        if fmt not in ('svg', 'html'):
-            return self.json_response({'ok': False, 'error': 'format debe ser svg o html'}, 400)
-        skin = (query.get('skin') or ['light'])[0]
-        if skin not in ('light', 'dark'):
-            return self.json_response({'ok': False, 'error': 'skin debe ser light o dark'}, 400)
+        params = self._notation_export_params()
+        if params is None:
+            return
+        spec, fmt, skin = params
         try:
             view = self.editor_store.notation_view(spec)
         except self.save_error as exc:
             return self.json_response({'ok': False, 'error': str(exc)}, getattr(exc, 'status', 500))
+        return self._send_notation_export(spec, fmt, skin, view)
+
+    def _notation_export_params(self):
+        """(spec, format, skin) validados; ante un error ya respondio y devuelve None."""
+        query = parse_qs(urlparse(self.path).query)
+        spec = (query.get('spec') or [None])[0]
+        if not spec:
+            self.json_response({'ok': False, 'error': 'spec es obligatorio'}, 400)
+            return None
+        fmt = (query.get('format') or ['html'])[0]
+        if fmt not in ('svg', 'html'):
+            self.json_response({'ok': False, 'error': 'format debe ser svg o html'}, 400)
+            return None
+        skin = (query.get('skin') or ['light'])[0]
+        if skin not in ('light', 'dark'):
+            self.json_response({'ok': False, 'error': 'skin debe ser light o dark'}, 400)
+            return None
+        return spec, fmt, skin
+
+    def _send_notation_export(self, spec, fmt, skin, view):
         node = shutil.which('node')
         if not node:
             return self.json_response({'ok': False, 'error': 'node no está en el PATH: la exportación corre exportSvg vía node.'}, 501)
@@ -358,25 +372,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         route = urlparse(self.path).path
-        if route.startswith('/api/desk/'):
-            return self.desk_routes.dispatch(self, 'GET')
-        if route.startswith('/api/workspace/'):
-            if self.backend_mode == 'remote':
-                return self.json_response({'ok': False, 'error': 'Workspace multi-proyección no disponible en modo remote.'}, 501)
-            return self.workspace_routes.dispatch(self, 'GET')
-        if route == '/api/workers':
-            # Se resuelve ANTES del proxy remote: el estado de workers no
-            # vive en sldb y no debe reenviarse.
-            self._api_workers()
-            return
-        if route == '/api/notation/view':
-            self._api_notation_view()
-            return
-        if route == '/api/notation/export':
-            self._api_notation_export()
-            return
-        if route == '/api/views' or route.startswith('/api/views/'):
-            self._api_views('GET', None)
+        if self._dispatch_get_prefix(route):
             return
         if self.backend_mode == 'remote' and route.startswith('/api/'):
             if route == '/api/graph':
@@ -397,6 +393,29 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             if route != '/' and not static_path.exists() and '.' not in static_path.name:
                 self.path = '/index.html'
             super().do_GET()
+
+    def _dispatch_get_prefix(self, route):
+        """Rutas GET con prefijo propio (desk, workspace, workers, notación, vistas); True si respondió."""
+        if route.startswith('/api/desk/'):
+            self.desk_routes.dispatch(self, 'GET')
+        elif route.startswith('/api/workspace/'):
+            if self.backend_mode == 'remote':
+                self.json_response({'ok': False, 'error': 'Workspace multi-proyección no disponible en modo remote.'}, 501)
+            else:
+                self.workspace_routes.dispatch(self, 'GET')
+        elif route == '/api/workers':
+            # Se resuelve ANTES del proxy remote: el estado de workers no
+            # vive en sldb y no debe reenviarse.
+            self._api_workers()
+        elif route == '/api/notation/view':
+            self._api_notation_view()
+        elif route == '/api/notation/export':
+            self._api_notation_export()
+        elif route == '/api/views' or route.startswith('/api/views/'):
+            self._api_views('GET', None)
+        else:
+            return False
+        return True
 
     def _get_local_api(self, route):
         """Lecturas locales /api/* (schema, graph, document); True si respondió."""
@@ -503,19 +522,27 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             payload, status = self._remote_post('/models/' + action, request)
             self.json_response(payload, status)
 
+    def _read_local_request(self):
+        """Cuerpo JSON local; None si ya respondio 413. ValueError/TypeError -> 400 en el llamador."""
+        size = int(self.headers.get('Content-Length', 0))
+        if size < 0:
+            raise ValueError('Content-Length inválido.')
+        if size > 5_000_000:
+            self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
+            return None
+        request = json.loads(self.rfile.read(size))
+        if not isinstance(request, dict):
+            raise ValueError('Solicitud inválida.')
+        return request
+
     def _post_local(self, route):
         # A local write endpoint must not accept cross-origin browser writes.
         if not self._origin_allowed():
             return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
         try:
-            size = int(self.headers.get('Content-Length', 0))
-            if size < 0:
-                raise ValueError('Content-Length inválido.')
-            if size > 5_000_000:
-                return self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
-            request = json.loads(self.rfile.read(size))
-            if not isinstance(request, dict):
-                raise ValueError('Solicitud inválida.')
+            request = self._read_local_request()
+            if request is None:
+                return
             if route == '/api/save':
                 self.json_response(self.editor_store.save(request))
                 return

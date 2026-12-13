@@ -210,43 +210,55 @@ class DeskRoutes:
                 if method == 'GET' and route == '/api/desk/board':
                     return handler.json_response(self.board())
                 if method == 'GET' and route == '/api/desk/task':
-                    ids = parse_qs(urlparse(handler.path).query).get('id', [])
-                    if len(ids) != 1 or not ids[0]:
-                        raise DeskError('Se requiere un id de tarea.', 400)
-                    return handler.json_response(self.detail(ids[0]))
+                    return handler.json_response(self.detail(self._task_id(handler)))
                 if method != 'POST' or route != '/api/desk/advance':
                     raise DeskError('Ruta de Deskops desconocida.', 404)
-                origin = handler.headers.get('Origin')
-                if origin is not None and origin != 'http://' + handler.headers.get('Host', ''):
-                    raise DeskError('Origen no permitido.', 403)
-                try:
-                    length = int(handler.headers.get('Content-Length', '0'))
-                except ValueError:
-                    raise DeskError('Content-Length inválido.', 400)
-                if length <= 0 or length > 8192:
-                    raise DeskError('El cuerpo debe contener entre 1 y 8192 bytes.', 413)
-                if handler.headers.get_content_type() != 'application/json':
-                    raise DeskError('Se requiere application/json.', 415)
-                try:
-                    body = json.loads(handler.rfile.read(length))
-                except (ValueError, UnicodeDecodeError):
-                    raise DeskError('JSON inválido.', 400)
-                if not isinstance(body, dict) or set(body) != {'id', 'revision'} or not all(isinstance(body[k], str) and body[k] for k in body):
-                    raise DeskError('Se requieren únicamente id y revision de tipo texto.', 400)
-                before = self.detail(body['id'])
-                if before['revision'] != body['revision']:
-                    raise DeskError('La tarea o el Board cambió. Actualiza antes de avanzar.', 409)
-                _, result = self.operations().advance_task(body['id'])
-                if result is None:
-                    raise DeskError('No se pudo avanzar la tarea.', 409)
-                after = self.detail(body['id'])
-                after['transition'] = asdict(result)
-                if not result.progressed:
-                    after.update(ok=False, error=result.message)
-                    return handler.json_response(after, 409)
-                return handler.json_response(after)
+                return self._advance(handler)
         except Exception as exc:
             return handler.json_response({'ok': False, 'error': str(exc)}, getattr(exc, 'status', 503))
+
+    @staticmethod
+    def _task_id(handler):
+        ids = parse_qs(urlparse(handler.path).query).get('id', [])
+        if len(ids) != 1 or not ids[0]:
+            raise DeskError('Se requiere un id de tarea.', 400)
+        return ids[0]
+
+    def _advance(self, handler):
+        body = self._read_advance_body(handler)
+        before = self.detail(body['id'])
+        if before['revision'] != body['revision']:
+            raise DeskError('La tarea o el Board cambió. Actualiza antes de avanzar.', 409)
+        _, result = self.operations().advance_task(body['id'])
+        if result is None:
+            raise DeskError('No se pudo avanzar la tarea.', 409)
+        after = self.detail(body['id'])
+        after['transition'] = asdict(result)
+        if not result.progressed:
+            after.update(ok=False, error=result.message)
+            return handler.json_response(after, 409)
+        return handler.json_response(after)
+
+    @staticmethod
+    def _read_advance_body(handler):
+        origin = handler.headers.get('Origin')
+        if origin is not None and origin != 'http://' + handler.headers.get('Host', ''):
+            raise DeskError('Origen no permitido.', 403)
+        try:
+            length = int(handler.headers.get('Content-Length', '0'))
+        except ValueError:
+            raise DeskError('Content-Length inválido.', 400)
+        if length <= 0 or length > 8192:
+            raise DeskError('El cuerpo debe contener entre 1 y 8192 bytes.', 413)
+        if handler.headers.get_content_type() != 'application/json':
+            raise DeskError('Se requiere application/json.', 415)
+        try:
+            body = json.loads(handler.rfile.read(length))
+        except (ValueError, UnicodeDecodeError):
+            raise DeskError('JSON inválido.', 400)
+        if not isinstance(body, dict) or set(body) != {'id', 'revision'} or not all(isinstance(body[k], str) and body[k] for k in body):
+            raise DeskError('Se requieren únicamente id y revision de tipo texto.', 400)
+        return body
 
 
 def configured_routes(store, backend, configured_root):
