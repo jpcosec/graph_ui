@@ -469,9 +469,6 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
-- model: TaskDebugDoc
-  paths:
-  - desk/tasks/task-la-suite-python-completa-de-graph-ui-pasa-entera-en-master-sin-contaminacion-entre-pruebas.md
 graph_backend: networkx
 policy: {}
 tag_models:
