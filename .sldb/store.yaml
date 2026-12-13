@@ -204,7 +204,6 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-edicion-contextual-de-relaciones-y-campos-con-control-de-concurrencia.md
-  - desk/tasks/task-la-vista-changes-lee-stale-data-mutation-y-dependientes-con-sldb-api-store-changes.md
 - model: RuleDoc
   paths:
   - desk/lifecycle/rule-activation-task-aggregate.md

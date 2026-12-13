@@ -77,3 +77,4 @@
 {"task_id": "task-las-pruebas-y-fixtures-de-graph-ui-sincronizan-specs-con-una-notacion-explicita-ahora-que-sldb-no-tr", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-partition-lanes-toma-el-carril-de-la-caja-que-contiene-al-nodo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-vistas-drawer-e-inbox-de-graph-ui-siguen-mostrando-el-desk-despues-de-que-deskops-las-sirve-desd", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-la-vista-changes-lee-stale-data-mutation-y-dependientes-con-sldb-api-store-changes", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
