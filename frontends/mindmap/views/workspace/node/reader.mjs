@@ -298,6 +298,65 @@ export function describeFocus(focus) {
   return '';
 }
 
+// -------------------------------------------------- selección para marcar
+
+/** Línea 1-based de un índice de carácter dentro del texto. */
+export function lineOf(text, index) {
+  const limit = Math.max(0, Math.min(index, String(text ?? '').length));
+  let line = 1;
+  for (let i = 0; i < limit; i += 1) if (text[i] === '\n') line += 1;
+  return line;
+}
+
+/** Offsets de carácter del inicio de cada línea (1-based vía el índice del array). */
+export function lineStarts(text) {
+  const starts = [0];
+  const s = String(text ?? '');
+  for (let i = 0; i < s.length; i += 1) if (s[i] === '\n') starts.push(i + 1);
+  return starts;
+}
+
+/**
+ * Selección cruda (offsets de carácter) → cita exacta + líneas, como el lector de
+ * sldb/surface (`selectionAt` en surface/src/core/anchors.ts). null si está vacía.
+ */
+export function selectionAt(text, start, end) {
+  const s = String(text ?? '');
+  const from = Math.max(0, Math.min(start, s.length));
+  const to = Math.max(0, Math.min(end, s.length));
+  if (to - from <= 0) return null;
+  const starts = lineStarts(s);
+  const at = off => {
+    let lo = 0;
+    while (lo + 1 < starts.length && starts[lo + 1] <= off) lo += 1;
+    return {line: lo + 1, column: off - starts[lo]};
+  };
+  const a = at(from), b = at(to);
+  return {quote: s.slice(from, to), start_offset: from, end_offset: to, start_line: a.line, end_line: b.line, start_column: a.column, end_column: b.column};
+}
+
+/** Selección por líneas/columnas (lo que captura el DOM sobre las filas vistas), ya normalizada. */
+export function selectionBetweenLines(text, a, b) {
+  const s = String(text ?? '');
+  const starts = lineStarts(s);
+  const lines = s.split('\n');
+  const off = p => {
+    const line = Math.max(1, Math.min(p.line, lines.length));
+    const col = Math.max(0, Math.min(p.column || 0, lines[line - 1].length));
+    return (starts[line - 1] || 0) + col;
+  };
+  const x = off(a), y = off(b);
+  return selectionAt(s, Math.min(x, y), Math.max(x, y));
+}
+
+/** Nombre de ancla sugerido desde la cita: slug de las primeras palabras. */
+export function suggestAnchorName(quote, maxWords = 4) {
+  const slug = String(quote ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const name = slug.split('-').filter(Boolean).slice(0, maxWords).join('-');
+  return (name.length > 60 ? name.slice(0, 60).replace(/-+$/, '') : name) || 'ancla';
+}
+
 // ---------------------------------------------------------------- rango local de Code
 
 /** Clic fija el rango en una linea; mayusculas + clic lo extiende desde el ancla. */

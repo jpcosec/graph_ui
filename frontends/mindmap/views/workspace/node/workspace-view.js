@@ -41,6 +41,8 @@ import {
   nextRange,
   inRange,
   rangeLabel,
+  selectionBetweenLines,
+  suggestAnchorName,
   targetFromSearch,
   targetKey
 } from './reader.mjs';
@@ -62,7 +64,7 @@ function RelationsNotice({where}) {
   `;
 }
 
-function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath}) {
+function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, onMarkSelect}) {
   const [showFull, setShowFull] = useState(false);
   const lineNum = file.fragment_line || file.line;
   const snippet = parseCodeSnippet(file.content, lineNum, 5);
@@ -114,7 +116,7 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath})
         </table>
       ` : html`<p className="workspace-empty">Archivo vacío o no disponible.</p>`}
       ${showFull ? html`
-        <div className="workspace-code-full" data-testid="code-full">
+        <div className="workspace-code-full" data-testid="code-full" onMouseUp=${e => onMarkSelect && onMarkSelect(e, file.content, file.path)}>
           <div className="workspace-code-range-bar">
             <span>Rango local (sin persistir):</span>
             <strong data-testid="code-range-label">${range ? rangeLabel(range) : 'ninguno'}</strong>
@@ -129,6 +131,7 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath})
                     key=${n}
                     className=${'workspace-code-line selectable' + (inRange(range, n) ? ' in-range' : '')}
                     data-line=${n}
+                    data-mark-line=${n}
                     onClick=${e => onRange(key, nextRange(range, n, e.shiftKey))}
                   >
                     <td className="workspace-code-line-num">${n}</td>
@@ -262,11 +265,11 @@ function RenderedDocument({text, links, sections, focus, onFocus, onOpenLink}) {
   `;
 }
 
-function RawSource({text, focus, fields}) {
+function RawSource({text, focus, fields, onMarkSelect}) {
   const lines = String(text ?? '').split('\n');
   if (lines.length && lines[lines.length - 1] === '') lines.pop();
   return html`
-    <div className="workspace-source" data-testid="doc-source" role="region" aria-label="Fuente cruda">
+    <div className="workspace-source" data-testid="doc-source" role="region" aria-label="Fuente cruda" onMouseUp=${e => onMarkSelect && onMarkSelect(e, text, null)}>
       <table className="workspace-code-table">
         <tbody>
           ${lines.map((ln, idx) => html`
@@ -347,6 +350,16 @@ function WorkspaceView() {
   const [editConflict, setEditConflict] = useState(null);
   const [editError, setEditError] = useState('');
   const [editBusy, setEditBusy] = useState(false);
+  // Marcar sobre lo que se ve: selección capturada sobre la fuente o el código,
+  // su afirmación y el resultado de sldb (la marca vive en el nodo del AST).
+  const [markSel, setMarkSel] = useState(null);
+  const [markClaim, setMarkClaim] = useState('');
+  const [markName, setMarkName] = useState('');
+  const [markTags, setMarkTags] = useState('');
+  const [markAnchorPath, setMarkAnchorPath] = useState('');
+  const [markResult, setMarkResult] = useState(null);
+  const [markError, setMarkError] = useState('');
+  const [markBusy, setMarkBusy] = useState(false);
   const [relationOptions, setRelationOptions] = useState(null);
   const [relationChoice, setRelationChoice] = useState('');
   const [relationTarget, setRelationTarget] = useState('');
@@ -661,6 +674,71 @@ function WorkspaceView() {
 
   const handleRange = (key, range) => setRanges(prev => ({...prev, [key]: range}));
 
+  // Selección sobre lo que se ve (fuente cruda o archivo completo de Código):
+  // del Selection del navegador a offsets/líneas del texto exacto mostrado.
+  const captureMarkSelection = (event, text, path) => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !text) return;
+    const endpoint = (node, offset) => {
+      const el = node?.nodeType === 1 ? node : node?.parentElement;
+      const tr = el?.closest?.('tr[data-line]');
+      if (!tr) return null;
+      const line = Number(tr.dataset.line);
+      const td = tr.querySelector('td.workspace-code-line-text');
+      const lineText = String(text).split('\n')[line - 1] || '';
+      let column = 0;
+      if (node?.nodeType === 3) column = offset;
+      else if (offset > 0) column = td?.textContent.length || lineText.length;
+      return {line, column: Math.max(0, Math.min(column, lineText.length))};
+    };
+    const a = endpoint(sel.anchorNode, sel.anchorOffset);
+    const b = endpoint(sel.focusNode, sel.focusOffset);
+    if (!a || !b) return;
+    const selection = selectionBetweenLines(text, a, b);
+    if (!selection) return;
+    const selPath = path || source?.identity?.path || '';
+    setMarkSel({path: selPath, selection});
+    setMarkResult(null);
+    setMarkError('');
+    if (!markName) setMarkName(suggestAnchorName(selection.quote));
+  };
+
+  const saveMark = async () => {
+    if (!markSel || !markClaim.trim()) return;
+    setMarkBusy(true);
+    setMarkError('');
+    try {
+      const tags = markTags.split(',').map(t => t.trim()).filter(Boolean);
+      const res = await request('/api/workspace/mark', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          path: markSel.path,
+          selection: {start_offset: markSel.selection.start_offset, end_offset: markSel.selection.end_offset},
+          claim: markClaim.trim(),
+          ...(markName.trim() ? {name: markName.trim()} : {}),
+          ...(tags.length ? {tags} : {}),
+          ...(markAnchorPath.trim() ? {anchor_path: markAnchorPath.trim()} : {}),
+        }),
+      });
+      setMarkResult(res);
+      setReloadCount(c => c + 1);
+    } catch (err) {
+      const resolved = err.body?.resolved;
+      setMarkResult(null);
+      setMarkError(resolved ? `${err.message} Resuelto: ${resolved.ref} (${resolved.kind})` : (err.message || 'Error al marcar'));
+    } finally {
+      setMarkBusy(false);
+    }
+  };
+
+  const prepareRerecord = anchor => {
+    setMarkName(anchor.document || '');
+    setMarkAnchorPath('');
+    setMarkError('');
+    setMarkResult(null);
+  };
+
   // POST de edición: ante 409 (revision_obsoleta) se conserva el borrador local y
   // se guarda el conflicto con el payload vigente para reaplicar o descartar.
   const postEdit = async (route, body, draftKey, localValue) => {
@@ -877,6 +955,26 @@ function WorkspaceView() {
         </div>
       ` : ''}
 
+      ${source || codeFiles.length ? html`
+        <section className="workspace-mark-panel" data-testid="mark-panel" aria-label="Marcar selección">
+          <h3>Marcar selección</h3>
+          <p className="workspace-edge-prov">Selecciona sobre la fuente o el archivo completo de Código: la selección se traduce al nodo del AST que la contiene y la marca vive ahí. Tras editar el fragmento, vuelve a seleccionar y marcar (mismo nombre) para regrabar el ancla.</p>
+          ${markSel ? html`
+            <div data-testid="mark-selection">
+              <code>${markSel.path}</code> <span data-testid="mark-lines">líneas ${markSel.selection.start_line}–${markSel.selection.end_line}</span>
+              <blockquote data-testid="mark-quote">${markSel.selection.quote}</blockquote>
+            </div>
+          ` : html`<p className="workspace-empty" data-testid="mark-empty">Sin selección.</p>`}
+          ${markError ? html`<div className="workspace-alert" role="alert" data-testid="mark-error">${markError}</div>` : ''}
+          ${markResult ? html`<div className="workspace-alert" role="status" data-testid="mark-result">Ancla <code>CodeAnchorDoc:${markResult.name}</code> sobre <code>${markResult.ref}</code> · estado: ${markResult.state}</div>` : ''}
+          <label>Afirmación <input data-testid="mark-claim" type="text" value=${markClaim} onInput=${e => setMarkClaim(e.target.value)} placeholder="Lo que se afirma sobre este tramo" /></label>
+          <label>Nombre <input data-testid="mark-name" type="text" value=${markName} onInput=${e => setMarkName(e.target.value)} /></label>
+          <label>Tags <input data-testid="mark-tags" type="text" value=${markTags} onInput=${e => setMarkTags(e.target.value)} placeholder="tag1, tag2" /></label>
+          <label>Archivo del ancla <input data-testid="mark-anchor-path" type="text" value=${markAnchorPath} onInput=${e => setMarkAnchorPath(e.target.value)} placeholder="anchors/<nombre>.md" /></label>
+          <button type="button" data-testid="mark-save" disabled=${markBusy || !markSel || !markClaim.trim()} onClick=${saveMark}>${markBusy ? 'Marcando…' : 'Marcar selección'}</button>
+        </section>
+      ` : ''}
+
       <div className="workspace-body">
         <${ExplorerPanel}
           explorer=${explorer}
@@ -935,7 +1033,7 @@ function WorkspaceView() {
                 </section>
                 <section className="workspace-reader-col" aria-label="Fuente">
                   <h3>Fuente <small className="workspace-badge">${source.line_count} líneas</small></h3>
-                  <${RawSource} text=${source.text} focus=${focus} fields=${fields} />
+                  <${RawSource} text=${source.text} focus=${focus} fields=${fields} onMarkSelect=${captureMarkSelection} />
                 </section>
               </div>
 
@@ -1133,6 +1231,7 @@ function WorkspaceView() {
                       range=${ranges[referenceKey(file)] || null}
                       onRange=${handleRange}
                       onOpenPath=${p => openTarget({path: p})}
+                      onMarkSelect=${captureMarkSelection}
                     />
                   `)}
                 </div>
@@ -1351,6 +1450,7 @@ function WorkspaceView() {
                     <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
                     <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
                     <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
+                    ${a.state && a.state !== 'intact' ? html`<button type="button" className="workspace-link-btn" data-testid="anchor-rerecord" data-anchor=${a.document || ''} onClick=${() => prepareRerecord(a)}>Regrabar desde la selección</button>` : ''}
                   </li>
                 `)}
               </ul>

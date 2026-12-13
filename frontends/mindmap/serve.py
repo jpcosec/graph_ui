@@ -429,7 +429,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             origin = self.headers.get('Origin')
             if origin and urlparse(origin).netloc != self.headers.get('Host'):
                 return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
-            if route not in ('/api/workspace/field', '/api/workspace/relation'):
+            if route not in ('/api/workspace/field', '/api/workspace/relation', '/api/workspace/selection', '/api/workspace/mark'):
                 return self.json_response({'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405)
             request = self._read_remote_body()
             if request is not None:

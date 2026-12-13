@@ -21,7 +21,21 @@ import {
   fieldFocus,
   referenceFocus,
   ownedProvenance,
+  selectionAt,
+  selectionBetweenLines,
+  suggestAnchorName,
 } from '../frontends/mindmap/views/workspace/node/reader.mjs';
+
+test('selectionAt/selectionBetweenLines: cita exacta y líneas como en surface', () => {
+  const text = 'def f():\n    return a + 1\n';
+  const byOffset = selectionAt(text, text.indexOf('return'), text.indexOf('return') + 6);
+  assert.deepEqual(byOffset, {quote: 'return', start_offset: 13, end_offset: 19, start_line: 2, end_line: 2, start_column: 4, end_column: 10});
+  assert.equal(selectionAt(text, 3, 3), null);
+  const byLines = selectionBetweenLines(text, {line: 2, column: 11}, {line: 2, column: 4});
+  assert.equal(byLines.quote, 'return ');
+  assert.equal(byLines.start_line, 2);
+  assert.equal(suggestAnchorName('Devuelve el Valor!! recibido'), 'devuelve-el-valor-recibido');
+});
 
 const A = 'TaskDoc:a';
 const B = 'TaskDoc:b';
@@ -286,3 +300,4 @@ test('renderBlocks: sin frontmatter las lineas son las de la fuente; HTML de blo
   assert.deepEqual(blocks.map(b => [b.kind, b.line_start, b.line_end]), [['paragraph', 1, 1], ['paragraph', 3, 3], ['heading', 5, 5]]);
   assert.deepEqual(blocks[1].inline, [{type: 'text', text: '<div onclick="x()">hola</div>'}]);
 });
+
