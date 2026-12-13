@@ -193,72 +193,91 @@ class WorkspaceService:
         )
         return data
 
-    def _extract_sections_prose(self, rel_path: str, ir: dict[str, Any] | None, payload: dict[str, Any]) -> list[dict[str, Any]]:
-        file_lines: list[str] = []
-        if self.repo_root and rel_path:
-            try:
-                candidate = (self.repo_root / rel_path.lstrip('/')).resolve()
-                if candidate.is_relative_to(self.repo_root) and candidate.is_file():
-                    is_ign, _ = self.workspace_routes._is_gitignored(candidate)
-                    if not is_ign and '.git' not in candidate.parts:
-                        file_lines = candidate.read_text(encoding='utf-8', errors='replace').splitlines()
-            except Exception:
-                file_lines = []
+    def _read_section_lines(self, rel_path: str) -> list[str]:
+        if not self.repo_root or not rel_path:
+            return []
+        try:
+            candidate = (self.repo_root / rel_path.lstrip('/')).resolve()
+            if candidate.is_relative_to(self.repo_root) and candidate.is_file():
+                is_ign, _ = self.workspace_routes._is_gitignored(candidate)
+                if not is_ign and '.git' not in candidate.parts:
+                    return candidate.read_text(encoding='utf-8', errors='replace').splitlines()
+        except Exception:
+            return []
+        return []
 
+    @staticmethod
+    def _section_prose(file_lines: list[str], start: Any, end: Any, children: list[Any]) -> str:
+        if not (isinstance(start, int) and isinstance(end, int) and 1 <= start <= len(file_lines)):
+            return ''
+        # If section has children, take lines up to first child's line_start - 1
+        first_child_start = None
+        for ch in children:
+            ch_start = (ch.get('span') or {}).get('line_start')
+            if isinstance(ch_start, int):
+                first_child_start = ch_start if first_child_start is None else min(first_child_start, ch_start)
+        slice_end = (first_child_start - 1) if (first_child_start and first_child_start > start) else end
+        # Skip heading line itself (start is 1-based index of heading line)
+        raw_slice = '\n'.join(file_lines[start:min(slice_end, len(file_lines))]).strip()
+        return _strip_template_hint(raw_slice)
+
+    def _visit_sections(
+        self,
+        nodes_list: list[dict[str, Any]],
+        file_lines: list[str],
+        sections: list[dict[str, Any]],
+        depth_level: int = 1,
+    ) -> None:
+        for sec in nodes_list:
+            span = sec.get('span') or {}
+            start = span.get('line_start')
+            end = span.get('line_end')
+            children = sec.get('children') or []
+            prose = self._section_prose(file_lines, start, end, children)
+            if prose or not children:
+                sections.append({
+                    'title': sec.get('title') or sec.get('name') or 'Section',
+                    'level': (sec.get('metadata') or {}).get('level', depth_level),
+                    'span': [start, end] if (start and end) else None,
+                    'body': prose,
+                })
+            if children:
+                self._visit_sections(children, file_lines, sections, depth_level + 1)
+
+    @staticmethod
+    def _payload_prose_sections(payload: dict[str, Any]) -> list[dict[str, Any]]:
+        sections: list[dict[str, Any]] = []
+        for key, label in PROSE_FIELD_ORDER:
+            val = payload.get(key)
+            if val is None or val == '' or val == [] or val == 'Not documented.' or val == 'Not applicable.':
+                continue
+            if isinstance(val, list):
+                body_str = '\n'.join(f"- {item}" for item in val)
+            elif isinstance(val, dict):
+                body_str = json.dumps(val, indent=2, ensure_ascii=False)
+            else:
+                body_str = str(val).strip()
+            if body_str:
+                sections.append({
+                    'title': label,
+                    'level': 2,
+                    'span': None,
+                    'body': body_str,
+                    'field': key,
+                })
+        return sections
+
+    def _extract_sections_prose(self, rel_path: str, ir: dict[str, Any] | None, payload: dict[str, Any]) -> list[dict[str, Any]]:
+        file_lines = self._read_section_lines(rel_path)
         sections: list[dict[str, Any]] = []
         structure = (ir or {}).get('structure') if isinstance(ir, dict) else None
         if isinstance(structure, list) and structure and file_lines:
-            def visit(nodes_list: list[dict[str, Any]], depth_level: int = 1) -> None:
-                for sec in nodes_list:
-                    span = sec.get('span') or {}
-                    start = span.get('line_start')
-                    end = span.get('line_end')
-                    children = sec.get('children') or []
-                    prose = ''
-                    if isinstance(start, int) and isinstance(end, int) and 1 <= start <= len(file_lines):
-                        # If section has children, take lines up to first child's line_start - 1
-                        first_child_start = None
-                        for ch in children:
-                            ch_start = (ch.get('span') or {}).get('line_start')
-                            if isinstance(ch_start, int):
-                                first_child_start = ch_start if first_child_start is None else min(first_child_start, ch_start)
-                        slice_end = (first_child_start - 1) if (first_child_start and first_child_start > start) else end
-                        # Skip heading line itself (start is 1-based index of heading line)
-                        raw_slice = '\n'.join(file_lines[start:min(slice_end, len(file_lines))]).strip()
-                        prose = _strip_template_hint(raw_slice)
-                    if prose or not children:
-                        sections.append({
-                            'title': sec.get('title') or sec.get('name') or 'Section',
-                            'level': (sec.get('metadata') or {}).get('level', depth_level),
-                            'span': [start, end] if (start and end) else None,
-                            'body': prose,
-                        })
-                    if children:
-                        visit(children, depth_level + 1)
-
-            visit(structure, 1)
+            self._visit_sections(structure, file_lines, sections, 1)
 
         # Fallback or supplement from structured payload fields if sections have no body
         non_empty_sections = [s for s in sections if s.get('body')]
         if not non_empty_sections and isinstance(payload, dict):
-            for key, label in PROSE_FIELD_ORDER:
-                val = payload.get(key)
-                if val is None or val == '' or val == [] or val == 'Not documented.' or val == 'Not applicable.':
-                    continue
-                if isinstance(val, list):
-                    body_str = '\n'.join(f"- {item}" for item in val)
-                elif isinstance(val, dict):
-                    body_str = json.dumps(val, indent=2, ensure_ascii=False)
-                else:
-                    body_str = str(val).strip()
-                if body_str:
-                    sections.append({
-                        'title': label,
-                        'level': 2,
-                        'span': None,
-                        'body': body_str,
-                        'field': key,
-                    })
+            sections.extend(self._payload_prose_sections(payload))
 
         return sections
 
@@ -287,17 +306,8 @@ class WorkspaceService:
         except Exception:
             return {}
 
-    def _build_changes_projection(
-        self,
-        node_info: dict[str, Any],
-        context: dict[str, Any],
-        graph_proj: dict[str, Any],
-        code_proj: dict[str, Any],
-    ) -> dict[str, Any]:
-        git_map = self._git_status_map()
-        node_path = node_info.get('path') or ''
-        node_git_status = git_map.get(node_path, 'clean') if node_path else 'no_file'
-
+    @staticmethod
+    def _changes_file_statuses(code_proj: dict[str, Any], git_map: dict[str, str]) -> list[dict[str, Any]]:
         file_statuses = []
         for f in code_proj.get('files') or []:
             fpath = f.get('path') or f.get('reference') or ''
@@ -308,39 +318,74 @@ class WorkspaceService:
                 'status': f.get('status', ''),
                 'git_status': g_stat,
             })
+        return file_statuses
 
-        root_id = node_info.get('id', '')
-        edges = graph_proj.get('edges') or []
-        nodes_by_id = {n['id']: n for n in (graph_proj.get('nodes') or [])}
+    @staticmethod
+    def _is_connecting_edge(edge: dict[str, Any], nid: str, root_id: str, hop: Any) -> bool:
+        return (
+            (edge['source'] == nid and edge['target'] == root_id)
+            or (edge['target'] == nid and edge['source'] == root_id)
+            or (hop == 2 and (edge['source'] == nid or edge['target'] == nid))
+        )
 
+    @staticmethod
+    def _impact_direction(nid: str, root_id: str, edges: list[dict[str, Any]]) -> str:
+        if any(e['target'] == root_id and e['source'] == nid for e in edges):
+            return 'incoming'
+        if any(e['source'] == root_id and e['target'] == nid for e in edges):
+            return 'outgoing'
+        return '2-hop'
+
+    def _impact_item(
+        self,
+        nid: str,
+        n_obj: dict[str, Any],
+        root_id: str,
+        edges: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        hop = n_obj.get('depth', 1)
+        connecting = [e for e in edges if self._is_connecting_edge(e, nid, root_id, hop)]
+        return {
+            'id': nid,
+            'name': n_obj.get('name', nid),
+            'model_name': n_obj.get('model_name', ''),
+            'title': n_obj.get('title') or n_obj.get('name') or nid,
+            'status': n_obj.get('status') or 'tracked',
+            'hop': hop,
+            'direction': self._impact_direction(nid, root_id, edges),
+            'relation_types': sorted({e.get('type', 'related') for e in connecting}),
+        }
+
+    def _impact_items(
+        self,
+        root_id: str,
+        edges: list[dict[str, Any]],
+        nodes_by_id: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
         # Determine 1-hop and 2-hop impact items
         impact_items = []
         for nid, n_obj in nodes_by_id.items():
             if nid == root_id:
                 continue
-            hop = n_obj.get('depth', 1)
-            connecting = [
-                e for e in edges
-                if (e['source'] == nid and e['target'] == root_id)
-                or (e['target'] == nid and e['source'] == root_id)
-                or (hop == 2 and (e['source'] == nid or e['target'] == nid))
-            ]
-            rel_types = sorted({e.get('type', 'related') for e in connecting})
-            direction = 'incoming' if any(e['target'] == root_id and e['source'] == nid for e in edges) else (
-                'outgoing' if any(e['source'] == root_id and e['target'] == nid for e in edges) else '2-hop'
-            )
-            impact_items.append({
-                'id': nid,
-                'name': n_obj.get('name', nid),
-                'model_name': n_obj.get('model_name', ''),
-                'title': n_obj.get('title') or n_obj.get('name') or nid,
-                'status': n_obj.get('status') or 'tracked',
-                'hop': hop,
-                'direction': direction,
-                'relation_types': rel_types,
-            })
-
+            impact_items.append(self._impact_item(nid, n_obj, root_id, edges))
         impact_items.sort(key=lambda x: (x['hop'], x['direction'], x['id']))
+        return impact_items
+
+    def _build_changes_projection(
+        self,
+        node_info: dict[str, Any],
+        context: dict[str, Any],
+        graph_proj: dict[str, Any],
+        code_proj: dict[str, Any],
+    ) -> dict[str, Any]:
+        git_map = self._git_status_map()
+        node_path = node_info.get('path') or ''
+        node_git_status = git_map.get(node_path, 'clean') if node_path else 'no_file'
+        file_statuses = self._changes_file_statuses(code_proj, git_map)
+        root_id = node_info.get('id', '')
+        edges = graph_proj.get('edges') or []
+        nodes_by_id = {n['id']: n for n in (graph_proj.get('nodes') or [])}
+        impact_items = self._impact_items(root_id, edges, nodes_by_id)
         problems_report = context.get('problems_report') or {'ok': True, 'problems': [], 'store_problems_count': 0}
 
         return {

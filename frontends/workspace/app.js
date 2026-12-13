@@ -78,35 +78,67 @@ function formatRichProse(text) {
   );
 }
 
+function _num(v) {
+  return v ?? 0;
+}
+
+function _def(v, fallback) {
+  return v || fallback;
+}
+
+function _len(v) {
+  return (v && v.length) || 0;
+}
+
+function _overviewWorkers(ov) {
+  return (ov.workers && ov.workers.workers) || [];
+}
+
+function _overviewChangesCount(ov) {
+  return (
+    ((ov.changes && ov.changes.modified_count) || 0) +
+    ((ov.changes && ov.changes.problems_count) || 0)
+  );
+}
+
+function _agentsPillHtml(n) {
+  return `<span class="${n ? 'status-dot-ok' : ''}">●</span> ${n} agents active`;
+}
+
+function _setText(id, value) {
+  document.getElementById(id).textContent = value;
+}
+
 function updateChromeFromOverview() {
   const ov = state.overview;
   if (!ov) return;
   const st = ov.store || {};
   const counts = st.category_counts || {};
-  const workers = (ov.workers && ov.workers.workers) || [];
-  const changesCount =
-    ((ov.changes && ov.changes.modified_count) || 0) +
-    ((ov.changes && ov.changes.problems_count) || 0);
+  const workers = _overviewWorkers(ov);
 
-  document.getElementById('top-store-pill').textContent = `${st.repo_name || 'repo'} · .sldb`;
-  document.getElementById('top-nodes-pill').textContent = `${st.total_nodes || 0} nodes`;
-  document.getElementById('top-agents-pill').innerHTML =
-    `<span class="${workers.length ? 'status-dot-ok' : ''}">●</span> ${workers.length} agents active`;
+  _setText('top-store-pill', `${_def(st.repo_name, 'repo')} · .sldb`);
+  _setText('top-nodes-pill', `${_def(st.total_nodes, 0)} nodes`);
+  document.getElementById('top-agents-pill').innerHTML = _agentsPillHtml(workers.length);
 
-  document.getElementById('badge-tasks').textContent = counts.tasks ?? 0;
-  document.getElementById('badge-documents').textContent = counts.documents ?? 0;
-  document.getElementById('badge-atoms').textContent = counts.atoms ?? 0;
-  document.getElementById('badge-code').textContent = counts.code ?? 0;
-  document.getElementById('badge-graph').textContent = counts.graph ?? 0;
-  document.getElementById('badge-agents').textContent = workers.length + (counts.agents ?? 0);
-  document.getElementById('badge-runs').textContent = ((ov.runs && ov.runs.length) || 0) + (counts.runs ?? 0);
-  document.getElementById('badge-changes').textContent = changesCount;
-  document.getElementById('badge-history').textContent = (ov.history && ov.history.length) || 0;
+  const badges = [
+    ['badge-tasks', counts.tasks],
+    ['badge-documents', counts.documents],
+    ['badge-atoms', counts.atoms],
+    ['badge-code', counts.code],
+    ['badge-graph', counts.graph],
+    ['badge-agents', workers.length + _num(counts.agents)],
+    ['badge-runs', _len(ov.runs) + _num(counts.runs)],
+    ['badge-changes', _overviewChangesCount(ov)],
+    ['badge-history', _len(ov.history)],
+  ];
+  for (const [id, value] of badges) _setText(id, _num(value));
 
-  document.getElementById('footer-counts').textContent =
-    `${st.total_nodes || 0} nodes · ${st.total_edges || 0} edges · ${st.problems_count || 0} problems`;
-  document.getElementById('footer-head').textContent = `HEAD ${st.head_short || '—'}`;
-  document.getElementById('footer-runtime').textContent = `${workers.length} workers active`;
+  _setText(
+    'footer-counts',
+    `${_def(st.total_nodes, 0)} nodes · ${_def(st.total_edges, 0)} edges · ${_def(st.problems_count, 0)} problems`
+  );
+  _setText('footer-head', `HEAD ${_def(st.head_short, '—')}`);
+  _setText('footer-runtime', `${workers.length} workers active`);
 }
 
 function renderCatalog() {
@@ -157,82 +189,115 @@ function renderCatalog() {
     .join('');
 }
 
-function renderContextSidebar() {
-  const el = document.getElementById('context-sidebar');
-  const d = state.selectedNodeData;
-  if (!d || !d.context) {
-    el.innerHTML = `
+function _ctxEmptyHtml() {
+  return `
       <div class="ctx-block">
         <div class="ctx-title">Context</div>
         <div style="color: var(--muted);">Selecciona un nodo para inspeccionar su identidad, hashes y relaciones.</div>
       </div>`;
-    return;
-  }
+}
 
-  const ctx = d.context;
-  const inc = ctx.incoming_relations || [];
-  const out = ctx.outgoing_relations || [];
-  const probs = (ctx.problems_report && ctx.problems_report.problems) || [];
-  const storeProbs = (ctx.problems_report && ctx.problems_report.store_problems_count) || 0;
-  const meta = ctx.metadata || {};
-
-  const renderRel = (r, isIncoming) => {
-    const peer = isIncoming ? r.source : r.target;
-    const arrow = isIncoming ? '←' : '→';
-    return `
+function _renderRelation(r, isIncoming) {
+  const peer = isIncoming ? r.source : r.target;
+  const arrow = isIncoming ? '←' : '→';
+  return `
       <div class="relation" data-jump-node="${esc(peer)}">
         <div class="relation-type">${arrow} ${esc(r.type || 'related')}</div>
         <div class="relation-name">${esc(peer)}</div>
       </div>`;
-  };
+}
 
-  const chips = [
+function _ctxChipsHtml(meta) {
+  return [
     ...(meta.atoms || []).map((a) => `<span class="mention" data-jump-node="${esc(a)}">@${esc(a)}</span>`),
     ...(meta.depends_on || []).map((dep) => `<span class="mention" data-jump-node="${esc(dep)}">@${esc(dep)}</span>`),
-    ...(meta.pills || []).map((p) => `<span class="code-chip" data-jump-code="${esc(p)}">${esc(p.split('/').pop())}</span>`),
+    ...(meta.pills || []).map((pill) => `<span class="code-chip" data-jump-code="${esc(pill)}">${esc(pill.split('/').pop())}</span>`),
   ].join(' ');
+}
 
-  el.innerHTML = `
-    <div class="ctx-block">
+function _ctxProblems(ctx) {
+  return {
+    probs: (ctx.problems_report && ctx.problems_report.problems) || [],
+    storeProbs: (ctx.problems_report && ctx.problems_report.store_problems_count) || 0,
+  };
+}
+
+function _ctxSelectedHtml(d, ctx) {
+  return `<div class="ctx-block">
       <div class="ctx-title">Selected node</div>
       <div style="font-weight:500; margin-bottom:4px; color:var(--content-primary);">${esc(d.projections?.document?.payload?.title || ctx.name)}</div>
       <div style="font-family:var(--mono); font-size:11px; color:var(--content-accent); word-break:break-all;">${esc(ctx.id)}</div>
-    </div>
+    </div>`;
+}
 
-    <div class="ctx-block">
-      <div class="kv">
+function _ctxKvHtml(ctx) {
+  return `<div class="kv">
         <span>model</span><span>${esc(ctx.model_name)}</span>
         <span>status</span><span>${esc(ctx.status || 'tracked')}</span>
         <span>stage</span><span>${esc(ctx.current_node || '—')}</span>
         <span>doc_hash</span><span title="${esc(ctx.content_hash || '')}">${esc(shortHash(ctx.content_hash))}</span>
         <span>disk_sha</span><span title="${esc(ctx.file_revision || '')}">${esc(shortHash(ctx.file_revision))}</span>
         <span>source</span><span title="${esc(ctx.path || '')}">${esc(ctx.path || '—')}</span>
-      </div>
-    </div>
+      </div>`;
+}
 
-    <div class="ctx-block">
-      <div class="ctx-title">Incoming Relations (${inc.length})</div>
-      ${inc.length ? inc.slice(0, 15).map((r) => renderRel(r, true)).join('') : '<div style="color:var(--muted); font-size:11.5px;">Sin aristas entrantes</div>'}
-    </div>
+function _ctxRelationsHtml(title, list, emptyText, isIncoming) {
+  const body = list.length
+    ? list.slice(0, 15).map((r) => _renderRelation(r, isIncoming)).join('')
+    : `<div style="color:var(--muted); font-size:11.5px;">${emptyText}</div>`;
+  return `<div class="ctx-block">
+      <div class="ctx-title">${title} (${list.length})</div>
+      ${body}
+    </div>`;
+}
 
-    <div class="ctx-block">
-      <div class="ctx-title">Outgoing Relations (${out.length})</div>
-      ${out.length ? out.slice(0, 15).map((r) => renderRel(r, false)).join('') : '<div style="color:var(--muted); font-size:11.5px;">Sin aristas salientes</div>'}
-    </div>
+function _ctxChipsBlockHtml(chips) {
+  return chips ? `<div class="ctx-block"><div class="ctx-title">Linked Knowledge</div><div style="display:flex; flex-wrap:wrap; gap:4px;">${chips}</div></div>` : '';
+}
 
-    ${chips ? `<div class="ctx-block"><div class="ctx-title">Linked Knowledge</div><div style="display:flex; flex-wrap:wrap; gap:4px;">${chips}</div></div>` : ''}
-
-    <div class="ctx-block">
-      <div class="ctx-title">Integrity</div>
-      ${
-        ctx.is_degraded || probs.length > 0
-          ? `<div class="warning">
+function _ctxIntegrityHtml(ctx, probs, storeProbs) {
+  const body =
+    ctx.is_degraded || probs.length > 0
+      ? `<div class="warning">
               ${ctx.is_degraded ? `<div>⚠ Nodo degradado: ${esc(ctx.degraded_reason)}</div>` : ''}
-              ${probs.map((p) => `<div>⚠ ${esc(p)}</div>`).join('')}
+              ${probs.map((prob) => `<div>⚠ ${esc(prob)}</div>`).join('')}
             </div>`
-          : `<div class="integrity-ok">✓ 0 problemas en este nodo (${storeProbs} alertas globales en store)</div>`
-      }
+      : `<div class="integrity-ok">✓ 0 problemas en este nodo (${storeProbs} alertas globales en store)</div>`;
+  return `<div class="ctx-block">
+      <div class="ctx-title">Integrity</div>
+      ${body}
+    </div>`;
+}
+
+function renderContextSidebar() {
+  const el = document.getElementById('context-sidebar');
+  const d = state.selectedNodeData;
+  if (!d || !d.context) {
+    el.innerHTML = _ctxEmptyHtml();
+    return;
+  }
+
+  const ctx = d.context;
+  const inc = ctx.incoming_relations || [];
+  const out = ctx.outgoing_relations || [];
+  const { probs, storeProbs } = _ctxProblems(ctx);
+  const meta = ctx.metadata || {};
+  const chips = _ctxChipsHtml(meta);
+
+  el.innerHTML = `
+    ${_ctxSelectedHtml(d, ctx)}
+
+    <div class="ctx-block">
+      ${_ctxKvHtml(ctx)}
     </div>
+
+    ${_ctxRelationsHtml('Incoming Relations', inc, 'Sin aristas entrantes', true)}
+
+    ${_ctxRelationsHtml('Outgoing Relations', out, 'Sin aristas salientes', false)}
+
+    ${_ctxChipsBlockHtml(chips)}
+
+    ${_ctxIntegrityHtml(ctx, probs, storeProbs)}
   `;
 }
 
