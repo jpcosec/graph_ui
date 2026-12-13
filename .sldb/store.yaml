@@ -471,7 +471,6 @@ include:
   name_prefix: drawer-
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-las-funciones-de-graph-ui-con-mas-de-5-parametros-reciben-un-objeto-de-parametros-sin-cambiar-su-com.md
   - desk/tasks/task-las-e2e-de-notacion-de-graph-ui-pasan-en-master.md
 graph_backend: networkx
 policy: {}
