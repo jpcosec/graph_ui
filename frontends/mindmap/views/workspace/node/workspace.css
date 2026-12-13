@@ -884,6 +884,33 @@
   line-height: 1.4;
 }
 
+.workspace-field-edit {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.workspace-field-edit input,
+.workspace-field-edit textarea {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.workspace-relation-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.workspace-relation-add select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+
 @media (max-width: 800px) {
   .workspace-explorer {
     width: 100%;

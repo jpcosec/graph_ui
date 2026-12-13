@@ -137,6 +137,7 @@ class SldbAdapter:
                 # Metadatos de grafo declarados por el modelo (una sola fuente).
                 model_dict["containment"] = dict(getattr(model_type, "__containment__", {}) or {})
                 model_dict["references"] = list(getattr(model_type, "__references__", []) or [])
+                model_dict["reference_models"] = {str(k): list(v or []) for k, v in dict(getattr(model_type, "__reference_models__", {}) or {}).items()}
                 for descriptor, (name, field) in zip(fields, model_type.model_fields.items()):
                     descriptor.setdefault("name", name)
                     if field.is_required() or descriptor.get("kind") == "enum":

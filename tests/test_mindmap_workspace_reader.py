@@ -409,7 +409,9 @@ def test_source_route_rejects_mutating_methods(env, server):
     except HTTPError as exc:
         response = exc
     with response:
-        assert response.status in (404, 405)
+        # Las únicas rutas POST del workspace son /field y /relation (edición contextual);
+        # cualquier otra ruta del workspace responde 405.
+        assert response.status == 405
 
 
 # =====================================================================================

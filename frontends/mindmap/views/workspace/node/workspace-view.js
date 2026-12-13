@@ -341,6 +341,15 @@ function WorkspaceView() {
   const [changesData, setChangesData] = useState(null);
   const [changesError, setChangesError] = useState('');
   const [changesLoading, setChangesLoading] = useState(false);
+  // Edición contextual: borradores por campo (se conservan ante un 409), conflicto
+  // pendiente de reaplicar/descartar y opciones válidas de relación del servidor.
+  const [fieldDrafts, setFieldDrafts] = useState({});
+  const [editConflict, setEditConflict] = useState(null);
+  const [editError, setEditError] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [relationOptions, setRelationOptions] = useState(null);
+  const [relationChoice, setRelationChoice] = useState('');
+  const [relationTarget, setRelationTarget] = useState('');
 
   const sourceGen = useRef(0);
   const nodeGen = useRef(0);
@@ -391,6 +400,11 @@ function WorkspaceView() {
     setNodeError('');
     setAnchorNote('');
     setFocus(null);
+    setFieldDrafts({});
+    setEditConflict(null);
+    setEditError('');
+    setRelationChoice('');
+    setRelationTarget('');
     setTarget(next);
     return true;
   };
@@ -590,6 +604,19 @@ function WorkspaceView() {
     if (reloadCount > 0) loadChanges();
   }, [reloadCount]);
 
+  // Opciones de relación válidas para el documento abierto (GET relation-options).
+  useEffect(() => {
+    if (!modeledId) {
+      setRelationOptions(null);
+      return;
+    }
+    let alive = true;
+    request(`/api/workspace/relation-options?id=${encodeURIComponent(modeledId)}`)
+      .then(res => { if (alive) setRelationOptions(res); })
+      .catch(() => { if (alive) setRelationOptions(null); });
+    return () => { alive = false; };
+  }, [modeledId, source?.revision, reloadCount]);
+
   useEffect(() => {
     if (modeledId) loadNode(modeledId, depth);
     else {
@@ -633,6 +660,88 @@ function WorkspaceView() {
   };
 
   const handleRange = (key, range) => setRanges(prev => ({...prev, [key]: range}));
+
+  // POST de edición: ante 409 (revision_obsoleta) se conserva el borrador local y
+  // se guarda el conflicto con el payload vigente para reaplicar o descartar.
+  const postEdit = async (route, body, draftKey, localValue) => {
+    setEditBusy(true);
+    setEditError('');
+    try {
+      const res = await request(route, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      setEditConflict(null);
+      if (draftKey) setFieldDrafts(prev => {
+        const next = {...prev};
+        delete next[draftKey];
+        return next;
+      });
+      setRelationChoice('');
+      setRelationTarget('');
+      setReloadCount(c => c + 1);
+      return res;
+    } catch (err) {
+      const b = err.body || {};
+      if (b.estado === 'revision_obsoleta' && b.current) {
+        setEditConflict({route, body, draftKey, localValue, current: b.current, error: b.error || err.message});
+      } else {
+        setEditError(err.message || 'Error al guardar');
+      }
+      return null;
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const saveField = f => {
+    const raw = fieldDrafts[f.field_path] ?? (f.value !== null && typeof f.value === 'object' ? JSON.stringify(f.value, null, 2) : String(f.value ?? ''));
+    let value = raw;
+    if (f.value !== null && typeof f.value === 'object') {
+      try { value = JSON.parse(raw); } catch { setEditError(`El valor de ${f.field_path} debe ser JSON válido.`); return; }
+    } else if (typeof f.value === 'number') value = Number(raw);
+    else if (typeof f.value === 'boolean') value = raw === 'true';
+    postEdit('/api/workspace/field', {id: openDocId, field_path: f.field_path, value, op: 'set', revision: source?.revision}, f.field_path, raw);
+  };
+
+  const reapplyConflict = () => {
+    if (!editConflict) return;
+    postEdit(editConflict.route, {...editConflict.body, revision: editConflict.current.revision}, editConflict.draftKey, editConflict.localValue);
+  };
+
+  const discardConflict = () => {
+    const key = editConflict?.draftKey;
+    setEditConflict(null);
+    if (key) setFieldDrafts(prev => {
+      const next = {...prev};
+      delete next[key];
+      return next;
+    });
+    setReloadCount(c => c + 1);
+  };
+
+  const selectedRelationOption = () => {
+    const options = relationOptions?.options || [];
+    try { return options.find(o => JSON.stringify(o.kind === 'field' ? {kind: 'field', field: o.field} : {kind: 'relation_doc', relation_type: o.relation_type}) === relationChoice) || null; } catch { return null; }
+  };
+
+  const addRelation = () => {
+    const option = selectedRelationOption();
+    if (!option || !relationTarget || !openDocId) return;
+    const body = option.kind === 'field'
+      ? {id: openDocId, action: 'add', kind: 'field', field: option.field, target: relationTarget, revision: source?.revision}
+      : {id: openDocId, action: 'add', kind: 'relation_doc', relation_type: option.relation_type, target: relationTarget, revision: source?.revision};
+    postEdit('/api/workspace/relation', body, null, `${option.kind === 'field' ? option.field : option.relation_type} -> ${relationTarget}`);
+  };
+
+  const removeRelation = rel => {
+    const decl = edgeDeclarations(rel).find(d => d.owner === openDocId);
+    let body = null;
+    if (decl?.field) body = {id: openDocId, action: 'remove', kind: 'field', field: decl.field, target: rel.target, revision: source?.revision};
+    else if (rel.relationDoc) body = {id: openDocId, action: 'remove', kind: 'relation_doc', relation_type: rel.type, target: rel.target, revision: source?.revision};
+    if (body) postEdit('/api/workspace/relation', body, null, `${rel.type} -> ${rel.target}`);
+  };
 
   const availableModels = Array.from(new Set(catalog.map(n => n.model_name).filter(Boolean))).sort();
   const filteredNodes = filterCatalog(catalog, searchQuery, modelFilter);
@@ -871,6 +980,16 @@ function WorkspaceView() {
                           ` : html`
                             <p>${f.value !== null ? String(f.value) : '—'}</p>
                           `}
+                          ${modeled ? html`
+                            <div className="workspace-field-edit">
+                              ${typeof f.value === 'object' && f.value !== null ? html`
+                                <textarea data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} rows="3" value=${fieldDrafts[f.field_path] ?? JSON.stringify(f.value, null, 2)} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))}></textarea>
+                              ` : html`
+                                <input data-testid="field-edit" data-field-path=${f.field_path} aria-label=${`Editar ${f.field_path}`} type="text" value=${fieldDrafts[f.field_path] ?? String(f.value ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [f.field_path]: e.target.value}))} />
+                              `}
+                              <button type="button" data-testid="field-save" data-field-path=${f.field_path} disabled=${editBusy || !(f.field_path in fieldDrafts)} onClick=${() => saveField(f)}>Guardar campo</button>
+                            </div>
+                          ` : ''}
                         </div>
                       `)}
                     </div>
@@ -880,11 +999,17 @@ function WorkspaceView() {
                       ${Object.entries(source.descriptor.payload).map(([k, v]) => html`
                         <div key=${k} className="workspace-payload-field" data-field-path=${k}>
                           <h3>${k}</h3>
-                          ${typeof v === 'object' ? html`
+                          ${typeof v === 'object' && v !== null ? html`
                             <pre><code>${JSON.stringify(v, null, 2)}</code></pre>
                           ` : html`
                             <p>${String(v)}</p>
                           `}
+                          ${modeled ? html`
+                            <div className="workspace-field-edit">
+                              <input data-testid="field-edit" data-field-path=${k} aria-label=${`Editar ${k}`} type="text" value=${fieldDrafts[k] ?? String(v ?? '')} onInput=${e => setFieldDrafts(prev => ({...prev, [k]: e.target.value}))} />
+                              <button type="button" data-testid="field-save" data-field-path=${k} disabled=${editBusy || !(k in fieldDrafts)} onClick=${() => saveField({field_path: k, value: v})}>Guardar campo</button>
+                            </div>
+                          ` : ''}
                         </div>
                       `)}
                     </div>
@@ -1083,6 +1208,16 @@ function WorkspaceView() {
           <section className="workspace-sidebar-section">
             ${modeled ? html`<${RelationsNotice} where="context" />` : ''}
             <h3>Relaciones Salientes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : outgoing.length))})</h3>
+            ${editError ? html`<div className="workspace-alert" role="alert" data-testid="edit-error">${editError}</div>` : ''}
+            ${editConflict ? html`
+              <div className="workspace-alert" role="alert" data-testid="edit-conflict">
+                <strong>El documento cambió desde que lo leíste (409).</strong>
+                <p>Tu valor local se conserva: <code>${String(editConflict.localValue ?? '')}</code></p>
+                <p>Valor vigente: <code>${(() => { const cur = editConflict.current?.payload || {}; const v = cur[editConflict.draftKey]; return v === undefined ? '—' : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)); })()}</code></p>
+                <button type="button" data-testid="edit-reapply" disabled=${editBusy} onClick=${reapplyConflict}>Reaplicar sobre la versión actual</button>
+                <button type="button" data-testid="edit-discard" disabled=${editBusy} onClick=${discardConflict}>Descartar y recargar</button>
+              </div>
+            ` : ''}
             ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty" data-testid="rel-absent">${source.context.relations_absent}</p>` : notReady ? html`
               <div className="workspace-alert" role="alert" data-testid="store-no-preparado-rel">
                 Store no preparado (${notReady.estado}): ${(notReady.stale || []).length} documento(s) atrasados${(notReady.stale || []).length ? ` (${notReady.stale.join(', ')})` : ''}. Sin relaciones ni procedencia hasta preparar el índice fuera de la petición.
@@ -1099,10 +1234,31 @@ function WorkspaceView() {
                       <span>${rel.target}</span>
                     </button>
                     ${edgeDeclarations(rel).length ? html`<small className="workspace-edge-prov" data-testid="rel-prov">declara: ${edgeDeclarations(rel).map(d => `${d.owner === openDocId ? 'este documento' : (d.owner || '?')}.${d.field}`).join(', ')}</small>` : ''}
+                    ${edgeDeclarations(rel).some(d => d.owner === openDocId) || rel.relationDoc ? html` <button type="button" className="workspace-link-btn" data-testid="relation-remove" disabled=${editBusy} onClick=${() => removeRelation(rel)}>Quitar</button>` : ''}
                   </li>
                 `)}
               </ul>
             ` : html`<p className="workspace-empty">Sin relaciones salientes.</p>`}
+            ${modeled && !notReady ? (() => {
+              const option = selectedRelationOption();
+              return html`
+                <div className="workspace-relation-add" data-testid="relation-add-box">
+                  <label>Relación válida
+                    <select data-testid="relation-option-select" aria-label="Relación válida" value=${relationChoice} onChange=${e => { setRelationChoice(e.target.value); setRelationTarget(''); }}>
+                      <option value="">Elegir relación…</option>
+                      ${(relationOptions?.options || []).map((o, idx) => html`<option key=${idx} value=${JSON.stringify(o.kind === 'field' ? {kind: 'field', field: o.field} : {kind: 'relation_doc', relation_type: o.relation_type})}>${o.kind === 'field' ? `${o.field}` : `${o.relation_type}`}</option>`)}
+                    </select>
+                  </label>
+                  <label>Destino
+                    <select data-testid="relation-target-select" aria-label="Destino de la relación" value=${relationTarget} onChange=${e => setRelationTarget(e.target.value)}>
+                      <option value="">Elegir destino…</option>
+                      ${(option?.targets || []).map((t, idx) => html`<option key=${idx} value=${t}>${t}</option>`)}
+                    </select>
+                  </label>
+                  <button type="button" data-testid="relation-add" disabled=${editBusy || !option || !relationTarget} onClick=${addRelation}>+ Agregar relación</button>
+                </div>
+              `;
+            })() : ''}
           </section>
 
           <section className="workspace-sidebar-section">

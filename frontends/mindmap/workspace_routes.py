@@ -111,7 +111,10 @@ class WorkspaceRoutes:
         else:
             self.explorer_entries = [e.strip() for e in raw.split(',') if e.strip()]
 
-    def dispatch(self, handler: BaseHTTPRequestHandler, method: str) -> None:
+    def dispatch(self, handler: BaseHTTPRequestHandler, method: str, body: dict[str, Any] | None = None) -> None:
+        if method == 'POST':
+            payload, status = self.handle_post(urlparse(handler.path).path, body or {})
+            return handler.json_response(payload, status)
         if method != 'GET':
             return handler.json_response({'ok': False, 'error': f'Método {method} no permitido.'}, 405)
 
@@ -138,6 +141,11 @@ class WorkspaceRoutes:
                 return handler.json_response(self.workspace_changes(ident))
             elif route == '/api/workspace/explorer':
                 return handler.json_response(self.workspace_explorer())
+            elif route == '/api/workspace/relation-options':
+                ident = (query.get('id') or [None])[0]
+                if not ident:
+                    raise WorkspaceError('Parámetro id es obligatorio.', 400)
+                return handler.json_response(self.workspace_relation_options(ident))
             elif route == '/api/workspace/source':
                 ident = (query.get('id') or [''])[0]
                 path_param = (query.get('path') or [''])[0]
@@ -153,6 +161,425 @@ class WorkspaceRoutes:
             return handler.json_response(body, exc.status)
         except Exception as exc:
             return handler.json_response({'ok': False, 'error': str(exc)}, 500)
+
+    # ------------------------------------------------------------------
+    # Edición contextual (solo local): campos y relaciones con control de concurrencia.
+    # Escritura únicamente con sldb.api.apply_batch (guard atomico por cambio bajo el
+    # store_lock entre procesos); payload por sldb.api (índice + extract).
+    # La revision es el source_hash que ya exponen /source (revision) y /node (file_revision).
+    # ------------------------------------------------------------------
+
+    def handle_post(self, route: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
+        if route not in ('/api/workspace/field', '/api/workspace/relation'):
+            return {'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405
+        if not isinstance(body, dict):
+            return {'ok': False, 'error': 'Solicitud inválida.'}, 400
+        try:
+            if route == '/api/workspace/field':
+                return self.workspace_edit_field(body)
+            return self.workspace_edit_relation(body)
+        except WorkspaceError as exc:
+            payload: dict[str, Any] = {'ok': False, 'error': str(exc)}
+            if exc.estado:
+                payload['estado'] = exc.estado
+            return payload, exc.status
+        except Exception as exc:  # noqa: BLE001
+            return {'ok': False, 'error': str(exc)}, 500
+
+    def _require_store(self) -> Path:
+        if not self.store_path or not self.store_path.exists() or not self.editor_store:
+            raise WorkspaceError('El store no está disponible.', 503)
+        return self.store_path
+
+    def _indexed_row(self, model_name: str, name: str) -> dict[str, Any] | None:
+        """Fila indexada (source_hash + payload) por la API pública; no abre el Markdown."""
+        from sldb.api import StoreLocation
+        return StoreLocation.at(self.store_path).indexed_payload(model_name, name)
+
+    def _model_type(self, model_name: str, cache: dict[str, Any] | None = None) -> Any:
+        from sldb.api import load_registered_model
+        cache = cache if cache is not None else {}
+        if model_name not in cache:
+            cache[model_name] = load_registered_model(self.store_path, model_name, self._pythonpath()).model_type
+        return cache[model_name]
+
+    def _family_bases(self) -> dict[str, list[str]]:
+        from sldb.api import indexed_model_bases
+        try:
+            return dict(indexed_model_bases(self.store_path) or {})
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _model_allowed(allowed: list[str], actual_model: str, bases: dict[str, list[str]]) -> bool:
+        if not allowed:
+            return True
+        return actual_model in allowed or any(b in allowed for b in bases.get(actual_model, []))
+
+    def _resolve_entry(self, ident: str) -> dict[str, str]:
+        if not ident or '..' in ident or ident.startswith(('/', '\\')):
+            raise WorkspaceError('Identificador inválido o con intento de escape.', 400)
+        try:
+            entries = self._indexed()
+        except Exception as exc:
+            raise WorkspaceError(f'Error al cargar documentos del store: {exc}', 500) from exc
+        entry = self._match_indexed(ident, entries)
+        if entry is None:
+            raise WorkspaceError(f'Documento no encontrado: {ident}', 404)
+        return entry
+
+    def _resolve_target(self, target: str) -> tuple[str, str]:
+        """(modelo real, nombre) del target rastreado; un target no rastreado es 422."""
+        if not isinstance(target, str) or not target.strip():
+            raise WorkspaceError('target es obligatorio.', 400)
+        try:
+            entry = self._resolve_entry(target.strip())
+        except WorkspaceError as exc:
+            if exc.status == 404:
+                raise WorkspaceError(f'Relación no válida: el destino {target!r} no está rastreado.', 422) from exc
+            raise
+        return entry['model'], entry['name']
+
+    def _current_of(self, model_name: str, name: str) -> tuple[str, dict[str, Any]]:
+        row = self._indexed_row(model_name, name)
+        if row is None:
+            raise WorkspaceError(f'Documento no encontrado: {model_name}:{name}', 404)
+        return str(row.get('source_hash') or ''), dict(row.get('payload') or {})
+
+    def _conflict_body(self, model_name: str, name: str, expected: Any, actual: Any) -> dict[str, Any]:
+        # El payload vigente se relee del documento ya autorizado (payload completo,
+        # no el proyectado del indice) y la revision es el hash de sus bytes.
+        revision, payload = None, None
+        try:
+            doc = self._resolve_document(f'{model_name}:{name}', markdown_only=False)
+            if doc.data is not None:
+                revision = hashlib.sha256(doc.data).hexdigest()
+            payload = dict(doc.payload or {})
+        except Exception:
+            pass
+        if revision is None:
+            try:
+                revision, payload = self._current_of(model_name, name)
+            except WorkspaceError:
+                revision, payload = str(actual or ''), {}
+        return {
+            'ok': False, 'estado': 'revision_obsoleta',
+            'error': 'El documento cambió desde que se leyó; no se escribió nada.',
+            'expected': expected, 'actual': actual if actual is not None else revision,
+            'current': {'revision': revision, 'payload': payload},
+        }
+
+    def _apply_changes(self, changes: list[dict[str, Any]]) -> Any:
+        """apply_batch bajo adapter.lock y tras refresh_for_concurrent_sessions, como el guardado."""
+        from sldb.api import apply_batch
+        from sldb.core.exceptions import SLDBStoreError
+        adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
+        lock = getattr(adapter, 'lock', None) if adapter is not None else None
+        import contextlib
+        ctx = lock if lock is not None else contextlib.nullcontext()
+        with ctx:
+            if adapter is not None:
+                try:
+                    adapter.refresh_for_concurrent_sessions()
+                except SLDBStoreError as exc:
+                    if 'store not prepared' in str(exc):
+                        raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+                    raise
+            return apply_batch(self.store_path, changes, pythonpath=self._pythonpath())
+
+    def _success_body(self, model_name: str, name: str) -> dict[str, Any]:
+        revision = ''
+        content_hash = None
+        row = self._indexed_row(model_name, name)
+        if row is not None:
+            revision = str(row.get('source_hash') or '')
+        try:
+            from sldb.api.documents.document_serialization import doc_version
+            doc = self._resolve_document(f'{model_name}:{name}', markdown_only=False)
+            if doc.data is not None:
+                revision = revision or hashlib.sha256(doc.data).hexdigest()
+            content_hash = doc_version(doc)
+        except Exception:
+            pass
+        return {'ok': True, 'revision': revision, 'content_hash': content_hash}
+
+    def _run_batch(self, changes: list[dict[str, Any]], model_name: str, name: str, expected: Any) -> tuple[dict[str, Any], int]:
+        from sldb.api import ConflictError
+        from sldb.core.exceptions import SLDBValidationError
+        try:
+            self._apply_changes(changes)
+        except ConflictError as exc:
+            # `expected` es la revision del cliente (el guard atómico compara payloads;
+            # ver la nota en workspace_edit_field sobre el source_hash del shard).
+            return self._conflict_body(model_name, name, expected, exc.actual), 409
+        except SLDBValidationError as exc:
+            raise WorkspaceError(str(exc), 422) from exc
+        return self._success_body(model_name, name), 200
+
+    def workspace_edit_field(self, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
+        self._require_store()
+        ident, field_path = body.get('id'), body.get('field_path')
+        op, revision = body.get('op') or 'set', body.get('revision')
+        if not isinstance(ident, str) or not ident:
+            raise WorkspaceError('id es obligatorio.', 400)
+        if not isinstance(field_path, str) or not field_path.strip():
+            raise WorkspaceError('field_path es obligatorio.', 400)
+        if op not in ('set', 'remove'):
+            raise WorkspaceError('op debe ser set o remove.', 400)
+        if not isinstance(revision, str) or not revision:
+            raise WorkspaceError('revision es obligatoria.', 400)
+        entry = self._resolve_entry(ident)
+        doc = self._resolve_document(f"{entry['model']}:{entry['name']}", markdown_only=False)
+        if doc.extract_error is not None:
+            raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
+        import copy
+        from sldb.api import deep_delete, deep_set
+        # Control de concurrencia: la revision del cliente es el hash de los bytes
+        # que exponen /source y /node. Se contrasta contra los bytes recien leidos
+        # (409 sin escribir) y el guard atomico de apply_batch compara el payload
+        # (`expected`), tambien bajo el store_lock entre procesos. No se usa
+        # `expected_source_hash` de apply_batch: compara contra el source_hash del
+        # shard del documento, que para documentos escritos por deskops no coincide
+        # con la revision de los bytes (falta una operacion publica de sldb que
+        # resincronice el shard; hasta entonces daria 409 en toda edicion).
+        file_revision = hashlib.sha256(doc.data).hexdigest() if doc.data is not None else None
+        if file_revision is not None and file_revision != revision:
+            return self._conflict_body(doc.model_name, doc.name, revision, file_revision), 409
+        original = copy.deepcopy(doc.payload or {})
+        payload = copy.deepcopy(doc.payload or {})
+        try:
+            if op == 'set':
+                deep_set(payload, field_path, body.get('value'), create=True)
+            else:
+                deep_delete(payload, field_path)
+        except Exception as exc:
+            raise WorkspaceError(str(exc), 422) from exc
+        # El id va con scope `Model/name`: un nombre pelado es ambiguo entre homonimos
+        # (un PillDoc con el mismo id resolveria el guard contra el documento equivocado).
+        change = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload, 'expected': original}
+        return self._run_batch([change], doc.model_name, doc.name, revision)
+
+    def _prose_link_target(self, text: str | None, canon: str, name: str, requested: str) -> bool:
+        if not text:
+            return False
+        for inner in re.findall(r'\[\[([^\]]+)\]\]', text):
+            base = inner.split('#', 1)[0].split('|', 1)[0].strip()
+            if base.startswith('local:'):
+                base = base[len('local:'):]
+            stem = base.rsplit('/', 1)[-1]
+            if stem.endswith('.md'):
+                stem = stem[:-3]
+            if base in (requested, canon, name) or stem == name:
+                return True
+        return False
+
+    def _relation_ref_fields(self, model_type: Any) -> tuple[list[str], dict[str, list[str]], dict[str, list[str]]]:
+        references = list(getattr(model_type, '__references__', []) or [])
+        containment = {str(k): list(v or []) for k, v in dict(getattr(model_type, '__containment__', {}) or {}).items()}
+        ref_models = {str(k): list(v or []) for k, v in dict(getattr(model_type, '__reference_models__', {}) or {}).items()}
+        return references, containment, ref_models
+
+    def workspace_edit_relation(self, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
+        self._require_store()
+        ident, action, kind = body.get('id'), body.get('action'), body.get('kind')
+        target = body.get('target')
+        revision = body.get('revision')
+        if not isinstance(ident, str) or not ident:
+            raise WorkspaceError('id es obligatorio.', 400)
+        if action not in ('add', 'remove'):
+            raise WorkspaceError('action debe ser add o remove.', 400)
+        if kind not in ('field', 'relation_doc'):
+            raise WorkspaceError('kind debe ser field o relation_doc.', 400)
+        if not isinstance(revision, str) or not revision:
+            raise WorkspaceError('revision es obligatoria.', 400)
+        entry = self._resolve_entry(ident)
+        doc = self._resolve_document(f"{entry['model']}:{entry['name']}", markdown_only=False)
+        if doc.extract_error is not None:
+            raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
+        canon = f'{doc.model_name}:{doc.name}'
+        t_model, t_name = self._resolve_target(target)
+        t_canon = f'{t_model}:{t_name}'
+        bases = self._family_bases()
+        if kind == 'field':
+            return self._edit_field_relation(body, doc, canon, t_model, t_name, t_canon, bases, action, revision)
+        return self._edit_relation_doc_relation(body, doc, canon, t_model, t_name, t_canon, bases, action, revision)
+
+    def _edit_field_relation(self, body, doc, canon, t_model, t_name, t_canon, bases, action, revision):
+        field = body.get('field') or body.get('field_path')
+        if not isinstance(field, str) or not field.strip():
+            raise WorkspaceError('field es obligatorio para kind=field.', 400)
+        import copy
+        file_revision = hashlib.sha256(doc.data).hexdigest() if doc.data is not None else None
+        if file_revision is not None and file_revision != revision:
+            return self._conflict_body(doc.model_name, doc.name, revision, file_revision), 409
+        original = copy.deepcopy(doc.payload or {})
+        payload = copy.deepcopy(doc.payload or {})
+        current = payload.get(field)
+        aliases = {t_canon, t_name, str(body.get('target') or '')}
+        present = isinstance(current, list) and any(v in aliases for v in current)
+        # Una arista que solo viene de la prosa no se quita desde el panel: se edita el texto.
+        if action == 'remove' and not present and self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
+            raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
+        try:
+            model_type = self._model_type(doc.model_name)
+        except Exception as exc:
+            raise WorkspaceError(str(exc), 422) from exc
+        references, containment, ref_models = self._relation_ref_fields(model_type)
+        if field not in references and field not in containment and field not in ref_models:
+            raise WorkspaceError(f'Relación no válida: {field!r} no es un campo de referencia de {doc.model_name}.', 422)
+        allowed = ref_models.get(field) or containment.get(field) or []
+        if allowed and not self._model_allowed(allowed, t_model, bases):
+            raise WorkspaceError(f'Relación no válida: {t_canon} no está permitido en {field} de {doc.model_name} (permitidos: {allowed}).', 422)
+        if isinstance(current, list):
+            if action == 'add':
+                if not present:
+                    current.append(t_canon)
+            else:
+                payload[field] = [v for v in current if v not in aliases]
+        elif isinstance(current, str):
+            if action == 'add':
+                payload[field] = t_canon
+            else:
+                if current in aliases:
+                    payload[field] = ''
+                elif current:
+                    raise WorkspaceError('Esa relación no está en este documento.', 422)
+        else:
+            # Campo de referencia ausente/Ninguno: solo una lista admite el alta.
+            if action == 'add':
+                payload[field] = [t_canon]
+            else:
+                raise WorkspaceError('Esa relación no está en este documento.', 422)
+        # El id va con scope `Model/name`: un nombre pelado es ambiguo entre homonimos
+        # (un PillDoc con el mismo id resolveria el guard contra el documento equivocado).
+        change = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload, 'expected': original}
+        return self._run_batch([change], doc.model_name, doc.name, revision)
+
+    def _payloads_of_model(self, model_name: str) -> list[dict[str, Any]]:
+        """Payloads completos de un modelo, leidos uno a uno tras las guardias.
+
+        El payload indexado de RelationDoc/RelationTypeDoc viene vacio (su proyeccion
+        no incluye esos campos), asi que sus campos se leen del documento autorizado,
+        nunca de un archivo sin pasar las guardias. Los no autorizados se omiten."""
+        out = []
+        models: dict[str, Any] = {}
+        for entry in self._indexed():
+            if entry['model'] != model_name:
+                continue
+            try:
+                _, _rel, data = self._read_authorized(entry['path'], markdown_only=False)
+                text, _ = self._decode(data)
+                payload, _tpl = self._extract_payload(model_name, text, models)
+            except Exception:
+                continue
+            out.append({'name': entry['name'], 'model': entry['model'], 'path': entry['path'], 'payload': dict(payload or {})})
+        return out
+
+    def _relation_types(self) -> list[dict[str, Any]]:
+        return [r['payload'] for r in self._payloads_of_model('RelationTypeDoc')]
+
+    def _relation_docs(self) -> list[dict[str, Any]]:
+        return self._payloads_of_model('RelationDoc')
+
+    def _edit_relation_doc_relation(self, body, doc, canon, t_model, t_name, t_canon, bases, action, revision):
+        relation_type = body.get('relation_type') or body.get('field')
+        if not isinstance(relation_type, str) or not relation_type.strip():
+            raise WorkspaceError('relation_type es obligatorio para kind=relation_doc.', 400)
+        # La revision es la del documento fuente: si cambio, 409 antes de tocar nada.
+        cur_revision, _cur_payload = self._current_of(doc.model_name, doc.name)
+        if cur_revision and cur_revision != revision:
+            return self._conflict_body(doc.model_name, doc.name, revision, cur_revision), 409
+        types = {str(t.get('name') or ''): t for t in self._relation_types()}
+        rtype = types.get(relation_type)
+        if rtype is None:
+            raise WorkspaceError(f'Relación no válida: no hay RelationTypeDoc {relation_type!r}.', 422)
+        source_types = list(rtype.get('source_types') or [])
+        target_types = list(rtype.get('target_types') or [])
+        if not self._model_allowed(source_types, doc.model_name, bases):
+            raise WorkspaceError(f'Relación no válida: {canon} no es un origen de {relation_type!r} (origenes: {source_types}).', 422)
+        if not self._model_allowed(target_types, t_model, bases):
+            raise WorkspaceError(f'Relación no válida: {t_canon} no es un destino de {relation_type!r} (destinos: {target_types}).', 422)
+        existing = self._relation_docs()
+        def _same(row):
+            p = row['payload']
+            return (str(p.get('relation_type') or '') == relation_type and str(p.get('source_id') or '') in (canon, doc.name)
+                    and str(p.get('target_id') or '') in (t_canon, t_name))
+        matching = [r for r in existing if _same(r)]
+        if action == 'remove':
+            if not matching:
+                if self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
+                    raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
+                raise WorkspaceError('Esa relación no está en este documento.', 422)
+            change = {'id': f"RelationDoc/{matching[0]['name']}", 'action': 'untrack'}
+            status_body, status = self._run_batch([change], doc.model_name, doc.name, revision)
+            if status == 200:
+                status_body['relation_doc'] = matching[0]['name']
+            return status_body, status
+        if matching:
+            body_ok = self._success_body(doc.model_name, doc.name)
+            body_ok['relation_doc'] = matching[0]['name']
+            return body_ok, 200
+        cardinality = str(rtype.get('cardinality') or 'many_to_many')
+        same_type = [r for r in existing if str(r['payload'].get('relation_type') or '') == relation_type]
+        def _uses(row, key, value):
+            return str(row['payload'].get(key) or '') in (value, value.rsplit(':', 1)[-1])
+        if cardinality == 'one_to_one' and (any(_uses(r, 'source_id', canon) for r in same_type) or any(_uses(r, 'target_id', t_canon) for r in same_type)):
+            raise WorkspaceError(f'Relación no válida: {relation_type!r} es one_to_one y ya está en uso.', 422)
+        if cardinality == 'one_to_many' and any(_uses(r, 'target_id', t_canon) for r in same_type):
+            raise WorkspaceError(f'Relación no válida: {relation_type!r} es one_to_many y el destino ya tiene un origen.', 422)
+        if cardinality == 'many_to_one' and any(_uses(r, 'source_id', canon) for r in same_type):
+            raise WorkspaceError(f'Relación no válida: {relation_type!r} es many_to_one y el origen ya tiene un destino.', 422)
+        slug = re.sub(r'[^A-Za-z0-9_-]+', '-', f'{relation_type}-{doc.name}-{t_name}').strip('-') or 'relation'
+        taken = {str(r.get('name') or '') for r in existing}
+        rel_name, n = slug, 2
+        while rel_name in taken:
+            rel_name, n = f'{slug}-{n}', n + 1
+        payload = {
+            'title': f'{relation_type}: {canon} -> {t_canon}',
+            'source_id': canon, 'target_id': t_canon, 'relation_type': relation_type,
+            'condition': '', 'notes': '', 'attributes': {},
+        }
+        change = {'id': rel_name, 'action': 'create', 'model': 'RelationDoc', 'payload': payload}
+        status_body, status = self._run_batch([change], doc.model_name, doc.name, revision)
+        if status == 200:
+            status_body['relation_doc'] = rel_name
+        return status_body, status
+
+    def workspace_relation_options(self, ident: str) -> dict[str, Any]:
+        """Relaciones validas para un documento, sin abrir ningun Markdown (solo indices)."""
+        self._require_store()
+        entry = self._resolve_entry(ident)
+        canon = f"{entry['model']}:{entry['name']}"
+        try:
+            model_type = self._model_type(entry['model'])
+        except Exception as exc:
+            raise WorkspaceError(str(exc), 422) from exc
+        bases = self._family_bases()
+        entries = self._indexed()
+        def _targets(allowed):
+            return [f"{e['model']}:{e['name']}" for e in entries if self._model_allowed(allowed, e['model'], bases)]
+        references, containment, ref_models = self._relation_ref_fields(model_type)
+        field_options = []
+        for field in sorted(set(references) | set(containment) | set(ref_models)):
+            allowed = ref_models.get(field) or containment.get(field) or []
+            field_options.append({'kind': 'field', 'field': field, 'allowed_models': allowed, 'targets': _targets(allowed)})
+        relation_options = []
+        for rtype in self._relation_types():
+            if not self._model_allowed(list(rtype.get('source_types') or []), entry['model'], bases):
+                continue
+            relation_options.append({
+                'kind': 'relation_doc', 'relation_type': str(rtype.get('name') or ''),
+                'cardinality': str(rtype.get('cardinality') or ''),
+                'source_types': list(rtype.get('source_types') or []),
+                'target_types': list(rtype.get('target_types') or []),
+                'targets': _targets(list(rtype.get('target_types') or [])),
+            })
+        revision, _payload = self._current_of(entry['model'], entry['name'])
+        return {
+            'ok': True, 'id': canon, 'revision': revision,
+            'options': [*field_options, *relation_options],
+            'fields': field_options, 'relation_types': relation_options,
+        }
 
     # ------------------------------------------------------------------
     # Lectura sin mutación y guardias previas (WS13.1 corrección).

@@ -1281,3 +1281,41 @@ def test_explorer_long_paths_differing_only_at_the_end_are_fully_readable_and_op
             expect(page.locator('[data-testid="doc-render"]')).to_contain_text(f'Contenido final {tail}')
         assert not errors, f"Errores de JS: {errors}"
         browser.close()
+
+
+def test_workspace_edit_field_conflict_keeps_local_and_reapply(workspace_e2e_server, tmp_path):
+    """Edición en línea con 409: el valor local se conserva, se ofrece reaplicar y descartar."""
+    url, source_id, _target_id = workspace_e2e_server
+    root = tmp_path / "workspace-e2e"
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: (errors.append(str(error)), print("Browser error:", error)))
+        page.goto(f"{url}/workspace/node?id=TaskDoc:{source_id}&depth=1&tab=document")
+        field_input = page.locator('[data-testid="field-edit"][data-field-path="title"]')
+        expect(field_input).to_be_visible(timeout=15000)
+        field_input.fill("Titulo local E2E")
+
+        # Otro proceso cambia el mismo campo despues de leerlo: la escritura debe dar 409.
+        from deskops import doc_access
+        from deskops.models import TaskCodeDoc
+        from sldb.api import save_document_payload
+
+        task_path = root / 'desk' / 'tasks' / f'{source_id}.md'
+        external = doc_access.read_doc(task_path, TaskCodeDoc)
+        external['title'] = 'Titulo externo E2E'
+        save_document_payload(root / '.sldb', 'TaskCodeDoc', source_id, external)
+
+        page.locator('[data-testid="field-save"][data-field-path="title"]').click()
+        conflict = page.locator('[data-testid="edit-conflict"]')
+        expect(conflict).to_be_visible(timeout=15000)
+        expect(conflict).to_contain_text('Titulo externo E2E')
+        # el valor local no se pierde
+        expect(field_input).to_have_value('Titulo local E2E')
+
+        page.locator('[data-testid="edit-reapply"]').click()
+        expect(page.locator('[data-testid="edit-conflict"]')).to_have_count(0, timeout=15000)
+        expect(page.locator(".workspace-doc-header h2")).to_contain_text('Titulo local E2E', timeout=15000)
+        assert not errors, f"Errores de JS: {errors}"
+        browser.close()

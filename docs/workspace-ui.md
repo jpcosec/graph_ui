@@ -13,7 +13,7 @@ source_atoms:
 2. **Pestaña integrada en Mindmap (`frontends/mindmap/serve.py`, puerto por defecto `8088`, ruta `/workspace/node`)**:
    Vista multiproyección integrada como 7ª pestaña dentro del shell clásico de Mindmap.
 
-Ambos servidores pueden ejecutarse simultáneamente sin colisión de estado (lectura estricta sobre `.sldb`):
+Ambos servidores pueden ejecutarse simultáneamente sin colisión de estado. El visor standalone (`8090`) es de lectura estricta; la pestaña Mindmap (`8088`) además edita campos y relaciones de documentos en modo local (ver §3), nunca código:
 
 ```sh
 # 1. UI clásica de Mindmap (puerto 8088)
@@ -70,6 +70,11 @@ Tanto `frontends/mindmap/workspace_routes.py` como `frontends/workspace/serve.py
 - `GET /api/workspace/nodes`: Catálogo de nodos del store (`{ ok: true, nodes: [...] }`, más `category_counts` y `model_counts` en `8090`).
 - `GET /api/workspace/node?id=<Model:name>&depth=1|2`: Proyecciones `document`, `graph`, `code` (y `changes` + `sections_prose` en `8090`) junto con `context`.
 - `GET /api/workspace/changes[?id=<Model:name>]`: Tarjetas de cambio que sldb ya reporta, solo lectura y sin resumir: `stale` del índice de aristas, `data_mutation` (Finding `store/data-mutation` de `check_store`) y anclas de código no intactas (`anchor_status` tras las guardias). Cada tarjeta trae sus dependientes a 1-2 saltos (aristas entrantes del índice) como potencialmente obsoletos. Con `id`, solo las tarjetas de ese documento y de las anclas que lo cubren (sección Integrity del panel Context). La pestaña **Changes** y la sección **Integrity** de `/workspace/node` consumen este endpoint; graph_ui no guarda línea base propia ni repara/reancla. Nota: una edición manual válida la absorbe la primera lectura que abre el store (`stale_refresh` de sldb reindexa), así que la `data_mutation` se lee antes de abrir el índice de aristas.
+- `GET /api/workspace/relation-options?id=<Model:name>` *(Mindmap, solo local)*: relaciones válidas para el documento — campos de referencia/contención/`__reference_models__` con sus destinos permitidos (familia del modelo incluida) y `RelationTypeDoc` cuyo origen admite al documento, con cardinalidad y destinos. La respuesta lleva la `revision` vigente (el `source_hash` que también exponen `/source` y `/node`).
+- `POST /api/workspace/field` *(Mindmap, solo local; en remote, 501)*: `{id, field_path, value, op: 'set'|'remove', revision}`. Edita un campo del documento vía `sldb.api.apply_batch` bajo el guard de concurrencia: si `revision` ya no es la vigente responde **409** `{ok:false, estado:'revision_obsoleta', expected, actual, current:{revision, payload}}` sin tocar el archivo; payload inválido, **422**; éxito, **200** `{ok:true, revision, content_hash}`. No usa `/api/save` ni toca `runtime/mindmap-view.json`.
+- `POST /api/workspace/relation` *(Mindmap, solo local; en remote, 501)*: `{id, action:'add'|'remove', kind:'field'|'relation_doc', field|relation_type, target, revision}`. Con `kind:'field'` agrega/quita el destino (`Model:name`) de la lista del campo de referencia, solo si el modelo del destino está permitido para ese campo; con `kind:'relation_doc'` crea (o hace untrack de) el `RelationDoc` correspondiente tras validar tipo, clases y cardinalidad del `RelationTypeDoc`. Relación no válida, **422**; revisión obsoleta, **409** igual que arriba. Las aristas que vienen de enlaces en la prosa (`[[...]]`) no se quitan desde el panel: **422** «edita el texto».
+
+Todas las demás rutas del workspace siguen siendo GET de solo lectura (POST a ellas: 405). En la UI, ante un 409 el valor local se conserva y se muestra un aviso `role=alert` con el valor vigente, con «Reaplicar sobre la versión actual» (reintenta con la revisión nueva) o «Descartar y recargar»; tras un 200 se releen `/source` y `/node`.
 
 ---
 

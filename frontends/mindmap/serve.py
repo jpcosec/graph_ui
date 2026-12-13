@@ -423,6 +423,19 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         route = urlparse(self.path).path
+        if route.startswith('/api/workspace/'):
+            if self.backend_mode == 'remote':
+                return self.json_response({'ok': False, 'error': 'La edición del workspace solo existe en modo local.'}, 501)
+            origin = self.headers.get('Origin')
+            if origin and urlparse(origin).netloc != self.headers.get('Host'):
+                return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
+            if route not in ('/api/workspace/field', '/api/workspace/relation'):
+                return self.json_response({'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405)
+            request = self._read_remote_body()
+            if request is not None:
+                payload, status = self.workspace_routes.handle_post(route, request)
+                self.json_response(payload, status)
+            return
         if route.startswith('/api/desk/'):
             return self.desk_routes.dispatch(self, 'POST')
         if route.startswith('/api/views/'):
