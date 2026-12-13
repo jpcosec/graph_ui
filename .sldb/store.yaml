@@ -469,6 +469,9 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
+- model: TaskCodeDoc
+  paths:
+  - desk/tasks/task-las-ultimas-tres-e2e-rojas-de-graph-ui-pasan-en-master.md
 graph_backend: networkx
 policy: {}
 tag_models:
