@@ -132,9 +132,9 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
     x_py = root / 'src' / 'x.py'
     x_py.write_text(CODE.replace('return a', 'return a + 1'), encoding='utf-8')
 
-    # Integrity primero: una edición manual válida la absorbe la primera lectura
-    # que abre el store (stale_refresh de sldb reindexa), así que la data_mutation
-    # solo se ve en la primera petición; el endpoint la lee antes de abrir el store.
+    # Integrity primero: `store_changes` lee sin abrir el store (no absorbe la edición
+    # ni depende del orden de llamadas), así que la petición ve la data_mutation y no
+    # escribe nada en el store.
     before = _snapshot(root)
     status, data = http_get(server, f'/api/workspace/changes?id={base_id}')
     assert status == 200 and data['ok'] is True, data
@@ -143,24 +143,26 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
 
     cards = _by_source(data['changes'], base_id)
     assert 'data_mutation' in cards, data['changes']
-    finding = cards['data_mutation']['detail']['finding']
-    assert finding['code'] == 'store/data-mutation' and finding['subject'] == base_id
-    assert finding['what']  # detalle de sldb sin resumir
+    mutation = cards['data_mutation']['detail']
+    assert mutation['export_id'] == base_id and mutation['model'] == 'TaskCodeDoc'
+    assert mutation['name'] == base and 'title' in mutation['changed_fields']  # detalle de sldb sin resumir
     dependents = {d['id']: d['depth'] for d in cards['data_mutation']['dependents']}
     assert dependents.get(mid_id) == 1, cards['data_mutation']['dependents']
     assert dependents.get(top_id) == 2, cards['data_mutation']['dependents']
 
-    # Stale que sldb no absorbe: el marcado por la puerta pública, como en las
-    # pruebas del workspace (borra su shard: el índice compuesto descarta las
-    # aristas hacia él como colgantes, así que sus dependientes no se pueden
-    # probar desde el índice y la tarjeta lo dice con la lista vacía).
+    # Stale con el shard borrado (la puerta pública `mark_document_stale`): el índice
+    # compuesto descarta las aristas hacia él como colgantes, pero `store_changes`
+    # recupera sus aristas entrantes de los shards (aquí, las del Board que lo
+    # contiene/compone), así que la tarjeta lista dependientes a 1 salto en vez de
+    # la lista vacía que salía del índice solo.
     api.mark_document_stale(root / '.sldb', 'TaskCodeDoc', mid)
     status, data = http_get(server, '/api/workspace/changes')
     assert status == 200 and data['ok'] is True, data
     stale_card = _by_source(data['changes'], mid_id).get('stale')
     assert stale_card is not None, data['changes']
     assert stale_card['detail']['stale'] == mid_id
-    assert stale_card['dependents'] == []
+    stale_dependents = {d['id']: d['depth'] for d in stale_card['dependents']}
+    assert stale_dependents.get('BoardDoc:Board') == 1, stale_card['dependents']
 
     anchor_card = _by_source(data['changes'], 'CodeAnchorDoc:watch').get('anchor')
     assert anchor_card is not None, data['changes']

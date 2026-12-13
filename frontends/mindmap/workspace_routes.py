@@ -978,50 +978,36 @@ class WorkspaceRoutes:
         """Cambios que sldb ya reporta, solo lectura: stale, data_mutation y anclas no intactas.
 
         graph_ui no guarda línea base ni calcula hashes propios: proyecta lo que dice
-        sldb. El stale sale de ``load_edge_index`` (el mismo índice público que
-        ``_relations_state``); la data_mutation, de los Finding de ``check_store``
-        (``sldb.api``, código ``store/data-mutation``) con su detalle sin resumir;
-        los anclas, de ``anchor_status`` sobre la fuente leída tras las guardias
+        sldb. El stale, la data_mutation y las aristas entrantes de cada stale salen de
+        ``store_changes`` (``sldb.api``), de solo lectura: no refresca ni absorbe la
+        edición ni depende del orden de llamadas respecto de abrir el store; los anclas,
+        de ``anchor_status`` sobre la fuente leída tras las guardias
         (``_all_anchor_reports``), nunca de ``check_anchors``. Cada tarjeta lleva
-        sus dependientes a 1-2 saltos del mismo índice de aristas. Este endpoint
-        no se sirve desde ``/node``: ``check_store`` recorre el store entero, así
-        que abrirlo en cada inspección abriría documentos ajenos a la petición.
+        sus dependientes a 1-2 saltos del mismo índice de aristas, más las aristas
+        entrantes recuperadas de los shards para un stale cuyo shard falta (el índice
+        compuesto las descarta como colgantes mientras su documento no tiene nodo).
+        Este endpoint no se sirve desde ``/node``: ``store_changes`` recorre el store
+        entero, así que abrirlo en cada inspección abriría documentos ajenos a la petición.
         Con `ident`, solo las tarjetas de ese documento (y las de anclas que lo
         cubren, vía ``anchors_covering``) para la sección Integrity.
-
-        Orden: ``check_store`` va primero, antes de ``load_edge_index``. Abrir el
-        store absorbe una edición manual válida (stale_refresh reindexa y la
-        data_mutation deja de verse); el diagnóstico de ``check_store`` lee los
-        índices sin abrir el store, así que es la única lectura que todavía ve
-        el documento cambiado. Un stale que sldb no absorbe (p. ej. marcado o
-        con el documento inválido) sigue saliendo del índice después.
         """
         if not self.store_path or not self.store_path.exists():
             raise WorkspaceError('El store no está disponible.', 503)
         changes: list[dict[str, Any]] = []
         source_errors: list[dict[str, Any]] = []
         mutation_details: list[tuple[str, dict[str, Any]]] = []
+        stale_from_changes: list[str] | None = None
+        incoming_edges: dict[str, Any] = {}
         try:
-            from sldb.api import check_store
+            from sldb.api import store_changes
 
-            report = check_store(self.store_path, self.repo_root, self._pythonpath())
-            damaged = {f"{d.get('model')}:{d.get('doc')}": d for d in report.get('damaged', []) if d.get('note') == 'data_mutation'}
-            mismatched = {}
-            for item in report.get('mismatched', []):
-                mismatched.setdefault(item.get('doc'), []).append(item)
-            for finding in list(report.get('alerts', [])) + list(report.get('errors', [])):
-                if finding.get('code') != 'store/data-mutation':
-                    continue
-                subject = finding.get('subject', '')
-                doc_name = subject.partition(':')[2] or subject
-                detail = {'finding': finding}
-                if subject in damaged:
-                    detail['damaged'] = damaged[subject]
-                if doc_name in mismatched:
-                    detail['mismatched'] = mismatched[doc_name]
-                mutation_details.append((subject, detail))
+            report = store_changes(self.store_path, project_root=self.repo_root, pythonpath=self._pythonpath())
+            stale_from_changes = list(report.get('stale') or [])
+            incoming_edges = report.get('incoming_edges') or {}
+            for mutation in report.get('data_mutation') or []:
+                mutation_details.append((mutation.get('export_id', ''), mutation))
         except Exception as exc:  # noqa: BLE001  (la fuente se nombra, no se oculta ni se inventa)
-            source_errors.append({'source': 'data_mutation', 'error': str(exc)})
+            source_errors.append({'source': 'store_changes', 'error': str(exc)})
         idx, idx_error = self._load_index()
         edges: list[dict[str, Any]] = []
         if idx is not None:
@@ -1029,7 +1015,24 @@ class WorkspaceRoutes:
                 edges = self._document_edges(idx)
             except Exception:
                 edges = []
-        stale = list(getattr(idx, 'stale', []) or []) if idx is not None else []
+        # Las entrantes de un stale sin shard no están en el índice compuesto; se suman
+        # normalizadas al mismo formato documento-a-documento para que _dependents_of
+        # las recorra igual (p. ej. el dependiente directo de un stale con shard borrado).
+        _prefix = 'sldb://document/'
+        _seen_edges = {(e.get('source'), e.get('target'), e.get('type')) for e in edges}
+        for sid, incoming in incoming_edges.items():
+            for edge in incoming or []:
+                source = str(edge.get('source') or '')
+                target = str(edge.get('target') or f'{_prefix}{sid}')
+                if not (source.startswith(_prefix) and target.startswith(_prefix)):
+                    continue
+                normalized = (source[len(_prefix):], target[len(_prefix):], str(edge.get('relation') or ''))
+                if normalized in _seen_edges:
+                    continue
+                _seen_edges.add(normalized)
+                edges.append({'source': normalized[0], 'target': normalized[1], 'type': normalized[2]})
+        stale = stale_from_changes if stale_from_changes is not None else (
+            list(getattr(idx, 'stale', []) or []) if idx is not None else [])
         state = self._relations_state(idx, idx_error)
         for sid in stale:
             changes.append({
