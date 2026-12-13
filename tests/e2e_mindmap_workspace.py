@@ -482,6 +482,13 @@ class HeldResponses:
         page.route(pattern, self._handle)
         page.on('response', lambda r: self.delivered.append(r.url) if r.url in self.requested else None)
 
+    def _wait_processed(self):
+        """Espera condiciones, no un tiempo fijo: dos frames tras la llegada de la respuesta.
+        El procesamiento del fetch (descartarla o aplicarla) es tarea+microtarea anterior al
+        paint, asi que para cuando hay dos rAF ya ocurrio o se descarto; con carga el plazo
+        fijo de un wait_for_timeout podia quedarse corto o sobrar sin probar nada."""
+        self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))")
+
     def _handle(self, route):
         self.requested.append(route.request.url)
         self.held.append(route)
@@ -496,6 +503,7 @@ class HeldResponses:
                 break
             self.page.wait_for_timeout(100)
         assert len(self.delivered) >= len(self.requested), 'la respuesta retenida nunca llego'
+        self._wait_processed()
 
 
 def _sidebar(page):
@@ -526,7 +534,6 @@ def test_reader_late_node_response_of_previous_document_is_discarded(reader_e2e_
         expect(page.locator('.workspace-code-pane')).to_contain_text('no tiene archivos de código')
         # ahora llega la respuesta ATRASADA de A
         held.release()
-        page.wait_for_timeout(800)
         # nada de A en B: ni su codigo, ni sus aristas, ni su estado
         expect(page.locator('[data-testid="code-card"]')).to_have_count(0)
         assert 'src/app.py' not in page.locator('.workspace-main').inner_text()
@@ -589,7 +596,6 @@ def test_reader_late_node_response_does_not_repopulate_unmodeled_document(reader
         page.evaluate("""() => { window.history.pushState(null, '', '/workspace/node?path=docs/otro.md&tab=code'); window.dispatchEvent(new PopStateEvent('popstate')); }""")
         expect(page.locator('[data-testid="no-code"]')).to_be_visible()
         held.release()
-        page.wait_for_timeout(800)
         expect(page.locator('[data-testid="no-code"]')).to_be_visible()
         assert page.locator('[data-testid="code-card"]').count() == 0
         assert source_id not in page.locator('.workspace-sidebar').inner_text()
@@ -628,10 +634,12 @@ def test_reader_warns_when_node_and_source_revisions_differ(reader_e2e_server, t
 def test_reader_unprepared_store_shows_rejection_in_graph_and_relations(reader_e2e_server):
     url, source_id, target_id = reader_e2e_server
     root = Path(os.environ['DESKOPS_ROOT'])
-    from sldb.api import StoreLocation
-    shard = StoreLocation.at(root / '.sldb').edges_shards_dir('TaskCodeDoc') / f'{target_id}.yaml'
-    assert shard.is_file()
-    shard.unlink()
+    # Los shards ya no son archivos YAML: viven en el índice SQLite del store. La puerta
+    # pública para dejar un documento atrasado sin tocar ese interior es mark_document_stale.
+    from sldb.api import load_edge_index, mark_document_stale
+    stale_id = mark_document_stale(root / '.sldb', 'TaskCodeDoc', target_id)
+    assert stale_id == f'TaskCodeDoc:{target_id}'
+    assert stale_id in load_edge_index(root / '.sldb', include_linked=False).stale
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -645,7 +653,7 @@ def test_reader_unprepared_store_shows_rejection_in_graph_and_relations(reader_e
         # la fuente del documento autorizado sigue legible
         page.get_by_role('button', name='Documento', exact=True).click()
         expect(page.locator('[data-testid="doc-render"]')).to_contain_text('Objetivo del origen')
-        assert not shard.exists(), 'el GET reconstruyo el shard'
+        assert stale_id in load_edge_index(root / '.sldb', include_linked=False).stale, 'el GET reconstruyo el shard'
         assert not errors, f"Errores de JS: {errors}"
         browser.close()
 

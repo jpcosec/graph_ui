@@ -770,9 +770,11 @@
   color: var(--text);
 }
 
+/* flex: 0 0 auto: con overflow-y el mínimo automático es 0 y la sección se colapsaba dentro del aside */
 .workspace-explorer-section {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: 6px;
   max-height: 42vh;
   overflow-y: auto;
