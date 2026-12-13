@@ -765,7 +765,7 @@ def test_reader_renders_real_markdown_of_the_repo(repo_reader_server, rel):
         expect(render.locator('code.workspace-render-code-inline', has_text=code.group(1)).first).to_be_visible()
         expect(render.locator('strong', has_text=strong.group(1).strip()).first).to_be_visible()
         if quote:
-            expect(render.locator('blockquote.workspace-render-quote').first).to_contain_text(quote.split('[')[0].strip()[:30])
+            expect(render.locator('blockquote.workspace-render-quote').first).to_contain_text(re.sub(r'[*_`]', '', quote.split('[')[0]).strip()[:30])
         # enlaces estandar: span sin clasificar con su texto y su destino; ningun <a> navegable
         std = render.locator('[data-testid="doc-link"][data-status="no_clasificado"]')
         assert std.count() >= 1
