@@ -357,8 +357,8 @@ test('G-D: la spec de actividad de 13 nodos no pasa del tope de corridas de ELK 
   const elk = counting(realElkInstance);
   const best = await bestLayout(elk, buildScene(activityView()), {measure, canvas: {width: 1200, height: 900}});
   assert.ok(best && best.nodes.length >= 13 && !best.issues.total && best.zoom >= legibleZoom);
-  // Mínimo alcanzable sin cambiar el layout de las specs que ya salen bien: 24 + 24 de los dos sentidos
-  // y 8 del rescate sin reservar rótulos, que corta en el primer candidato limpio.
+  // 24 + 24 de los dos sentidos y el rescate sin reservar rótulos ordenado por lo que ya midió el
+  // pase con reserva en ese sentido: corta en el primer candidato limpio (el 2.º del rescate).
   assert.ok(elk.runs <= 56, `corridas de ELK: ${elk.runs}`);
 });
 
@@ -372,6 +372,24 @@ test('el flujo no se pliega en dos columnas (wrapping) mientras se lea en una so
   const best = await bestLayout(fake, scene, {measure, canvas: {width: 1200, height: 900}});
   assert.ok(best.candidate.ordered && !best.candidate.options?.['elk.layered.wrapping.strategy'], JSON.stringify(best.candidate));
   assert.ok(best.zoom >= legibleZoom, `zoom ${best.zoom}`);
+});
+
+test('G-D: el rescate sin reservar rótulos prueba primero el candidato que mejor venía con reserva', async () => {
+  const scene = buildScene(containerView(['a', 'b', 'c', 'd']));
+  // Con reserva ningún candidato se lee (los tight encuadran mejor que el resto); sin reserva,
+  // solo los tight salen bien. Ordenado por el pase con reserva, el rescate corta en la 1.ª corrida.
+  const fake = {runs: 0, layout: async graph => {
+    fake.runs++;
+    const tight = graph.layoutOptions['elk.spacing.nodeNode'] === '16';
+    const reserved = graph.edges.some(e => e.labels?.length);
+    const size = !reserved && tight ? [500, 200] : tight ? [900, 2000] : [4000, 4000];
+    return {width: size[0], height: size[1], children: [], edges: []};
+  }};
+  const best = await bestLayout(fake, scene, {measure, canvas: {width: 1000, height: 800}});
+  assert.equal(fake.runs, 24 + 24 + 1);
+  assert.equal(best.candidate.reserveLabels, false);
+  assert.equal(best.candidate.options['elk.spacing.nodeNode'], '16');
+  assert.ok(!best.issues.total && best.zoom >= legibleZoom);
 });
 
 test('G-D: una spec que ya sale bien conserva el candidato de mayor zoom (no se corta en el primero limpio)', async () => {

@@ -520,18 +520,38 @@ export async function bestLayout(elk, scene, {measure = approximateMeasure, canv
     }
     return best;
   }
-  let best = await bestIn(elk, scene, {measure, canvas, candidates});
+  const primary = await bestInAll(elk, scene, {measure, canvas, candidates});
+  let best = primary.best;
   const better = (a, b) => a && (!b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom));
+  // Lo que ya midió cada sentido ordena su rescate: sin reservar rótulos, el candidato que mejor
+  // venía en el pase con reserva es el primero a probar, y ahí se corta si sale limpio y legible.
+  const triedByDirection = new Map([[scene.direction, primary.tried]]);
   if (best && (best.zoom < legibleZoom || best.issues.total)) {
-    const turned = await bestIn(elk, {...scene, direction: PERPENDICULAR[scene.direction] || 'LR'}, {measure, canvas, candidates});
-    if (better(turned, best)) best = turned;
+    const turnedDirection = PERPENDICULAR[scene.direction] || 'LR';
+    const turned = await bestInAll(elk, {...scene, direction: turnedDirection}, {measure, canvas, candidates});
+    triedByDirection.set(turnedDirection, turned.tried);
+    if (better(turned.best, best)) best = turned.best;
   }
   // Si aún no se lee (un despliegue grande y anidado): ELK sin reservar sitio a los rótulos de arista,
   // que en horizontal ensanchan cada capa; placeLabels los coloca igual junto a su tramo.
   if (best && (best.zoom < legibleZoom || best.issues.total)) {
     const loose = candidates.map(c => ({...c, reserveLabels: false}));
+    const rankedLoose = direction => {
+      const scored = new Map();
+      for (const layout of triedByDirection.get(direction) || []) {
+        const index = candidates.indexOf(layout.candidate);
+        if (index >= 0) scored.set(index, layout);
+      }
+      return loose.map((candidate, index) => [candidate, index]).sort(([a, ai], [b, bi]) => {
+        const la = scored.get(ai), lb = scored.get(bi);
+        if (!la || !lb) return ai - bi;
+        if (la.issues.total !== lb.issues.total) return la.issues.total - lb.issues.total;
+        if (Math.abs(la.zoom - lb.zoom) > 1e-6) return lb.zoom - la.zoom;
+        return ai - bi;
+      }).map(([candidate]) => candidate);
+    };
     for (const direction of [scene.direction, PERPENDICULAR[scene.direction] || 'LR']) {
-      const tried = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: loose, stopAtGood: true});
+      const tried = await allIn(elk, {...scene, direction}, {measure, canvas, candidates: rankedLoose(direction), stopAtGood: true});
       if (tried.some(l => !l.issues.total && l.zoom >= legibleZoom)) {
         for (const free of tried) if (better(free, best)) best = free;
         break;
@@ -609,8 +629,9 @@ async function allIn(elk, scene, {measure, canvas, candidates, stopAtGood = fals
 const usable = (scene, candidates) => (scene.diagramType === 'deployment'
   ? candidates.filter(c => !c.ordered && !c.options?.['elk.layered.wrapping.strategy']) : candidates);
 
-async function bestIn(elk, scene, {measure, canvas, candidates}) {
+async function bestInAll(elk, scene, {measure, canvas, candidates}) {
   let best = null, bestOrdered = null, bestFlow = null;
+  const tried = [];
   for (const candidate of usable(scene, candidates)) {
     const built = elkGraph(scene, {measure, ...candidate});
     let result;
@@ -626,6 +647,7 @@ async function bestIn(elk, scene, {measure, canvas, candidates}) {
     if (candidate.ordered && better(layout, bestOrdered)) bestOrdered = layout;
     // La columna del flujo ordenada y sin plegar (wrapping): ver la elección al volver.
     if (candidate.ordered && !candidate.options?.['elk.layered.wrapping.strategy'] && better(layout, bestFlow)) bestFlow = layout;
+    tried.push(layout);
     // No se corta en el primer candidato limpio: el puntaje premia el que mejor encuadra (más zoom) y cortar
     // antes cambiaba el layout de specs que ya salían bien. El ahorro está en los pases de rescate (allIn).
   }
@@ -633,8 +655,8 @@ async function bestIn(elk, scene, {measure, canvas, candidates}) {
   // salidas convergiendo en un único fin, el wrapping parte la cadena en columnas y ELK rodea el
   // diagrama con las aristas que van al fin, aunque ese candidato encuadre mejor. Si la columna
   // única no llega a leerse, el plegado sigue rescatando vía bestOrdered/best.
-  if (bestFlow && bestFlow.zoom >= legibleZoom && bestFlow.issues.total <= best.issues.total) return bestFlow;
-  return bestOrdered && bestOrdered.zoom >= legibleZoom && bestOrdered.issues.total <= best.issues.total ? bestOrdered : best;
+  if (bestFlow && bestFlow.zoom >= legibleZoom && bestFlow.issues.total <= best.issues.total) return {best: bestFlow, tried};
+  return {best: bestOrdered && bestOrdered.zoom >= legibleZoom && bestOrdered.issues.total <= best.issues.total ? bestOrdered : best, tried};
 }
 
 // Recorrido ortogonal como path SVG.
