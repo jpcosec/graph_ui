@@ -91,3 +91,4 @@
 {"task_id": "task-las-e2e-del-workspace-de-graph-ui-pasan-en-master-sin-fallos-fijos-ni-intermitentes", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-test-reader-edge-focus-marks-only-fields-of-the-open-document-pasa-con-el-deskops-actual", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-funciones-de-graph-ui-con-mas-de-5-parametros-reciben-un-objeto-de-parametros-sin-cambiar-su-com", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-las-e2e-de-notacion-de-graph-ui-pasan-en-master", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}

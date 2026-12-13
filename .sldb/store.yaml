@@ -469,9 +469,6 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-las-e2e-de-notacion-de-graph-ui-pasan-en-master.md
 graph_backend: networkx
 policy: {}
 tag_models:
