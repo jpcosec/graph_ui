@@ -152,9 +152,11 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
 
     # Stale con el shard borrado (la puerta pública `mark_document_stale`): el índice
     # compuesto descarta las aristas hacia él como colgantes, pero `store_changes`
-    # recupera sus aristas entrantes de los shards (aquí, las del Board que lo
-    # contiene/compone), así que la tarjeta lista dependientes a 1 salto en vez de
-    # la lista vacía que salía del índice solo.
+    # recupera sus aristas entrantes de los shards, así que la tarjeta lista
+    # dependientes a 1 salto en vez de la lista vacía que salía del índice solo.
+    # Ya no se espera al Board: deskops calcula las tareas del board desde el
+    # store y `create_task_bundle` ya no escribe `Board.md` (campo `tasks`
+    # legacy de BoardDoc), así que el shard del Board no tiene arista a `mid`.
     api.mark_document_stale(root / '.sldb', 'TaskCodeDoc', mid)
     status, data = http_get(server, '/api/workspace/changes')
     assert status == 200 and data['ok'] is True, data
@@ -162,7 +164,7 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
     assert stale_card is not None, data['changes']
     assert stale_card['detail']['stale'] == mid_id
     stale_dependents = {d['id']: d['depth'] for d in stale_card['dependents']}
-    assert stale_dependents.get('BoardDoc:Board') == 1, stale_card['dependents']
+    assert 'BoardDoc:Board' not in stale_dependents, stale_card['dependents']
     # El TaskCodeDoc que depende de él llega aunque el campo nombre el modelo base
     # (TaskDoc): sldb 6d78b4aa7 reconoce el subtipo en allowed_models.
     assert stale_dependents.get(top_id) == 1, stale_card['dependents']
