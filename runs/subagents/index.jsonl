@@ -86,3 +86,4 @@
 {"task_id": "task-el-layout-de-notacion-vuelve-a-no-pasar-de-56-corridas-de-elk-en-la-actividad-de-13-nodos-con-los-ca", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-import-map-fija-la-version-de-build-de-esm-sh-para-que-los-modulos-no-cambien-de-contenido-bajo-l", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-suite-python-de-graph-ui-pasa-sin-los-fallos-que-arrastra-y-ruff-queda-limpio-en-frontends", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-frontends-workspace-de-graph-ui-queda-sin-funciones-con-complejidad-ciclomatica-mayor-a-25", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}

@@ -472,7 +472,6 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-las-funciones-de-graph-ui-con-complejidad-ciclomatica-mayor-a-25-se-parten-sin-cambiar-su-comportami.md
-  - desk/tasks/task-frontends-workspace-de-graph-ui-queda-sin-funciones-con-complejidad-ciclomatica-mayor-a-25.md
 graph_backend: networkx
 policy: {}
 tag_models:

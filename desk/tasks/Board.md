@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T15:31:00Z'
+  at: '2026-12-13T15:47:43Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -11,7 +11,6 @@ scope: graph_ui
 # List of task-xxx paths
 tasks:
 - desk/tasks/task-las-funciones-de-graph-ui-con-complejidad-ciclomatica-mayor-a-25-se-parten-sin-cambiar-su-comportami.md
-- desk/tasks/task-frontends-workspace-de-graph-ui-queda-sin-funciones-con-complejidad-ciclomatica-mayor-a-25.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -45,4 +44,3 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 _Generated from the task references above._
 
 - las funciones de graph_ui con complejidad ciclomática mayor a 25 se parten sin cambiar su comportamiento [draft] - Que lizard -C 25 -w frontends/mindmap -x '*/vendor/*' no marque ninguna función, sin cambiar comportamiento.
-- frontends/workspace de graph_ui queda sin funciones con complejidad ciclomática mayor a 25 [draft] - Que lizard -C 25 -w frontends/workspace no marque nada, sin cambiar respuestas ni DOM.
