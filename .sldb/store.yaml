@@ -218,6 +218,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-la-edicion-del-workspace-usa-la-guarda-doc-version-de-apply-batch-y-los-nombres-de-sldb-api.md
+  - desk/tasks/task-el-workspace-marca-selecciones-de-texto-markdown-sobre-su-nodo-cuando-sldb-lo-permita.md
 - model: RuleDoc
   paths:
   - desk/lifecycle/rule-activation-task-aggregate.md

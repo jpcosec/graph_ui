@@ -1,7 +1,7 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-13T04:15:16Z'
+  at: '2026-12-13T04:16:02Z'
   authority: generated
   via: save_document_payload
 # board-xxx
@@ -11,6 +11,7 @@ scope: graph_ui
 # List of task-xxx paths
 tasks:
 - desk/tasks/task-la-edicion-del-workspace-usa-la-guarda-doc-version-de-apply-batch-y-los-nombres-de-sldb-api.md
+- desk/tasks/task-el-workspace-marca-selecciones-de-texto-markdown-sobre-su-nodo-cuando-sldb-lo-permita.md
 # List of pill-xxx paths
 pills: []
 # List of ritual-xxx paths
@@ -44,3 +45,4 @@ DAG Knowledge Workspace UI: task-workspace-multiproyeccion integrada y cerrada. 
 _Generated from the task references above._
 
 - la edición del workspace usa la guarda doc_version de apply_batch y los nombres de sldb.api [draft] - Que las rutas de edición pasen la revisión del cliente como guarda de apply_batch e importen solo de sldb.api, con el mismo comportamiento (409 conservando el valor local).
+- el workspace marca selecciones de texto (Markdown) sobre su nodo cuando sldb lo permita [draft] - Que marcar un párrafo de Markdown en el workspace deje un anclaje sobre su nodo, visible en el inspector con su estado.
