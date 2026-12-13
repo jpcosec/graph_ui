@@ -12,7 +12,6 @@ Entry points:
 
 All store operations go through the shared ``sldb_adapter``.
 """
-from __future__ import annotations
 
 import argparse
 import hashlib
@@ -20,6 +19,7 @@ import json
 import re
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,49 @@ from mindmap.sldb_adapter import AdapterError, SldbAdapter, is_sldb_store
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class _PlanContext:
+    """Parámetros que viajan juntos al planificar documentos (refs y store)."""
+
+    adapter: Any
+    existing: dict[str, Any]
+    refs: dict[str, str]
+    spec_models: dict[str, Any]
+    temp_dir: Any
+
+
+@dataclass(frozen=True)
+class _PlanResults:
+    """Acumuladores mutables del plan (las listas/dict se llenan en sitio)."""
+
+    buckets: dict[str, list[Any]] = field(default_factory=lambda: {'creates': [], 'updates': [], 'conflicts': []})
+    unchanged: list[Any] = field(default_factory=list)
+    invalid: list[Any] = field(default_factory=list)
+    unknown_models: list[Any] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _PlannedDocument:
+    """Documento ya normalizado (nombre, modelo y payload) a validar/clasificar."""
+
+    name: Any
+    model_name: Any
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class _CompileContext:
+    """Parámetros que viajan juntos al aplicar la compilación."""
+
+    store_path: Path
+    spec: dict[str, Any]
+    plan: dict[str, Any]
+    registered: dict[str, str]
+    existing: dict[str, Any]
+    prepared: list[tuple[dict[str, Any], str, str, dict[str, Any]]]
+    pythonpath: str
 
 
 class CompileError(ValueError):
@@ -194,7 +237,8 @@ def plan_source(source: str | Path | dict[str, Any], store: str | Path) -> dict[
     try:
         refs, temp_dir = _plan_resolve_refs(spec_models, registered_models, refs)
         invalid_models = _plan_invalid_models(spec_models, refs, temp_dir)
-        result = _plan_documents(spec.get("documents", []), adapter, existing, refs, spec_models, temp_dir)
+        context = _PlanContext(adapter, existing, refs, spec_models, temp_dir)
+        result = _plan_documents(spec.get("documents", []), context)
         return {"ok": True, **result, "model_conflicts": model_conflicts,
                 "invalid_models": invalid_models,
                 "new_models": [n for n in spec_models if n not in registered_models]}
@@ -238,53 +282,55 @@ def _plan_invalid_models(spec_models, refs, temp_dir):
     return invalid_models
 
 
-def _plan_documents(documents, adapter, existing, refs, spec_models, temp_dir):
-    creates, updates, unchanged, conflicts, invalid, unknown_models = [], [], [], [], [], []
-    buckets = {'creates': creates, 'updates': updates, 'conflicts': conflicts}
+def _plan_documents(documents, context):
+    results = _PlanResults()
     for raw in documents:
-        _plan_one_document(raw, adapter, existing, refs, spec_models, temp_dir,
-                           buckets, unchanged, invalid, unknown_models)
-    return {"creates": creates, "updates": updates, "unchanged": unchanged,
-            "conflicts": conflicts, "invalid_payloads": invalid,
-            "unknown_models": unknown_models}
+        _plan_one_document(raw, context, results)
+    buckets = results.buckets
+    return {"creates": buckets['creates'], "updates": buckets['updates'], "unchanged": results.unchanged,
+            "conflicts": buckets['conflicts'], "invalid_payloads": results.invalid,
+            "unknown_models": results.unknown_models}
 
 
-def _plan_one_document(raw, adapter, existing, refs, spec_models, temp_dir, buckets, unchanged, invalid, unknown_models):
+def _plan_one_document(raw, context, results):
     doc = _ensure_object(raw, "Cada document")
     name, model_name = doc.get("id", doc.get("name")), doc.get("model")
-    if model_name not in refs and model_name not in spec_models:
-        unknown_models.append(name)
+    if model_name not in context.refs and model_name not in context.spec_models:
+        results.unknown_models.append(name)
         return
     payload = dict(doc.get("payload") or {})
     payload.setdefault("id", name)
     if payload['id'] != name:
-        invalid.append({'id': name, 'error': 'payload.id debe coincidir con documents[].id.'})
+        results.invalid.append({'id': name, 'error': 'payload.id debe coincidir con documents[].id.'})
         return
-    if model_name in refs and not _plan_validate_ref(name, model_name, payload, refs, temp_dir, invalid):
+    planned = _PlannedDocument(name, model_name, payload)
+    if model_name in context.refs and not _plan_validate_ref(planned, context, results.invalid):
         return
-    _plan_classify(adapter, existing, name, model_name, payload, buckets, unchanged)
+    _plan_classify(planned, context, results)
 
 
-def _plan_validate_ref(name, model_name, payload, refs, temp_dir, invalid):
+def _plan_validate_ref(planned, context, invalid):
     # Validación real contra SLDB: por ref si ya está resuelta.
     try:
-        valid, details = SldbAdapter.validate_ref(refs[model_name], payload, str(Path(temp_dir)) if temp_dir else None)
+        valid, details = SldbAdapter.validate_ref(context.refs[planned.model_name], planned.payload, str(Path(context.temp_dir)) if context.temp_dir else None)
     except AdapterError as exc:
-        invalid.append({"id": name, "error": str(exc)})
+        invalid.append({"id": planned.name, "error": str(exc)})
         return False
     if not valid:
-        invalid.append({"id": name, "error": f"payload no pasa el round-trip: {details}"})
+        invalid.append({"id": planned.name, "error": f"payload no pasa el round-trip: {details}"})
         return False
     return True
 
 
-def _plan_classify(adapter, existing, name, model_name, payload, buckets, unchanged):
-    current = existing.get(name)
+def _plan_classify(planned, context, results):
+    name, model_name, payload = planned.name, planned.model_name, planned.payload
+    buckets = results.buckets
+    current = context.existing.get(name)
     if current is None:
         # Mismo pythonpath (por defecto) con el que se cargó `existing` arriba:
         # los modelos nuevos del temp_dir nunca tienen documentos previos, así
         # que no necesitan resolverse para este chequeo.
-        output = adapter.default_document_path(model_name, name)
+        output = context.adapter.default_document_path(model_name, name)
         if output.exists():
             buckets['conflicts'].append({'id': name, 'reason': 'El archivo destino ya existe sin estar registrado.'})
         else:
@@ -294,7 +340,7 @@ def _plan_classify(adapter, existing, name, model_name, payload, buckets, unchan
     elif current.payload != payload:
         buckets['updates'].append(name)
     else:
-        unchanged.append(name)
+        results.unchanged.append(name)
 
 
 def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, module_path: str | Path | None = None) -> dict[str, Any]:
@@ -328,7 +374,8 @@ def compile_json(source: str | Path | dict[str, Any], store: str | Path, *, modu
     registered, existing = _compile_resolve(models, store_path, pythonpath, module_name)
     prepared = _compile_prepare_documents(documents, registered, existing, pythonpath)
     # ---- Fase 2: todo validado; registrar modelos y escribir documentos. ----
-    written, models_added = _compile_apply(store_path, spec, plan, registered, existing, prepared, pythonpath)
+    context = _CompileContext(store_path, spec, plan, registered, existing, prepared, pythonpath)
+    written, models_added = _compile_apply(context)
     return {"ok": True, "store": str(store_path), "module": str(module_file), "models": list(registered), "generated_models": generated, "documents": written}
 
 
@@ -381,7 +428,9 @@ def _compile_prepare_one(raw, registered, existing, pythonpath, seen):
     return (doc, name, model_name, payload)
 
 
-def _compile_apply(store_path, spec, plan, registered, existing, prepared, pythonpath):
+def _compile_apply(context):
+    store_path, spec, plan = context.store_path, context.spec, context.plan
+    registered, existing, prepared, pythonpath = context.registered, context.existing, context.prepared, context.pythonpath
     adapter = SldbAdapter(store_path)
     adapter.init_store()
     existing_models = adapter.model_names()

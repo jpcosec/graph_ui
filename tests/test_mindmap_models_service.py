@@ -57,9 +57,13 @@ def kb(tmp_path):
     return reset
 
 
-def _service_args(op, args):
-    # models_service recibe el default vacío como "" y lo pasa a sldb como None.
-    return tuple("" if a is None else a for a in args) if op == "fields_add" else args
+def _call_service(op, store, model, args):
+    if op == "fields_add":
+        # models_service recibe el default vacío como "" y lo pasa a sldb como None.
+        field_name, field_type, description, default = args
+        params = service.FieldAddParams(model, field_name, field_type, description, "" if default is None else default)
+        return service.fields_add(store, params)
+    return getattr(service, op)(store, model, *args)
 
 
 @pytest.mark.parametrize("op", sorted(DRAFT_OPS))
@@ -72,7 +76,7 @@ def test_draft_op_ok(kb, op):
     assert list(expected) == ["ok", "draft_path", "model", *echoed]
 
     store = kb()
-    assert getattr(service, op)(store, "BoardDoc", *_service_args(op, args)) == expected
+    assert _call_service(op, store, "BoardDoc", args) == expected
 
 
 @pytest.mark.parametrize("op", sorted(DRAFT_OPS))
@@ -83,7 +87,7 @@ def test_draft_op_error(kb, op):
         getattr(api, api_name)(store.store, "NoExisteDoc", *args, pythonpath=store.pythonpath)
 
     store = kb()
-    result = getattr(service, op)(store, "NoExisteDoc", *_service_args(op, args))
+    result = _call_service(op, store, "NoExisteDoc", args)
     assert result == {"ok": False, "error": str(raised.value)}
 
 

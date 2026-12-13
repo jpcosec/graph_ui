@@ -10,9 +10,20 @@ remote no debe cargar sldb. ``store`` es el ``SldbAdapter`` (lleva ``store`` y `
 ``detail`` emite el MISMO shape que sldb serve ``GET /models/detail``
 (``{"ok": True, "model": <ModelDescription>}``).
 """
-from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
+
+
+@dataclass(frozen=True)
+class FieldAddParams:
+    """Parámetros que viajan juntos al añadir un campo a un modelo."""
+
+    model: str
+    field_name: str
+    field_type: str = "str"
+    description: str = ""
+    default: str = ""
 
 
 def detail(store, model: str) -> dict[str, Any]:
@@ -65,15 +76,14 @@ def template_edit(store, model: str, content: str) -> dict[str, Any]:
                            {"model": model})
 
 
-def fields_add(store, model: str, field_name: str, field_type: str = "str",
-               description: str = "", default: str = "") -> dict[str, Any]:
+def fields_add(store, params: FieldAddParams) -> dict[str, Any]:
     """Añade un campo al draft. ``default`` vacío se trata como "sin default"."""
     from sldb.api import add_model_field
 
     return _draft_response(
-        lambda: add_model_field(store.store, model, field_name, field_type or "str", str(description or ""),
-                                default or None, store.pythonpath),
-        {"model": model, "field_name": field_name})
+        lambda: add_model_field(store.store, params.model, params.field_name, params.field_type or "str", str(params.description or ""),
+                                params.default or None, store.pythonpath),
+        {"model": params.model, "field_name": params.field_name})
 
 
 def fields_remove(store, model: str, field_name: str) -> dict[str, Any]:

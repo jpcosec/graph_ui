@@ -17,8 +17,8 @@ types, never node ids or a store path, so the same view evaluates against any st
 graph_ui only evaluates; drawing rules stay in sldb. The sldb calls live in
 ``mindmap.sldb_adapter`` (the one module of the mindmap that imports sldb).
 """
-from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,18 @@ from mindmap.sldb_adapter import notation_documents, relation_edges, runtime_doc
 VIEW_MODEL = 'ViewDoc'
 DIRECTIONS = ('both', 'outgoing', 'incoming')
 DOCUMENT_PREFIX = 'sldb://document/'
+
+
+@dataclass(frozen=True)
+class _NotationContext:
+    """Parámetros que viajan juntos al aplicar la notación de una vista."""
+
+    store: Path
+    view: dict[str, Any]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    documents: list[Any]
+    pythonpath: str | None
 
 
 class ViewError(ValueError):
@@ -82,9 +94,10 @@ def _ink(documents: list[Any], palette: str) -> dict[str, str] | None:
     return {'light': ink, 'dark': ink} if isinstance(ink, str) else ink
 
 
-def _notation(store: Path, view: dict[str, Any], nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
-              documents: list[Any], pythonpath: str | None) -> dict[str, Any]:
+def _notation(context: _NotationContext) -> dict[str, Any]:
     """The view's notation over its nodes and edges, as sldb resolves it (graph_ui only maps it back)."""
+    store, view, nodes = context.store, context.view, context.nodes
+    edges, documents, pythonpath = context.edges, context.documents, context.pythonpath
     try:
         resolved = notation_documents(store, str(view['notation']), [f"{n['model']}:{n['name']}" for n in nodes], pythonpath)
     except ValueError as exc:
@@ -118,7 +131,8 @@ def evaluate_view(store: str | Path, view: dict[str, Any], pythonpath: str | Non
         'layout': _layout(view, documents),
     }
     if view.get('notation'):
-        result['notation'] = _notation(store, view, result['nodes'], result['edges'], documents, pythonpath)
+        context = _NotationContext(store, view, result['nodes'], result['edges'], documents, pythonpath)
+        result['notation'] = _notation(context)
     return result
 
 

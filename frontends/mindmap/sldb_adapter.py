@@ -12,11 +12,11 @@ graph_ui; todo pasa por estas funciones.
 Este módulo solo se usa en modo local; el modo remote de ``serve.py`` habla HTTP con
 sldb serve.
 """
-from __future__ import annotations
 
 import hashlib
 import json
 import threading
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -459,11 +459,23 @@ def ensure_model(store: str | Path, model: str, model_ref: str) -> None:
         add_model(Path(store), model_ref)
 
 
-def write_document(store: str | Path, model: str, name: str, path: Path, payload: dict[str, Any], exists: bool) -> None:
+@dataclass(frozen=True)
+class WriteDocumentParams:
+    """Parámetros que viajan juntos al crear/reemplazar un documento."""
+
+    store: str | Path
+    model: str
+    name: str
+    path: Path
+    payload: dict[str, Any]
+    exists: bool
+
+
+def write_document(params: WriteDocumentParams) -> None:
     """Crea (en ``path``) o reemplaza el documento ``model:name`` desde ``payload``."""
     from sldb.api import create_document, save_document_payload
 
-    if exists:
-        save_document_payload(Path(store), model, name, payload)
+    if params.exists:
+        save_document_payload(Path(params.store), params.model, params.name, params.payload)
     else:
-        create_document(Path(store), model, path, payload, name=name)
+        create_document(Path(params.store), params.model, params.path, params.payload, name=params.name)

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from mindmap.projection_views import VIEW_MODEL, ViewError, evaluate_view, find_view, list_views
-from mindmap.sldb_adapter import SLDBStoreError, ensure_model, is_sldb_store, write_document
+from mindmap.sldb_adapter import SLDBStoreError, WriteDocumentParams, ensure_model, is_sldb_store, write_document
 
 VIEW_MODEL_REF = 'sldb.models.notation.view_doc:ViewDoc'
 STORE_NO_PREPARADO = 'store_no_preparado'  # el mismo estado que workspace_routes
@@ -63,7 +63,8 @@ def save_view(store: Path, body: dict[str, Any]) -> dict[str, Any]:
     payload = {**{k: view[k] for k in fields if k in view}, 'id': name, 'name': name, 'title': view.get('title') or name}
     _ensure_view_model(store)
     path = store.parent / 'sldb' / 'views' / f'{name}.md'
-    write_document(store, VIEW_MODEL, name, path, payload, exists=find_view(store, name) is not None)
+    write_document(WriteDocumentParams(store, VIEW_MODEL, name, path, payload,
+                                       exists=find_view(store, name) is not None))
     return {'ok': True, 'ref': f'{VIEW_MODEL}:{name}', 'view': payload}
 
 

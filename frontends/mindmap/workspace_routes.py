@@ -6,8 +6,8 @@ sldb.api.read_store, que no migra: un store con layout no canonico responde 503 
 sldb ('store not prepared: run `sldb stores update`'). Adheres to SLDB contracts, safe repo-bounded file inspection,
 and zero top-level SLDB imports to support remote/headless modes without regressions.
 """
-from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 from http.server import BaseHTTPRequestHandler
 import os
@@ -70,32 +70,64 @@ _EXTERNAL_PREFIXES = ('http://', 'https://')
 _COLON_PREFIX = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*:')
 
 
+@dataclass
 class ResolvedNodeDoc:
     """Representación canónica unificada de un nodo resuelto en el store."""
-    def __init__(
-        self,
-        model_name: str,
-        name: str,
-        path: str = '',
-        payload: dict[str, Any] | None = None,
-        semantic_tags: list[str] | None = None,
-        is_degraded: bool = False,
-        degraded_reason: str | None = None
-    ):
-        self.model_name = model_name
-        self.name = name
-        self.path = path
-        self.payload = payload or {}
-        self.semantic_tags = semantic_tags or []
-        self.is_degraded = is_degraded
-        self.degraded_reason = degraded_reason
-        # Lectura única del documento autorizado (None si no se leyó ninguna fuente).
-        self.data: bytes | None = None
-        self.text: str | None = None
-        self.replaced = False
-        self.template: str | None = None
-        self.extract_error: str | None = None
-        self.store_path: Any = None  # para doc_version (hash de campos del índice)
+
+    model_name: str
+    name: str
+    path: str = ''
+    payload: dict[str, Any] | None = None
+    semantic_tags: list[str] | None = None
+    is_degraded: bool = False
+    degraded_reason: str | None = None
+    # Lectura única del documento autorizado (None si no se leyó ninguna fuente).
+    data: bytes | None = None
+    text: str | None = None
+    replaced: bool = False
+    template: str | None = None
+    extract_error: str | None = None
+    store_path: Any = None  # para doc_version (hash de campos del índice)
+
+    def __post_init__(self):
+        self.payload = self.payload or {}
+        self.semantic_tags = self.semantic_tags or []
+
+
+@dataclass(frozen=True)
+class _RelationEdit:
+    """Parámetros que viajan juntos al editar una relación (fuente, destino, acción)."""
+
+    body: dict[str, Any]
+    doc: Any
+    canon: str
+    t_model: str
+    t_name: str
+    t_canon: str
+    bases: dict[str, list[str]]
+    action: str
+    revision: str
+
+
+@dataclass(frozen=True)
+class _FieldRelationState:
+    """Estado local al aplicar una relación de campo sobre el payload."""
+
+    payload: dict[str, Any]
+    field: str
+    current: Any
+    aliases: set[str]
+    present: bool
+
+
+@dataclass(frozen=True)
+class _LinkContext:
+    """Parámetros que viajan juntos al clasificar un enlace del documento propio."""
+
+    doc_rel: str
+    own_id: str | None
+    own_path: str
+    own_text: str = ''
 
 
 class WorkspaceRoutes:
@@ -446,11 +478,14 @@ class WorkspaceRoutes:
         t_model, t_name = self._resolve_target(target)
         t_canon = f'{t_model}:{t_name}'
         bases = self._family_bases()
+        edit = _RelationEdit(body, doc, canon, t_model, t_name, t_canon, bases, action, revision)
         if kind == 'field':
-            return self._edit_field_relation(body, doc, canon, t_model, t_name, t_canon, bases, action, revision)
-        return self._edit_relation_doc_relation(body, doc, canon, t_model, t_name, t_canon, bases, action, revision)
+            return self._edit_field_relation(edit)
+        return self._edit_relation_doc_relation(edit)
 
-    def _edit_field_relation(self, body, doc, canon, t_model, t_name, t_canon, bases, action, revision):
+    def _edit_field_relation(self, edit):
+        body, doc = edit.body, edit.doc
+        t_name, t_canon, action, revision = edit.t_name, edit.t_canon, edit.action, edit.revision
         field = body.get('field') or body.get('field_path')
         if not isinstance(field, str) or not field.strip():
             raise WorkspaceError('field es obligatorio para kind=field.', 400)
@@ -466,12 +501,14 @@ class WorkspaceRoutes:
         # Una arista que solo viene de la prosa no se quita desde el panel: se edita el texto.
         if action == 'remove' and not present and self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
             raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
-        self._check_field_relation_allowed(doc, field, t_model, t_canon, bases)
-        self._apply_field_relation(payload, field, current, action, aliases, t_canon, present)
+        self._check_field_relation_allowed(edit, field)
+        state = _FieldRelationState(payload, field, current, aliases, present)
+        self._apply_field_relation(edit, state)
         change = self._guarded_change(doc, payload, original)
         return self._run_batch([change], doc.model_name, doc.name, revision)
 
-    def _check_field_relation_allowed(self, doc, field, t_model, t_canon, bases):
+    def _check_field_relation_allowed(self, edit, field):
+        doc, t_model, t_canon, bases = edit.doc, edit.t_model, edit.t_canon, edit.bases
         try:
             model_type = self._model_type(doc.model_name)
         except Exception as exc:
@@ -483,7 +520,9 @@ class WorkspaceRoutes:
         if allowed and not self._model_allowed(allowed, t_model, bases):
             raise WorkspaceError(f'Relación no válida: {t_canon} no está permitido en {field} de {doc.model_name} (permitidos: {allowed}).', 422)
 
-    def _apply_field_relation(self, payload, field, current, action, aliases, t_canon, present):
+    def _apply_field_relation(self, edit, state):
+        payload, field, current = state.payload, state.field, state.current
+        action, aliases, t_canon, present = edit.action, state.aliases, edit.t_canon, state.present
         if isinstance(current, list):
             if action == 'add':
                 if not present:
@@ -534,7 +573,9 @@ class WorkspaceRoutes:
     def _relation_docs(self) -> list[dict[str, Any]]:
         return self._payloads_of_model('RelationDoc')
 
-    def _edit_relation_doc_relation(self, body, doc, canon, t_model, t_name, t_canon, bases, action, revision):
+    def _edit_relation_doc_relation(self, edit):
+        body, doc = edit.body, edit.doc
+        action, revision = edit.action, edit.revision
         relation_type = body.get('relation_type') or body.get('field')
         if not isinstance(relation_type, str) or not relation_type.strip():
             raise WorkspaceError('relation_type es obligatorio para kind=relation_doc.', 400)
@@ -546,19 +587,20 @@ class WorkspaceRoutes:
         stale = self._stale_conflict(doc, revision)
         if stale is not None:
             return stale
-        rtype = self._check_relation_doc_type(relation_type, doc, canon, t_model, t_canon, bases)
+        rtype = self._check_relation_doc_type(edit, relation_type)
         existing = self._relation_docs()
-        matching = self._matching_relation_docs(existing, relation_type, canon, doc, t_canon, t_name)
+        matching = self._matching_relation_docs(edit, existing, relation_type)
         if action == 'remove':
-            return self._remove_relation_doc(body, doc, matching, t_canon, t_name, revision)
+            return self._remove_relation_doc(edit, matching)
         if matching:
             body_ok = self._success_body(doc.model_name, doc.name)
             body_ok['relation_doc'] = matching[0]['name']
             return body_ok, 200
-        self._check_relation_cardinality(rtype, relation_type, existing, canon, t_canon)
-        return self._create_relation_doc(relation_type, doc, canon, t_canon, t_name, existing, revision)
+        self._check_relation_cardinality(edit, rtype, relation_type, existing)
+        return self._create_relation_doc(edit, relation_type, existing)
 
-    def _check_relation_doc_type(self, relation_type, doc, canon, t_model, t_canon, bases):
+    def _check_relation_doc_type(self, edit, relation_type):
+        doc, canon, t_model, t_canon, bases = edit.doc, edit.canon, edit.t_model, edit.t_canon, edit.bases
         types = {str(t.get('name') or ''): t for t in self._relation_types()}
         rtype = types.get(relation_type)
         if rtype is None:
@@ -571,14 +613,16 @@ class WorkspaceRoutes:
             raise WorkspaceError(f'Relación no válida: {t_canon} no es un destino de {relation_type!r} (destinos: {target_types}).', 422)
         return rtype
 
-    def _matching_relation_docs(self, existing, relation_type, canon, doc, t_canon, t_name):
+    def _matching_relation_docs(self, edit, existing, relation_type):
+        canon, doc, t_canon, t_name = edit.canon, edit.doc, edit.t_canon, edit.t_name
         def _same(row):
             p = row['payload']
             return (str(p.get('relation_type') or '') == relation_type and str(p.get('source_id') or '') in (canon, doc.name)
                     and str(p.get('target_id') or '') in (t_canon, t_name))
         return [r for r in existing if _same(r)]
 
-    def _remove_relation_doc(self, body, doc, matching, t_canon, t_name, revision):
+    def _remove_relation_doc(self, edit, matching):
+        body, doc, t_canon, t_name, revision = edit.body, edit.doc, edit.t_canon, edit.t_name, edit.revision
         if not matching:
             if self._prose_link_target(doc.text, t_canon, t_name, str(body.get('target') or '')):
                 raise WorkspaceError('Esa relación viene de un enlace en la prosa ([[...]]): edita el texto.', 422)
@@ -589,7 +633,8 @@ class WorkspaceRoutes:
             status_body['relation_doc'] = matching[0]['name']
         return status_body, status
 
-    def _check_relation_cardinality(self, rtype, relation_type, existing, canon, t_canon):
+    def _check_relation_cardinality(self, edit, rtype, relation_type, existing):
+        canon, t_canon = edit.canon, edit.t_canon
         cardinality = str(rtype.get('cardinality') or 'many_to_many')
         same_type = [r for r in existing if str(r['payload'].get('relation_type') or '') == relation_type]
         def _uses(row, key, value):
@@ -601,7 +646,8 @@ class WorkspaceRoutes:
         if cardinality == 'many_to_one' and any(_uses(r, 'source_id', canon) for r in same_type):
             raise WorkspaceError(f'Relación no válida: {relation_type!r} es many_to_one y el origen ya tiene un destino.', 422)
 
-    def _create_relation_doc(self, relation_type, doc, canon, t_canon, t_name, existing, revision):
+    def _create_relation_doc(self, edit, relation_type, existing):
+        doc, canon, t_canon, t_name, revision = edit.doc, edit.canon, edit.t_canon, edit.t_name, edit.revision
         slug = re.sub(r'[^A-Za-z0-9_-]+', '-', f'{relation_type}-{doc.name}-{t_name}').strip('-') or 'relation'
         taken = {str(r.get('name') or '') for r in existing}
         rel_name, n = slug, 2
@@ -2141,7 +2187,7 @@ class WorkspaceRoutes:
             }
             base, anchor = split_anchor(pl.target)
             entry['anchor'] = anchor
-            self._classify_link(entry, base, doc_rel, own_id, own_path, text)
+            self._classify_link(entry, base, _LinkContext(doc_rel, own_id, own_path, text))
             results.append(entry)
         return results
 
@@ -2160,7 +2206,8 @@ class WorkspaceRoutes:
         )
         return False
 
-    def _classify_link(self, entry: dict[str, Any], base: str, doc_rel: str, own_id: str | None, own_path: str, own_text: str = '') -> None:
+    def _classify_link(self, entry: dict[str, Any], base: str, context: _LinkContext) -> None:
+        doc_rel, own_id, own_path, own_text = context.doc_rel, context.own_id, context.own_path, context.own_text
         if base.startswith(_EXTERNAL_PREFIXES):
             entry.update(status='externo', cause='Enlace externo: se muestra, no se abre ni se lee.')
             return

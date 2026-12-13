@@ -538,7 +538,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             self.json_response({'ok': False, 'error': str(exc)}, 500)
 
     def _post_local_models(self, route, request):
-        from mindmap.models_service import (detail as _detail, list_models as _list_models,
+        from mindmap.models_service import (FieldAddParams,
+            detail as _detail, list_models as _list_models,
             template_edit as _template_edit, fields_add as _fields_add,
             fields_remove as _fields_remove, validate as _validate, promote as _promote)
         action = route.rsplit('/', 1)[-1]
@@ -547,8 +548,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             'detail': lambda: _detail(store, request['model']),
             'list': lambda: {'models': _list_models(store)},
             'template-edit': lambda: _template_edit(store, request['model'], request['content']),
-            'fields-add': lambda: _fields_add(store, request['model'], request['field_name'],
-                request.get('field_type', 'str'), request.get('description', ''), request.get('default', '')),
+            'fields-add': lambda: _fields_add(store, FieldAddParams(request['model'], request['field_name'],
+                request.get('field_type', 'str'), request.get('description', ''), request.get('default', ''))),
             'fields-remove': lambda: _fields_remove(store, request['model'], request['field_name']),
             'validate': lambda: _validate(store, request['model']),
             'promote': lambda: _promote(store, request['model']),
