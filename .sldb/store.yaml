@@ -471,7 +471,6 @@ include:
   name_prefix: drawer-
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-la-suite-python-de-graph-ui-pasa-sin-los-fallos-que-arrastra-y-ruff-queda-limpio-en-frontends.md
   - desk/tasks/task-las-funciones-de-graph-ui-con-complejidad-ciclomatica-mayor-a-25-se-parten-sin-cambiar-su-comportami.md
 graph_backend: networkx
 policy: {}
