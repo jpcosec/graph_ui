@@ -472,6 +472,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-el-import-map-fija-la-version-de-build-de-esm-sh-para-que-los-modulos-no-cambien-de-contenido-bajo-l.md
+  - desk/tasks/task-la-suite-python-de-graph-ui-pasa-sin-los-fallos-que-arrastra-y-ruff-queda-limpio-en-frontends.md
 graph_backend: networkx
 policy: {}
 tag_models:
