@@ -217,7 +217,6 @@ include:
   - desk/tasks/Board.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-el-workspace-marca-y-edita-codigo-y-texto-seleccionando-sobre-lo-que-se-ve-con-la-marca-en-el-nodo-d.md
   - desk/tasks/task-la-edicion-del-workspace-usa-la-guarda-doc-version-de-apply-batch-y-los-nombres-de-sldb-api.md
 - model: RuleDoc
   paths:
