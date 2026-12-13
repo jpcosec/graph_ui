@@ -472,6 +472,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-las-funciones-de-graph-ui-con-mas-de-5-parametros-reciben-un-objeto-de-parametros-sin-cambiar-su-com.md
+  - desk/tasks/task-las-e2e-del-workspace-de-graph-ui-pasan-en-master-sin-fallos-fijos-ni-intermitentes.md
 graph_backend: networkx
 policy: {}
 tag_models:
