@@ -191,18 +191,14 @@ function gridBody(scene, c, measure) {
 // `elk` es la instancia de elkjs (hace falta solo en diagramas de grafo con ELK; las activities con carriles, las
 // secuencias y las matrices no la usan). `measure` mide texto (px): el del navegador mide con canvas; sin él, la
 // aproximada de notation-layout.mjs, la misma con la que se calcula la escena que se compara en las pruebas.
-export async function exportSvg(view, {elk = null, measure = approximateMeasure, headMeasure, canvas = {width: 1200, height: 900}, skin = 'light', documents = null, title = null} = {}) {
-  const c = THEMES[skin] || THEMES.light;
-  const inks = paletteInk(documents, view.palette);
-  const scene = sceneFor(view, {measure, ...(headMeasure ? {headMeasure} : {}), canvas: null});
-  const used = new Set();
-  let out;
-  if (scene.kind === 'lanes') out = lanesBody(scene, c, skin, inks, used);
-  else if (scene.kind === 'grid') out = gridBody(scene, c, measure);
-  else {
-    const layout = await bestLayout(elk, scene, {measure, canvas});
-    out = layout ? graphBody(layout, c, skin, inks, used) : {body: '', width: 0, height: 0};
-  }
+async function exportBody(scene, {elk, measure, canvas, skin, c, inks, used}) {
+  if (scene.kind === 'lanes') return lanesBody(scene, c, skin, inks, used);
+  if (scene.kind === 'grid') return gridBody(scene, c, measure);
+  const layout = await bestLayout(elk, scene, {measure, canvas});
+  return layout ? graphBody(layout, c, skin, inks, used) : {body: '', width: 0, height: 0};
+}
+
+function exportDocument(scene, view, c, used, out, title) {
   const pad = scene.kind === 'graph' ? 16 : 0;
   const width = Math.ceil(out.width + pad * 2), height = Math.ceil(out.height + pad * 2);
   const name = title || view.title || view.spec || 'Notación';
@@ -210,4 +206,13 @@ export async function exportSvg(view, {elk = null, measure = approximateMeasure,
     + ` font-family="system-ui, sans-serif" data-kind="${scene.kind}" data-diagram="${esc(view.diagram_type || '')}">`
     + `<title>${esc(name)}</title>${defs(used, c)}<rect width="100%" height="100%" fill="${c.fill}"/>`
     + `<g transform="translate(${pad} ${pad})">${out.body}</g></svg>`;
+}
+
+export async function exportSvg(view, {elk = null, measure = approximateMeasure, headMeasure, canvas = {width: 1200, height: 900}, skin = 'light', documents = null, title = null} = {}) {
+  const c = THEMES[skin] || THEMES.light;
+  const inks = paletteInk(documents, view.palette);
+  const scene = sceneFor(view, {measure, ...(headMeasure ? {headMeasure} : {}), canvas: null});
+  const used = new Set();
+  const out = await exportBody(scene, {elk, measure, canvas, skin, c, inks, used});
+  return exportDocument(scene, view, c, used, out, title);
 }

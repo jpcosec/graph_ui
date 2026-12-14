@@ -225,7 +225,7 @@ function deploymentPorts(layout, abs) {
   return port;
 }
 
-function visibilityGrid(layout, abs, obstacles, port) {
+function visibilityAxes(layout, abs, obstacles, port) {
   // Grilla de visibilidad: bordes de los obstáculos (con holgura), sus mitades, los puertos y un anillo exterior.
   const xs = new Set([-CLEAR, layout.width + CLEAR]), ys = new Set([-CLEAR, layout.height + CLEAR]);
   for (const o of obstacles) { xs.add(o.x - CLEAR); xs.add(o.x + o.width + CLEAR); ys.add(o.y - CLEAR); ys.add(o.y + o.height + CLEAR); }
@@ -233,21 +233,60 @@ function visibilityGrid(layout, abs, obstacles, port) {
   for (const {stub} of port.values()) { xs.add(stub.x); ys.add(stub.y); }
   const mids = set => { const v = [...set].sort((a, b) => a - b); for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 2 * CLEAR) set.add((v[i] + v[i - 1]) / 2); };
   mids(xs); mids(ys);
-  const X = [...xs].sort((a, b) => a - b), Y = [...ys].sort((a, b) => a - b);
+  return {X: [...xs].sort((a, b) => a - b), Y: [...ys].sort((a, b) => a - b)};
+}
+
+function visibilityFree(X, Y, inside) {
+  const free = new Uint8Array(X.length * Y.length);
+  for (let i = 0; i < X.length; i++) for (let j = 0; j < Y.length; j++) free[j * X.length + i] = inside(X[i], Y[j]) ? 0 : 1;
+  return free;
+}
+
+function visibilityRight(X, Y, free, blockedH) {
+  const right = new Uint8Array(X.length * Y.length);
+  for (let j = 0; j < Y.length; j++) for (let i = 0; i + 1 < X.length; i++) right[j * X.length + i] = free[j * X.length + i] && free[j * X.length + i + 1] && !blockedH(Y[j], X[i], X[i + 1]) ? 1 : 0;
+  return right;
+}
+
+function visibilityDown(X, Y, free, blockedV) {
+  const down = new Uint8Array(X.length * Y.length);
+  for (let i = 0; i < X.length; i++) for (let j = 0; j + 1 < Y.length; j++) down[j * X.length + i] = free[j * X.length + i] && free[(j + 1) * X.length + i] && !blockedV(X[i], Y[j], Y[j + 1]) ? 1 : 0;
+  return down;
+}
+
+function visibilityGrid(layout, abs, obstacles, port) {
+  const {X, Y} = visibilityAxes(layout, abs, obstacles, port);
   const inside = (x, y) => obstacles.some(o => x > o.x - 0.5 && x < o.x + o.width + 0.5 && y > o.y - 0.5 && y < o.y + o.height + 0.5);
   const blockedH = (y, x1, x2) => obstacles.some(o => y > o.y - 0.5 && y < o.y + o.height + 0.5 && Math.min(x1, x2) < o.x + o.width + 0.5 && Math.max(x1, x2) > o.x - 0.5);
   const blockedV = (x, y1, y2) => obstacles.some(o => x > o.x - 0.5 && x < o.x + o.width + 0.5 && Math.min(y1, y2) < o.y + o.height + 0.5 && Math.max(y1, y2) > o.y - 0.5);
-  const W = X.length, H = Y.length;
-  const free = new Uint8Array(W * H);
-  for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) free[j * W + i] = inside(X[i], Y[j]) ? 0 : 1;
-  const right = new Uint8Array(W * H), down = new Uint8Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i + 1 < W; i++) right[j * W + i] = free[j * W + i] && free[j * W + i + 1] && !blockedH(Y[j], X[i], X[i + 1]) ? 1 : 0;
-  for (let i = 0; i < W; i++) for (let j = 0; j + 1 < H; j++) down[j * W + i] = free[j * W + i] && free[(j + 1) * W + i] && !blockedV(X[i], Y[j], Y[j + 1]) ? 1 : 0;
-  return {X, Y, W, H, right, down};
+  const free = visibilityFree(X, Y, inside);
+  return {X, Y, W: X.length, H: Y.length, right: visibilityRight(X, Y, free, blockedH), down: visibilityDown(X, Y, free, blockedV)};
+}
+
+function astarPath(prev, k, d) {
+  const path = [k]; let s = k * 4 + d;
+  while (prev.has(s)) { s = prev.get(s); path.unshift(Math.floor(s / 4)); }
+  return path;
+}
+
+function astarSteps(grid, k) {
+  const {W, H, right, down} = grid;
+  const i = k % W, j = Math.floor(k / W);
+  return [[0, i + 1 < W && right[k], k + 1], [1, i > 0 && right[k - 1], k - 1], [2, j + 1 < H && down[k], k + W], [3, j > 0 && down[k - W], k - W]];
+}
+
+function astarRelax(st, k, d, g, nd, n) {
+  const {X, Y, W, used, segKey, best, prev, heap, h} = st;
+  const i = k % W, j = Math.floor(k / W);
+  const len = Math.abs(X[n % W] - X[i]) + Math.abs(Y[Math.floor(n / W)] - Y[j]);
+  const reuse = (used.get(segKey(k, n)) || 0) * REUSE;
+  const ng = g + len + (nd !== d && g > 0 ? BEND : 0) + reuse;
+  const key = n * 4 + nd;
+  if (ng < (best.get(key) ?? Infinity)) { best.set(key, ng); prev.set(key, k * 4 + d); heap.push([ng + h(n), n, nd, ng]); }
 }
 
 function makeAstar(grid, used) {
-  const {X, Y, W, H, right, down} = grid;
+  const {X, Y, W, H} = grid;
   const segKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
   const at = (x, y) => [X.indexOf(x), Y.indexOf(y)];
   return (from, to) => {
@@ -256,21 +295,13 @@ function makeAstar(grid, used) {
     const start = sj * W + si, goal = tj * W + ti;
     const best = new Map(), prev = new Map(), heap = new Heap();
     const h = k => Math.abs(X[k % W] - X[ti]) + Math.abs(Y[Math.floor(k / W)] - Y[tj]);
+    const st = {X, Y, W, used, segKey, best, prev, heap, h};
     for (let d = 0; d < 4; d++) { best.set(start * 4 + d, 0); heap.push([h(start), start, d, 0]); }
     while (heap.size) {
       const [, k, d, g] = heap.pop();
       if (g > (best.get(k * 4 + d) ?? Infinity)) continue;
-      if (k === goal) { const path = [k]; let s = k * 4 + d; while (prev.has(s)) { s = prev.get(s); path.unshift(Math.floor(s / 4)); } return path; }
-      const i = k % W, j = Math.floor(k / W);
-      const steps = [[0, i + 1 < W && right[k], k + 1], [1, i > 0 && right[k - 1], k - 1], [2, j + 1 < H && down[k], k + W], [3, j > 0 && down[k - W], k - W]];
-      for (const [nd, ok, n] of steps) {
-        if (!ok) continue;
-        const len = Math.abs(X[n % W] - X[i]) + Math.abs(Y[Math.floor(n / W)] - Y[j]);
-        const reuse = (used.get(segKey(k, n)) || 0) * REUSE;
-        const ng = g + len + (nd !== d && g > 0 ? BEND : 0) + reuse;
-        const key = n * 4 + nd;
-        if (ng < (best.get(key) ?? Infinity)) { best.set(key, ng); prev.set(key, k * 4 + d); heap.push([ng + h(n), n, nd, ng]); }
-      }
+      if (k === goal) return astarPath(prev, k, d);
+      for (const [nd, ok, n] of astarSteps(grid, k)) if (ok) astarRelax(st, k, d, g, nd, n);
     }
     return null;
   };
@@ -302,32 +333,47 @@ const simplify = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1
 
 // Tramos de aristas distintas sobre la misma línea y solapados: se separan NUDGE px, si el nuevo lugar
 // no pisa un obstáculo. Solo los tramos interiores (los que salen de un puerto quedan pegados a él).
-function nudge(layout, obstacles) {
+function nudgeSegs(layout) {
   const segs = [];
   for (const e of layout.edges) for (let i = 1; i + 2 < e.points.length; i++) {
     const a = e.points[i], b = e.points[i + 1], horizontal = Math.abs(a.y - b.y) < 0.1;
     segs.push({e, i, horizontal, line: horizontal ? a.y : a.x, lo: Math.min(horizontal ? a.x : a.y, horizontal ? b.x : b.y), hi: Math.max(horizontal ? a.x : a.y, horizontal ? b.x : b.y)});
   }
+  return segs;
+}
+
+function nudgeGroups(segs) {
   const groups = new Map();
   for (const s of segs) { const k = `${s.horizontal}|${s.line.toFixed(1)}`; groups.set(k, [...(groups.get(k) || []), s]); }
+  return groups;
+}
+
+function nudgeClusters(list) {
+  // Racimos de tramos que se solapan; cada uno se reparte alrededor de la línea.
+  list.sort((a, b) => a.lo - b.lo);
+  const clusters = [];
+  for (const s of list) { const c = clusters[clusters.length - 1]; if (c && s.lo < c.hi - 1 && c.edges.has(s.e.id) === false) { c.items.push(s); c.hi = Math.max(c.hi, s.hi); c.edges.add(s.e.id); } else clusters.push({items: [s], hi: s.hi, edges: new Set([s.e.id])}); }
+  return clusters;
+}
+
+function applyNudgeCluster(c, hits) {
+  if (c.items.length < 2) return;
+  c.items.forEach((s, k) => {
+    const offset = (k - (c.items.length - 1) / 2) * NUDGE, line = s.line + offset;
+    if (!offset || hits(s, line)) return;
+    const a = s.e.points[s.i], b = s.e.points[s.i + 1];
+    if (s.horizontal) { a.y = line; b.y = line; } else { a.x = line; b.x = line; }
+  });
+}
+
+function nudge(layout, obstacles) {
+  const groups = nudgeGroups(nudgeSegs(layout));
   const hits = (s, line) => obstacles.some(o => (s.horizontal
     ? line > o.y - 2 && line < o.y + o.height + 2 && s.lo < o.x + o.width && s.hi > o.x
     : line > o.x - 2 && line < o.x + o.width + 2 && s.lo < o.y + o.height && s.hi > o.y));
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    // Racimos de tramos que se solapan; cada uno se reparte alrededor de la línea.
-    list.sort((a, b) => a.lo - b.lo);
-    const clusters = [];
-    for (const s of list) { const c = clusters[clusters.length - 1]; if (c && s.lo < c.hi - 1 && c.edges.has(s.e.id) === false) { c.items.push(s); c.hi = Math.max(c.hi, s.hi); c.edges.add(s.e.id); } else clusters.push({items: [s], hi: s.hi, edges: new Set([s.e.id])}); }
-    for (const c of clusters) {
-      if (c.items.length < 2) continue;
-      c.items.forEach((s, k) => {
-        const offset = (k - (c.items.length - 1) / 2) * NUDGE, line = s.line + offset;
-        if (!offset || hits(s, line)) return;
-        const a = s.e.points[s.i], b = s.e.points[s.i + 1];
-        if (s.horizontal) { a.y = line; b.y = line; } else { a.x = line; b.x = line; }
-      });
-    }
+    for (const c of nudgeClusters(list)) applyNudgeCluster(c, hits);
   }
 }
 

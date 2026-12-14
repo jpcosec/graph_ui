@@ -96,27 +96,36 @@ export const documentHref = ref => `/workspace/node?id=${encodeURIComponent(ref)
 // `Model:name` con su glifo ya resuelto por sldb (notation.nodes por id) y las aristas llevan su link
 // en `notation.edges` por posición. Una notación que no resuelve se lanza como error, no se inventa.
 const plainDoc = ref => String(ref || '').replace(/^sldb:\/\/document\//, '');
-export function viewAsNotation(evaluated, ref = '') {
-  const notation = evaluated?.notation;
-  if (!notation) throw new Error('La vista no declara una notación.');
-  if (notation.error) throw new Error(notation.error);
+function notationNode(n, g) {
+  return {doc: plainDoc(n.id), element: n.name, title: n.title, kind: n.model, collection: n.model, data: n.payload || {},
+    glyph: g.glyph || '', shape: g.shape, function: g.function || '', label: g.label || n.title || n.name,
+    label_style: '', keyword: g.keyword || '', style: g.style || {}, compartments: [], markers: [],
+    refs: nodeDocumentLinks(n.payload || {}).map(l => l.ref)};
+}
+function notationLink(e, l) {
+  return {source: plainDoc(e.source), target: plainDoc(e.target), relation: e.relation_type, link: l.link || '', doc: null,
+    order: 0, condition: '', draw: l.draw || 'line', line: l.line || 'solid', color: l.color || null,
+    source_end: l.source_end || 'none', target_end: l.target_end || 'none', label: l.label || ''};
+}
+function notationNodesAndLinks(evaluated, notation) {
   const nodes = [], skipped = [];
   for (const n of evaluated.nodes || []) {
     const g = (notation.nodes || {})[n.id];
     if (!g || !g.shape) { skipped.push(n.id); continue; }
-    nodes.push({doc: plainDoc(n.id), element: n.name, title: n.title, kind: n.model, collection: n.model, data: n.payload || {},
-      glyph: g.glyph || '', shape: g.shape, function: g.function || '', label: g.label || n.title || n.name,
-      label_style: '', keyword: g.keyword || '', style: g.style || {}, compartments: [], markers: [],
-      refs: nodeDocumentLinks(n.payload || {}).map(l => l.ref)});
+    nodes.push(notationNode(n, g));
   }
   const links = [];
   (evaluated.edges || []).forEach((e, i) => {
     const l = (notation.edges || [])[i];
-    if (!l) return;
-    links.push({source: plainDoc(e.source), target: plainDoc(e.target), relation: e.relation_type, link: l.link || '', doc: null,
-      order: 0, condition: '', draw: l.draw || 'line', line: l.line || 'solid', color: l.color || null,
-      source_end: l.source_end || 'none', target_end: l.target_end || 'none', label: l.label || ''});
+    if (l) links.push(notationLink(e, l));
   });
+  return {nodes, skipped, links};
+}
+export function viewAsNotation(evaluated, ref = '') {
+  const notation = evaluated?.notation;
+  if (!notation) throw new Error('La vista no declara una notación.');
+  if (notation.error) throw new Error(notation.error);
+  const {nodes, skipped, links} = notationNodesAndLinks(evaluated, notation);
   const title = evaluated.view?.title || ref.replace(/^ViewDoc:/, '');
   return {spec: ref, title, diagram_type: 'vista', notation: notation.notation, palette: notation.palette || '',
     layout: evaluated.layout && Object.keys(evaluated.layout).length ? evaluated.layout : {kind: 'graph'},
@@ -187,6 +196,17 @@ export function visibleLegend(legend, nodes) {
 // Escena: nodos con su contenedor (draw: nest → el destino vive dentro del
 // origen), aristas dibujables y avisos. Un link cuyo `draw` no está soportado
 // se dibuja como línea y se avisa; nunca se descarta en silencio.
+function sceneEdge(link, index) {
+  return {
+    id: link.doc || `${link.source}->${link.target}#${index}`, source: link.source, target: link.target,
+    relation: link.relation, link: link.link || '', label: link.label || '',
+    // Rótulos de extremo (§8d): plantillas del LinkDoc ya resueltas por sldb
+    // (p. ej. multiplicidades de una asociación UML).
+    sourceLabel: link.source_label || '', targetLabel: link.target_label || '',
+    dash: dash(link.line), sourceEnd: terminal(link.source_end), targetEnd: terminal(link.target_end), order: link.order || 0,
+    color: link.color || null,
+  };
+}
 function sceneEdges(view, ids, parentOf, fallbackDraws) {
   const edges = [];
   for (const [index, link] of (view.links || []).entries()) {
@@ -196,15 +216,7 @@ function sceneEdges(view, ids, parentOf, fallbackDraws) {
       continue;
     }
     if (!SUPPORTED_DRAWS.includes(link.draw)) fallbackDraws.add(link.draw);
-    edges.push({
-      id: link.doc || `${link.source}->${link.target}#${index}`, source: link.source, target: link.target,
-      relation: link.relation, link: link.link || '', label: link.label || '',
-      // Rótulos de extremo (§8d): plantillas del LinkDoc ya resueltas por sldb
-      // (p. ej. multiplicidades de una asociación UML).
-      sourceLabel: link.source_label || '', targetLabel: link.target_label || '',
-      dash: dash(link.line), sourceEnd: terminal(link.source_end), targetEnd: terminal(link.target_end), order: link.order || 0,
-      color: link.color || null,
-    });
+    edges.push(sceneEdge(link, index));
   }
   return edges;
 }
@@ -245,25 +257,29 @@ function partitionScene(view, layout, parentOf, edges) {
     laneOf.set(key, id);
     lanes.push({id, name: String(title), glyph: derivedGlyph(id, String(title), 'partition'), doc});
   };
-  // Por padre, las columnas nacen en el orden en que aparece la caja contenedora, no el de su primer miembro.
-  if (byParent) for (const n of view.nodes || []) if (laneContainers.has(n.doc) && !laneOf.has(n.doc)) addLane(n.doc, n.label || n.title || n.doc, n.doc);
-  for (const n of view.nodes || []) {
-    const name = partitionOf(n);
-    if (name && !laneOf.has(name)) {
-      if (byParent) {
-        const box = nodeByDoc.get(name);
-        addLane(name, box?.label || box?.title || name, name);
-      } else addLane(name, name);
-    }
-    ordered.push(n);
+  const ensureLane = name => {
+    if (!name || laneOf.has(name)) return;
+    if (!byParent) { addLane(name, name); return; }
+    const box = nodeByDoc.get(name);
+    addLane(name, box?.label || box?.title || name, name);
+  };
+  const appendNote = (n, name) => {
     const text = n.data?.notes;
-    if (!text) continue;
+    if (!text) return;
     const id = `${n.doc}#note`;
     ordered.push(derivedGlyph(id, String(text), 'note'));
     if (parentOf.has(n.doc)) parentOf.set(id, parentOf.get(n.doc));
     if (name) laneOf.set(id, laneOf.get(name));
     edges.push({id: `${n.doc}#note-link`, source: n.doc, target: id, relation: 'note', label: '', sourceLabel: '', targetLabel: '',
       dash: dash('dotted'), sourceEnd: null, targetEnd: null, order: 0, color: null, note: true});
+  };
+  // Por padre, las columnas nacen en el orden en que aparece la caja contenedora, no el de su primer miembro.
+  if (byParent) for (const n of view.nodes || []) if (laneContainers.has(n.doc) && !laneOf.has(n.doc)) addLane(n.doc, n.label || n.title || n.doc, n.doc);
+  for (const n of view.nodes || []) {
+    const name = partitionOf(n);
+    ensureLane(name);
+    ordered.push(n);
+    appendNote(n, name);
   }
   return {ordered, lanes, laneOf, partitionOf, byParent, laneContainers};
 }
@@ -354,6 +370,35 @@ export function laneScene(view, {measure = approximate, headMeasure = measure, c
   return best.scene;
 }
 
+function laneLabelBox(self, from, y, prevBottom, above, mid, textW) {
+  return {labelTop: self ? y - LANE.row / 3 : y - above,
+    labelBottom: self ? prevBottom : y, labelLeft: self ? from.x : mid - textW / 2, labelRight: self ? from.x + LANE.loop + 6 + textW : mid + textW / 2,
+    labelX: self ? from.x + LANE.loop + 6 : mid};
+}
+
+function laneMessage(ctx, l, row) {
+  const {link, index: i} = l;
+  if (link.draw !== 'line') ctx.offDraws.add(link.draw);
+  const from = ctx.lanes[ctx.index.get(link.source)], to = ctx.lanes[ctx.index.get(link.target)];
+  const self = from.id === to.id, order = link.order || row + 1;
+  const lines = wrapLabel(ctx.textOf(l, row), self ? Math.max(ctx.wrap, LANE_TEXT.selfWrap) : Math.max(60, Math.abs(to.x - from.x) - LANE_TEXT.margin), ctx.measure);
+  const above = self ? LANE.row / 3 : lines.length * LANE_TEXT.line + 6;
+  // Un fragmento que empieza deja aire bajo todo lo anterior (otro marco incluido) para su pestaña.
+  ctx.state.y = ctx.fragmentStart.has(order)
+    ? Math.max(ctx.state.y + LANE.row, ctx.state.prevBottom + LANE_TEXT.frameGap + Math.max(LANE.row * .85, above + 22))
+    : Math.max(ctx.state.y + LANE.row, ctx.state.prevBottom + above + 10);
+  const y = ctx.state.y;
+  ctx.state.prevBottom = y + (self ? Math.max(LANE.row / 3, 4 + lines.length * LANE_TEXT.line) : 6);
+  const prevBottom = ctx.state.prevBottom;
+  const textW = Math.max(...lines.map(t => ctx.measure(t, LANE_TEXT.size)));
+  // El rótulo va centrado en el tramo libre de punta: se corre hacia el origen la mitad de la punta.
+  const mid = (from.x + to.x) / 2 - Math.sign(to.x - from.x) * (link.target_end ? LANE_TEXT.head / 2 : 0);
+  return {id: link.doc || `${link.source}->${link.target}#${i}`, order, row,
+    from: from.id, to: to.id, x1: from.x, x2: to.x, y, self, lines, ...laneLabelBox(self, from, y, prevBottom, above, mid, textW),
+    relation: link.relation, link: link.link || '', label: link.label || '', dash: dash(link.line),
+    sourceEnd: terminal(link.source_end), targetEnd: terminal(link.target_end)};
+}
+
 function laneSceneAt(view, wrap, measure, headMeasure = measure) {
   const notices = [];
   const nodes = view.nodes || [];
@@ -386,29 +431,10 @@ function laneSceneAt(view, wrap, measure, headMeasure = measure) {
   nodes.forEach((_, i) => xs.push(i ? xs[i - 1] + gaps[i - 1] : LANE.gap + heads[0].width / 2));
   const lanes = nodes.map((n, i) => ({id: n.doc, index: i, x: xs[i], width: heads[i].width, height: heads[i].height, lines: heads[i].lines, glyph: n}));
   const fragmentStart = new Set((view.fragments || []).map(f => Math.min(...(f.orders || [Infinity]))));
-  let y = LANE.top + head, prevBottom = LANE.top + head;
-  const messages = links.map((l, row) => {
-    const {link, index: i} = l;
-    if (link.draw !== 'line') offDraws.add(link.draw);
-    const from = lanes[index.get(link.source)], to = lanes[index.get(link.target)];
-    const self = from.id === to.id, order = link.order || row + 1;
-    const lines = wrapLabel(textOf(l, row), self ? Math.max(wrap, LANE_TEXT.selfWrap) : Math.max(60, Math.abs(to.x - from.x) - LANE_TEXT.margin), measure);
-    const above = self ? LANE.row / 3 : lines.length * LANE_TEXT.line + 6;
-    // Un fragmento que empieza deja aire bajo todo lo anterior (otro marco incluido) para su pestaña.
-    y = fragmentStart.has(order)
-      ? Math.max(y + LANE.row, prevBottom + LANE_TEXT.frameGap + Math.max(LANE.row * .85, above + 22))
-      : Math.max(y + LANE.row, prevBottom + above + 10);
-    prevBottom = y + (self ? Math.max(LANE.row / 3, 4 + lines.length * LANE_TEXT.line) : 6);
-    const textW = Math.max(...lines.map(t => measure(t, LANE_TEXT.size)));
-    // El rótulo va centrado en el tramo libre de punta: se corre hacia el origen la mitad de la punta.
-    const mid = (from.x + to.x) / 2 - Math.sign(to.x - from.x) * (link.target_end ? LANE_TEXT.head / 2 : 0);
-    return {id: link.doc || `${link.source}->${link.target}#${i}`, order, row,
-      from: from.id, to: to.id, x1: from.x, x2: to.x, y, self, lines, labelTop: self ? y - LANE.row / 3 : y - above,
-      labelBottom: self ? prevBottom : y, labelLeft: self ? from.x : mid - textW / 2, labelRight: self ? from.x + LANE.loop + 6 + textW : mid + textW / 2,
-      labelX: self ? from.x + LANE.loop + 6 : mid,
-      relation: link.relation, link: link.link || '', label: link.label || '', dash: dash(link.line),
-      sourceEnd: terminal(link.source_end), targetEnd: terminal(link.target_end)};
-  });
+  const state = {y: LANE.top + head, prevBottom: LANE.top + head};
+  const msgCtx = {lanes, index, measure, wrap, fragmentStart, offDraws, textOf, state};
+  const messages = links.map((l, row) => laneMessage(msgCtx, l, row));
+  const {prevBottom} = state;
   for (const draw of offDraws) notices.push(`El dibujo «${draw}» no es un mensaje de secuencia: esas relaciones se dibujan como mensajes.`);
   if ((view.skipped || []).length) notices.push(`sldb omitió ${view.skipped.length} elemento(s) sin glifo ni link en la notación.`);
   const frames = laneFrames(view.fragments, messages);

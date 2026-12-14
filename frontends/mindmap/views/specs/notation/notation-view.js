@@ -88,22 +88,33 @@ function glyphContent({g, point, text, label, compartments, container, header, o
     ${compartments.map(c => html`<ul key=${c.path} className="glyph-compartment" data-path=${c.path}>${c.items.map((item, i) => html`<li key=${i}>${compartmentLine(item)}</li>`)}</ul>`)}`;
 }
 
-function Glyph({glyph: g, container, selected, children, style, lines, outside, header, size, skin, ink, icons}) {
-  const point = POINT_SHAPES.includes(g.shape);
-  const text = lines && lines.length ? lineList(lines) : g.label;
-  const label = html`<span className=${'glyph-label' + (g.label_style ? ' is-' + g.label_style : '')}>${text}</span>`;
-  const compartments = (g.compartments || []).filter(c => c.items && c.items.length);
+function glyphChrome({g, container, selected, header, size, skin, ink}) {
   // Estilo resuelto por sldb (§13): relleno, trazo, texto e ícono; sin estilo, el de siempre.
   const vars = {...glyphVars(g.style, skin, ink), ...innerVars(g.shape)};
   // Un contenedor con forma de contorno (paquete UML) lo dibuja alrededor de toda su caja, con la pestaña
   // en la cabecera que le reservó el layout (containerOutline); estirar el contorno de 0..100 no sirve ahí.
   const frame = container && header && size ? containerOutline(g.shape, {width: size.width, height: size.height, header}) : null;
-  return html`<div className=${'glyph shape-' + g.shape + (container ? ' is-container' : '') + (selected ? ' selected' : '') + (g.style?.fill || g.style?.stroke ? ' is-styled' : '')}
-      style=${{...style, ...vars}} data-doc=${g.doc} data-glyph=${g.glyph} data-function=${g.function || ''} title=${g.doc}
-      data-fill=${themed(g.style?.fill, skin) || ''} data-stroke=${themed(g.style?.stroke, skin) || ''} data-icon=${g.style?.icon || ''}>
-    ${frame ? html`<svg className="glyph-outline is-container-outline" viewBox=${frame.viewBox} preserveAspectRatio="none" aria-hidden="true"
-        data-tab-width=${frame.tab.width} data-tab-height=${frame.tab.height}><path d=${frame.d} vectorEffect="non-scaling-stroke"/></svg>`
-      : html`<${ShapeOutline} shape=${g.shape}/>`}
+  return {vars, frame,
+    className: 'glyph shape-' + g.shape + (container ? ' is-container' : '') + (selected ? ' selected' : '') + (g.style?.fill || g.style?.stroke ? ' is-styled' : ''),
+    fn: g.function || '', fill: themed(g.style?.fill, skin) || '', stroke: themed(g.style?.stroke, skin) || '', icon: g.style?.icon || ''};
+}
+
+function glyphFrameView({frame, g}) {
+  return frame ? html`<svg className="glyph-outline is-container-outline" viewBox=${frame.viewBox} preserveAspectRatio="none" aria-hidden="true"
+      data-tab-width=${frame.tab.width} data-tab-height=${frame.tab.height}><path d=${frame.d} vectorEffect="non-scaling-stroke"/></svg>`
+    : html`<${ShapeOutline} shape=${g.shape}/>`;
+}
+
+function Glyph({glyph: g, container, selected, children, style, lines, outside, header, size, skin, ink, icons}) {
+  const point = POINT_SHAPES.includes(g.shape);
+  const text = lines && lines.length ? lineList(lines) : g.label;
+  const label = html`<span className=${'glyph-label' + (g.label_style ? ' is-' + g.label_style : '')}>${text}</span>`;
+  const compartments = (g.compartments || []).filter(c => c.items && c.items.length);
+  const chrome = glyphChrome({g, container, selected, header, size, skin, ink});
+  return html`<div className=${chrome.className}
+      style=${{...style, ...chrome.vars}} data-doc=${g.doc} data-glyph=${g.glyph} data-function=${chrome.fn} title=${g.doc}
+      data-fill=${chrome.fill} data-stroke=${chrome.stroke} data-icon=${chrome.icon}>
+    ${glyphFrameView({frame: chrome.frame, g})}
     ${children}
     ${(g.markers || []).map(m => html`<span key=${m.id} className=${'glyph-marker marker-' + m.shape} title=${m.id} data-marker=${m.id}></span>`)}
     ${glyphContent({g, point, text, label, compartments, container, header, outside, icons})}

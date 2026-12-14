@@ -158,14 +158,7 @@ export const headerId = id => `${id}#title`;
 // vuelta —su destino va antes que la decisión en el orden del modelo— sale por un vértice lateral,
 // aunque venga listada primero: si saliera por el del flujo, ELK la suele rodear por arriba.
 const FLOW_SIDES = {TB: ['N', ['S', 'E', 'W']], BT: ['S', ['N', 'E', 'W']], LR: ['W', ['E', 'S', 'N']], RL: ['E', ['W', 'S', 'N']]};
-export function diamondPorts(scene, direction = 'TB') {
-  const [inSide, outSides] = FLOW_SIDES[direction] || FLOW_SIDES.TB;
-  const diamond = new Set(scene.nodes.filter(n => n.glyph.shape === 'diamond').map(n => n.id));
-  const position = new Map(scene.nodes.map((n, i) => [n.id, i]));
-  const ports = new Map();
-  for (const e of scene.edges) if (diamond.has(e.target)) ports.set(`${e.id}>target`, `${e.target}#${inSide}`);
-  const out = new Map();
-  for (const e of scene.edges) if (diamond.has(e.source)) out.set(e.source, [...(out.get(e.source) || []), e]);
+function diamondDepth(scene, position) {
   // Profundidad aguas abajo de cada nodo: el camino más largo siguiendo aristas hacia adelante en
   // el orden del modelo (sin vueltas: la posición crece, así que se memoiza). La rama de una
   // decisión cuyo destino sigue la cadena es mucho más profunda que la que lleva a un paso lateral
@@ -178,27 +171,41 @@ export function diamondPorts(scene, direction = 'TB') {
     if (!memo.has(id)) { memo.set(id, 0); memo.set(id, Math.max(0, ...(downstream.get(id) || []).map(t => 1 + depth(t)))); }
     return memo.get(id);
   };
-  for (const [source, edges] of out) {
-    const back = e => (position.get(e.target) ?? Infinity) <= (position.get(source) ?? -Infinity);
-    const forward = edges.filter(e => !back(e)), backward = edges.filter(back);
-    // La rama principal es la más profunda hacia adelante (empate: la primera listada).
-    const main = forward.reduce((best, e) => (!best || depth(e.target) > depth(best.target) ? e : best), null);
-    const rest = forward.filter(e => e !== main);
-    // Prioridad de vértice: la rama principal se queda el del flujo; las de vuelta prefieren los
-    // laterales; el resto completa en el orden de la dirección.
-    const flow = outSides[0], lateral = outSides.slice(1);
-    const priority = [
-      ...(main ? [[main, [flow]]] : []),
-      ...backward.map(e => [e, [...lateral, flow]]),
-      ...rest.map(e => [e, outSides]),
-    ];
-    const used = new Set();
-    for (const [e, preference] of priority) {
-      const side = preference.find(s => !used.has(s)) || preference[preference.length - 1];
-      used.add(side);
-      ports.set(`${e.id}>source`, `${source}#${side}`);
-    }
+  return depth;
+}
+
+function assignDiamondPorts(ports, source, edges, position, depth, outSides) {
+  const back = e => (position.get(e.target) ?? Infinity) <= (position.get(source) ?? -Infinity);
+  const forward = edges.filter(e => !back(e)), backward = edges.filter(back);
+  // La rama principal es la más profunda hacia adelante (empate: la primera listada).
+  const main = forward.reduce((best, e) => (!best || depth(e.target) > depth(best.target) ? e : best), null);
+  const rest = forward.filter(e => e !== main);
+  // Prioridad de vértice: la rama principal se queda el del flujo; las de vuelta prefieren los
+  // laterales; el resto completa en el orden de la dirección.
+  const flow = outSides[0], lateral = outSides.slice(1);
+  const priority = [
+    ...(main ? [[main, [flow]]] : []),
+    ...backward.map(e => [e, [...lateral, flow]]),
+    ...rest.map(e => [e, outSides]),
+  ];
+  const used = new Set();
+  for (const [e, preference] of priority) {
+    const side = preference.find(s => !used.has(s)) || preference[preference.length - 1];
+    used.add(side);
+    ports.set(`${e.id}>source`, `${source}#${side}`);
   }
+}
+
+export function diamondPorts(scene, direction = 'TB') {
+  const [inSide, outSides] = FLOW_SIDES[direction] || FLOW_SIDES.TB;
+  const diamond = new Set(scene.nodes.filter(n => n.glyph.shape === 'diamond').map(n => n.id));
+  const position = new Map(scene.nodes.map((n, i) => [n.id, i]));
+  const ports = new Map();
+  for (const e of scene.edges) if (diamond.has(e.target)) ports.set(`${e.id}>target`, `${e.target}#${inSide}`);
+  const out = new Map();
+  for (const e of scene.edges) if (diamond.has(e.source)) out.set(e.source, [...(out.get(e.source) || []), e]);
+  const depth = diamondDepth(scene, position);
+  for (const [source, edges] of out) assignDiamondPorts(ports, source, edges, position, depth, outSides);
   return ports;
 }
 
@@ -571,6 +578,15 @@ function deploymentRescue(scene, best, {measure, canvas}) {
   return best;
 }
 
+const needsRescue = best => Boolean(best) && (best.zoom < legibleZoom || Boolean(best.issues.total));
+
+async function turnedRescue(elk, scene, best, triedByDirection, {measure, canvas, candidates}) {
+  const turnedDirection = PERPENDICULAR[scene.direction] || 'LR';
+  const turned = await bestInAll(elk, {...scene, direction: turnedDirection}, {measure, canvas, candidates});
+  triedByDirection.set(turnedDirection, turned.tried);
+  return betterLayout(turned.best, best) ? turned.best : best;
+}
+
 export async function bestLayout(elk, scene, {measure = approximateMeasure, canvas = {width: 1200, height: 900}, candidates = LAYOUT_CANDIDATES} = {}) {
   // Activity con particiones (§14) y sin anidado: carriles UML propios, no ELK.
   if (usesSwimlanes(scene)) return placeEndLabels(clipEnds(Object.assign(bestSwimlanes(scene, {measure, canvas}), {engine: 'swimlanes'})), {measure});
@@ -582,13 +598,8 @@ export async function bestLayout(elk, scene, {measure = approximateMeasure, canv
   // Lo que ya midió cada sentido ordena su rescate: sin reservar rótulos, el candidato que mejor
   // venía en el pase con reserva es el primero a probar, y ahí se corta si sale limpio y legible.
   const triedByDirection = new Map([[scene.direction, primary.tried]]);
-  if (best && (best.zoom < legibleZoom || best.issues.total)) {
-    const turnedDirection = PERPENDICULAR[scene.direction] || 'LR';
-    const turned = await bestInAll(elk, {...scene, direction: turnedDirection}, {measure, canvas, candidates});
-    triedByDirection.set(turnedDirection, turned.tried);
-    if (betterLayout(turned.best, best)) best = turned.best;
-  }
-  if (best && (best.zoom < legibleZoom || best.issues.total)) {
+  if (needsRescue(best)) best = await turnedRescue(elk, scene, best, triedByDirection, {measure, canvas, candidates});
+  if (needsRescue(best)) {
     best = await rescueUnreserved(elk, scene, best, triedByDirection, {measure, canvas, candidates});
   }
   best = deploymentRescue(scene, best, {measure, canvas});

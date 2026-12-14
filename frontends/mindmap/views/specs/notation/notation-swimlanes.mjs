@@ -190,25 +190,37 @@ function computeBranchSides(ctx) {
 const branchSide = (ctx, e) => ctx.sideOf.get(e.id) ?? ctx.rawSide(e);
 const branchSides = (ctx, id) => new Set((ctx.forwardOut.get(id) || []).map(e => branchSide(ctx, e)));
 
+function loopSideFor(ctx, e, dl) {
+  let side = dl < 0 ? 'left' : dl > 0 ? 'right' : (neighbour(ctx, e.source, 'right') ? 'left' : 'right');
+  if (neighbour(ctx, e.source, side) || (isDiamond(ctx, e.source) && branchSides(ctx, e.source).has(VERTEX[side]))) side = side === 'right' ? 'left' : 'right';
+  return side;
+}
+
+function loopEnterFor(ctx, e, side, tside, dl) {
+  const t = ctx.box.get(e.target);
+  const facing = dl === 0 || (dl < 0) === (side === 'left');
+  const laneId = ctx.lane.get(e.source);
+  const gx = side === 'right' ? ctx.laneX.get(laneId) + ctx.laneW.get(laneId) - GUTTER : ctx.laneX.get(laneId) + GUTTER;
+  const tx = tside === 'right' ? t.x + t.width : t.x;
+  const enter = facing && !neighbour(ctx, e.target, tside) && freeH(ctx, cyOf(t), gx, tx, [e.target])
+    && (!isDiamond(ctx, e.target) || !branchSides(ctx, e.target).has(VERTEX[tside]));
+  // A un rombo con los costados ocupados por sus ramas, un bucle que viene de más abajo entra por su
+  // vértice inferior (S), desde el canal bajo su fila: así no cae en el mismo punto que el flujo.
+  const below = !enter && isDiamond(ctx, e.target) && ctx.rank.get(e.source) > ctx.rank.get(e.target) && !branchSides(ctx, e.target).has('S')
+    && ![...ctx.loopPlan.values()].some(v => v.below === e.target);
+  return {enter, below};
+}
+
 function computeLoopPlans(ctx) {
   // Plan de cada bucle: sale por el costado que mira a su destino, sube por el pasillo de su carril y
   // entra por el costado del destino si la fila está libre; si no, por arriba, en su propia pista.
   const laneIdx = id => ctx.lanes.findIndex(l => l.id === ctx.lane.get(id));
   ctx.loopPlan = new Map();
   for (const e of ctx.flow) if (ctx.back.has(e.id)) {
-    const t = ctx.box.get(e.target), dl = laneIdx(e.target) - laneIdx(e.source);
-    let side = dl < 0 ? 'left' : dl > 0 ? 'right' : (neighbour(ctx, e.source, 'right') ? 'left' : 'right');
-    if (neighbour(ctx, e.source, side) || (isDiamond(ctx, e.source) && branchSides(ctx, e.source).has(VERTEX[side]))) side = side === 'right' ? 'left' : 'right';
+    const dl = laneIdx(e.target) - laneIdx(e.source);
+    const side = loopSideFor(ctx, e, dl);
     const tside = dl === 0 ? side : dl < 0 ? 'right' : 'left';
-    const facing = dl === 0 || (dl < 0) === (side === 'left');
-    const gx = side === 'right' ? ctx.laneX.get(ctx.lane.get(e.source)) + ctx.laneW.get(ctx.lane.get(e.source)) - GUTTER : ctx.laneX.get(ctx.lane.get(e.source)) + GUTTER;
-    const tx = tside === 'right' ? t.x + t.width : t.x;
-    const enter = facing && !neighbour(ctx, e.target, tside) && freeH(ctx, cyOf(t), gx, tx, [e.target])
-      && (!isDiamond(ctx, e.target) || !branchSides(ctx, e.target).has(VERTEX[tside]));
-    // A un rombo con los costados ocupados por sus ramas, un bucle que viene de más abajo entra por su
-    // vértice inferior (S), desde el canal bajo su fila: así no cae en el mismo punto que el flujo.
-    const below = !enter && isDiamond(ctx, e.target) && ctx.rank.get(e.source) > ctx.rank.get(e.target) && !branchSides(ctx, e.target).has('S')
-      && ![...ctx.loopPlan.values()].some(v => v.below === e.target);
+    const {enter, below} = loopEnterFor(ctx, e, side, tside, dl);
     ctx.loopPlan.set(e.id, {side, tside, enter, below: below ? e.target : null});
   }
 }
@@ -271,27 +283,35 @@ function descend(ctx, x0, y0, r1, ex, t, r2, skip) {
   return [{x: x0, y: y0}, {x: x0, y: ya}, {x: cx, y: ya}, {x: cx, y: yb}, {x: ex, y: yb}, {x: ex, y: top}];
 }
 
+function routeMergeForward(ctx, e, s, t, skip) {
+  // Al merge, por su vértice lateral: baja por la vertical de su salida y entra de costado.
+  if (!ctx.mergeEntry.has(e.id) || isDiamond(ctx, e.source)) return false;
+  const px = ctx.outPort.get(e.id) ?? cxOf(s), vy = cyOf(t), vx = ctx.mergeEntry.get(e.id) === 'W' ? t.x : t.x + t.width;
+  if (!freeV(ctx, px, s.y + s.height, vy, skip) || !freeH(ctx, vy, px, vx, skip)) return false;
+  ctx.routes.set(e.id, [{x: px, y: s.y + s.height}, {x: px, y: vy}, {x: vx, y: vy}]);
+  return true;
+}
+
+function routeDiamondForward(ctx, e, s, t, r1, r2, skip, ex) {
+  if (!isDiamond(ctx, e.source)) return false;
+  const side = branchSide(ctx, e);
+  if (side !== 'S' && r2 === r1 + 1 && takeVertex(ctx, e.source, side)) {
+    const vx = side === 'W' ? s.x : s.x + s.width, vy = cyOf(s);
+    const beyond = side === 'W' ? ex < vx - 8 : ex > vx + 8;
+    if (beyond && freeH(ctx, vy, vx, ex, skip) && freeV(ctx, ex, vy, t.y, skip)) { ctx.routes.set(e.id, [{x: vx, y: vy}, {x: ex, y: vy}, {x: ex, y: t.y}]); return true; }
+    const gx = side === 'W' ? vx - 14 : vx + 14;
+    ctx.routes.set(e.id, [{x: vx, y: vy}, ...descend(ctx, gx, vy, r1, ex, e.target, r2, skip)]);
+    return true;
+  }
+  if (!takeVertex(ctx, e.source, 'S')) takeVertex(ctx, e.source, side === 'W' ? 'E' : 'W');
+  ctx.routes.set(e.id, descend(ctx, cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
+  return true;
+}
+
 function routeForward(ctx, e, s, t, r1, r2, skip) {
   const ex = ctx.inPort.get(e.id) ?? cxOf(t);
-  // Al merge, por su vértice lateral: baja por la vertical de su salida y entra de costado.
-  if (ctx.mergeEntry.has(e.id) && !isDiamond(ctx, e.source)) {
-    const px = ctx.outPort.get(e.id) ?? cxOf(s), vy = cyOf(t), vx = ctx.mergeEntry.get(e.id) === 'W' ? t.x : t.x + t.width;
-    if (freeV(ctx, px, s.y + s.height, vy, skip) && freeH(ctx, vy, px, vx, skip)) { ctx.routes.set(e.id, [{x: px, y: s.y + s.height}, {x: px, y: vy}, {x: vx, y: vy}]); return; }
-  }
-  if (isDiamond(ctx, e.source)) {
-    const side = branchSide(ctx, e);
-    if (side !== 'S' && r2 === r1 + 1 && takeVertex(ctx, e.source, side)) {
-      const vx = side === 'W' ? s.x : s.x + s.width, vy = cyOf(s);
-      const beyond = side === 'W' ? ex < vx - 8 : ex > vx + 8;
-      if (beyond && freeH(ctx, vy, vx, ex, skip) && freeV(ctx, ex, vy, t.y, skip)) { ctx.routes.set(e.id, [{x: vx, y: vy}, {x: ex, y: vy}, {x: ex, y: t.y}]); return; }
-      const gx = side === 'W' ? vx - 14 : vx + 14;
-      ctx.routes.set(e.id, [{x: vx, y: vy}, ...descend(ctx, gx, vy, r1, ex, e.target, r2, skip)]);
-      return;
-    }
-    if (!takeVertex(ctx, e.source, 'S')) takeVertex(ctx, e.source, side === 'W' ? 'E' : 'W');
-    ctx.routes.set(e.id, descend(ctx, cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
-    return;
-  }
+  if (routeMergeForward(ctx, e, s, t, skip)) return;
+  if (routeDiamondForward(ctx, e, s, t, r1, r2, skip, ex)) return;
   ctx.routes.set(e.id, descend(ctx, ctx.outPort.get(e.id) ?? cxOf(s), s.y + s.height, r1, ex, e.target, r2, skip));
 }
 
