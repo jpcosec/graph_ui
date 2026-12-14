@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState, Fragment} from 'react';
 import {html} from '../../../shared/html.js';
 import {modeledGroups, buildTree, countFiles, describeInvalidRoots, estadoLabel, pathLabel, MODELO_SIN_CONFIRMAR} from './explorer.mjs';
 
@@ -67,12 +67,12 @@ function ModeledGroup({g, selectedId, onOpenId}) {
   `;
 }
 function ExplorerBanners({explorer, invalid}) {
-  return html`
+  return html`<${Fragment}>
     ${explorer.truncado ? html`<div className="workspace-degraded-banner" role="status" data-testid="explorer-truncado">Listado truncado en ${explorer.limite} archivos no modelados: hay más que no se muestran.</div>` : ''}
     ${explorer.sin_git ? html`<div className="workspace-degraded-banner" role="status" data-testid="explorer-sin-git">Sin repositorio git: no se puede comprobar qué archivos están ignorados.</div>` : ''}
     ${explorer.ignorados_error ? html`<div className="workspace-alert" role="alert" data-testid="explorer-ignorados-error">No se pudo comprobar los archivos ignorados (${explorer.ignorados_error}); no se listan los no modelados.</div>` : ''}
     ${invalid.length ? html`<div className="workspace-degraded-banner" role="status" data-testid="explorer-roots-invalid">Rutas permitidas ignoradas: ${invalid.join(', ')}.</div>` : ''}
-  `;
+  </${Fragment}>`;
 }
 function ModeledSection({groups, shownModeled, filtering, selectedId, onOpenId}) {
   return html`

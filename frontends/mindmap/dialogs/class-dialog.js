@@ -1,4 +1,4 @@
-import {useState, useEffect, useRef} from 'react';
+import {useState, useEffect, useRef, Fragment} from 'react';
 import {html} from '../shared/html.js';
 import {classStyle, classVar} from '../shared/classes.mjs';
 
@@ -44,6 +44,25 @@ function FieldsTable({sel,dmField,descOf,draftActive,busy,newFieldName,newFieldT
             <td style=${{padding:'6px 8px'}}><button type="button" disabled=${busy||!newFieldName} onClick=${()=>onRun('fields-add')}>+</button></td></tr>
           </tbody></table><p style=${{fontSize:'10px',color:'var(--text-faint)',margin:'6px 0 10px'}}>El draft debe tener contenido; usar Validar draft para revisarlo. — Los campos sin draft no se pueden quitar. Un campo sin default es obligatorio: si la clase ya tiene documentos, la validación fallará.</p>`:''}`;
 }
+function TemplateAndActions({busy,templateText,setTemplate,setValidated,validated,onRun}) {
+  return html`<${Fragment}><details style=${{marginTop:'10px'}}><summary style=${{fontSize:'12px',cursor:'pointer'}}>Template</summary>
+    <textarea rows="4" style=${{width:'100%',marginTop:'8px'}} value=${templateText} placeholder="Markdown del template…" onInput=${e=>{setTemplate(e.target.value);setValidated(false);}}/>
+    <button type="button" disabled=${busy||!templateText} onClick=${()=>onRun('template-edit')}>Editar template</button>
+  </details>
+  <div style=${{marginTop:'12px',display:'flex',gap:'7px',flexWrap:'wrap'}}>
+    <button type="button" disabled=${busy} onClick=${()=>onRun('validate')}>Validar draft</button>
+    <button type="button" className="primary" disabled=${busy||!validated} onClick=${()=>onRun('promote')}>${validated?'Promover draft':'Primero valida'}</button>
+  </div></${Fragment}>`;
+}
+function DetailReports({detail,failed,dm,message}) {
+  return html`<${Fragment}>
+    ${message?html`<p role="alert" className=${failed?'form-error':'compiler-message'}>${message}</p>`:''}
+    ${detail&&!failed&&!dm?html`<pre className="compiler-report">${JSON.stringify(detail,null,2)}</pre>`:''}
+    ${detail?.documents?html`<div style=${{marginTop:'8px'}}><strong>Documentos afectados:</strong><ul>${
+      detail.documents.map(d=>html`<li key=${d.name} style=${{fontSize:'12px'}}>${d.name} — ${d.valid?'✅':'❌'}</li>`)
+    }</ul></div>`:''}
+  </${Fragment}>`;
+}
 export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}) {
   const [model,setModel]=useState(null);
   const [detail,setDetail]=useState(null);
@@ -63,17 +82,19 @@ export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}
     }catch(e){setDetail({ok:false,error:e.message});setFailed(true);setMessage(e.message);}
   };
   useEffect(()=>{if(initialModel&&models.some(m=>m.id===initialModel))describe(initialModel);},[]);
+  const runBody=(action,...args)=>{
+    if(action==='template-edit')return {model,content:templateText};
+    if(action==='fields-add')return {model,field_name:newFieldName,field_type:newFieldType,description:newFieldDesc,default:newFieldDefault};
+    if(action==='fields-remove')return {model,field_name:args[0]};
+    return {model};
+  };
   const run=async(action,...args)=>{
     if(action==='promote'&&!validated){setFailed(true);return setMessage('Primero debes validar el draft antes de promover.');}
     if(action==='promote'&&!confirm(`¿Promover el draft de ${classStyle(model).name}? Esta operación actualizará el modelo activo y los hashes de documentos.`))return;
     setBusy(true);setFailed(false);setMessage('');
     setValidated(false); // toda operación invalida la validación previa: solo un validate exitoso la restablece
     try{
-      let body;
-      if(action==='template-edit')body={model,content:templateText};
-      else if(action==='fields-add')body={model,field_name:newFieldName,field_type:newFieldType,description:newFieldDesc,default:newFieldDefault};
-      else if(action==='fields-remove')body={model,field_name:args[0]};
-      else body={model};
+      const body=runBody(action,...args);
       const result=await request('/api/models/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       if(action==='validate'){
         setValidated(!result.error);
@@ -103,20 +124,9 @@ export function ClassDialog({models,request,onClose,onRefresh,initialModel=null}
         ${!model?html`<p className="quick-create-note">Selecciona una clase para ver sus campos y gestionar drafts.</p>`:
           html`<h3 style=${{margin:'0 0 10px'}}>${classStyle(model).icon} ${classStyle(model).name}</h3>
           <${FieldsTable} sel=${sel} dmField=${dmField} descOf=${descOf} draftActive=${draftActive} busy=${busy} newFieldName=${newFieldName} newFieldType=${newFieldType} newFieldDefault=${newFieldDefault} newFieldDesc=${newFieldDesc} setNewField=${setNewField} setNewFieldType=${setNewFieldType} setNewFieldDefault=${setNewFieldDefault} setNewFieldDesc=${setNewFieldDesc} setValidated=${setValidated} onRun=${run}/>
-          <details style=${{marginTop:'10px'}}><summary style=${{fontSize:'12px',cursor:'pointer'}}>Template</summary>
-            <textarea rows="4" style=${{width:'100%',marginTop:'8px'}} value=${templateText} placeholder="Markdown del template…" onInput=${e=>{setTemplate(e.target.value);setValidated(false);}}/>
-            <button type="button" disabled=${busy||!templateText} onClick=${()=>run('template-edit')}>Editar template</button>
-          </details>
-          <div style=${{marginTop:'12px',display:'flex',gap:'7px',flexWrap:'wrap'}}>
-            <button type="button" disabled=${busy} onClick=${()=>run('validate')}>Validar draft</button>
-            <button type="button" className="primary" disabled=${busy||!validated} onClick=${()=>run('promote')}>${validated?'Promover draft':'Primero valida'}</button>
-          </div>
+          <${TemplateAndActions} busy=${busy} templateText=${templateText} setTemplate=${setTemplate} setValidated=${setValidated} validated=${validated} onRun=${run}/>
           <${ModelDetailPanel} dm=${dm}/>
-          ${message?html`<p role="alert" className=${failed?'form-error':'compiler-message'}>${message}</p>`:''}
-          ${detail&&!failed&&!dm?html`<pre className="compiler-report">${JSON.stringify(detail,null,2)}</pre>`:''}
-          ${detail?.documents?html`<div style=${{marginTop:'8px'}}><strong>Documentos afectados:</strong><ul>${
-            detail.documents.map(d=>html`<li key=${d.name} style=${{fontSize:'12px'}}>${d.name} — ${d.valid?'✅':'❌'}</li>`)
-          }</ul></div>`:''}
+          <${DetailReports} detail=${detail} failed=${failed} dm=${dm} message=${message}/>
         `}
       </div>
     </div>

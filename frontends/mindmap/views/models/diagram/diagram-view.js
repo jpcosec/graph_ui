@@ -28,6 +28,23 @@ function layout(graph){
   return graph.nodes.map(n=>{const p=g.node(n.id);return {id:n.id,type:'class',position:{x:p.x-p.width/2,y:p.y-p.height/2},style:{width:p.width},data:{node:n}};});
 }
 
+function fieldTypeText(f) {
+  if (f.contains) return f.contains.join(' | ') || 'clase no registrada';
+  if (f.inferred?.length) return f.inferred.join(' | ') + '?';
+  return f.annotation || f.kind || '';
+}
+function FieldHandle({f}) {
+  if (f.contains?.length) return html`<${Handle} type="source" position=${Position.Right} id=${f.name} title=${f.name+' → '+f.contains.join(', ')}/>`;
+  if (f.inferred?.length) return html`<${Handle} type="source" position=${Position.Right} id=${f.name} title=${f.name+' → '+f.inferred.join(', ')+' (inferido)'}/>`;
+  return '';
+}
+function ClassFieldRow({f}) {
+  return html`<li key=${f.name} className=${f.contains?'contains':f.reference?'reference':''} title=${f.description||f.name}>
+    <span className="field-name">${f.contains?'◆ ':f.reference?'⇢ ':''}${f.name}${f.required?html`<b aria-label="obligatorio">*</b>`:''}</span>
+    <span className="field-type" title=${!f.contains&&f.inferred?.length?'inferido':undefined}>${fieldTypeText(f)}</span>
+    <${FieldHandle} f=${f}/>
+  </li>`;
+}
 function ClassNode({data,selected}) {
   const {node,dim,onEdit}=data,style=classStyle(node.id);
   return html`<div className=${'class-node'+(selected?' selected':'')+(dim?' dim':'')} style=${{'--class-color':classVar(style.slot)}} data-class=${node.id}>
@@ -37,12 +54,7 @@ function ClassNode({data,selected}) {
       <div><strong>${style.name}</strong><small title=${node.model.model_ref||node.id}>${node.id}</small>${node.displayTemplate?html`<small className="class-node-display" title="plantilla de la proyección activa">${node.displayTemplate}</small>`:''}</div>
       <span className="class-node-count" title=${node.docCount+' documento(s) de esta clase'}>${node.docCount}</span></header>
     <ul className="class-node-fields">
-      ${node.fields.map(f=>html`<li key=${f.name} className=${f.contains?'contains':f.reference?'reference':''} title=${f.description||f.name}>
-        <span className="field-name">${f.contains?'◆ ':f.reference?'⇢ ':''}${f.name}${f.required?html`<b aria-label="obligatorio">*</b>`:''}</span>
-        <span className="field-type" title=${!f.contains&&f.inferred?.length?'inferido':undefined}>${f.contains?(f.contains.join(' | ')||'clase no registrada'):f.inferred?.length?f.inferred.join(' | ')+'?':(f.annotation||f.kind||'')}</span>
-        ${f.contains?.length?html`<${Handle} type="source" position=${Position.Right} id=${f.name} title=${f.name+' → '+f.contains.join(', ')}/>`
-          :f.inferred?.length?html`<${Handle} type="source" position=${Position.Right} id=${f.name} title=${f.name+' → '+f.inferred.join(', ')+' (inferido)'}/>`:''}
-      </li>`)}
+      ${node.fields.map(f=>html`<${ClassFieldRow} key=${f.name} f=${f}/>`)}
       ${!node.fields.length?html`<li className="more">sin campos</li>`:''}
     </ul>
     <footer className="class-node-foot"><span title=${node.model.model_ref||''}>${node.model.model_ref||''}</span>
@@ -51,6 +63,33 @@ function ClassNode({data,selected}) {
 }
 const nodeTypes={class:ClassNode};
 
+function edgeLabelStyles(active) {
+  return {labelStyle:{fontSize:10,fill:active?'var(--ink)':'var(--text-secondary)',fontWeight:active?600:400},labelBgStyle:{fill:'var(--surface-app)'},labelBgPadding:[4,2]};
+}
+function relationEdge(e, ctx) {
+  const declaredUnseen=e.declared&&!e.count;
+  return {id:e.id,source:e.source,sourceHandle:'__class__',target:e.target,type:'smoothstep',
+    label:`${e.type}${e.count?' ×'+e.count:''}`,
+    style:{stroke:'var(--accent)',strokeWidth:ctx.active?2:1.4,opacity:ctx.dim?.18:1,strokeDasharray:declaredUnseen?'2 3':undefined},
+    markerEnd:{type:'arrowclosed',width:12,height:12,color:'var(--accent)'},...edgeLabelStyles(ctx.active)};
+}
+function referenceEdge(e, ctx) {
+  return {id:e.id,source:e.source,sourceHandle:e.field,target:e.target,type:'smoothstep',
+    label:`${e.field} ×${e.count}`,
+    style:{stroke:'var(--edge)',strokeWidth:ctx.active?2.2:1.4,opacity:ctx.dim?.18:1,strokeDasharray:'5 4'},
+    markerEnd:{type:'arrowclosed',width:12,height:12,color:'var(--edge)'},...edgeLabelStyles(ctx.active)};
+}
+function containmentEdge(e, ctx) {
+  const colorVar=classVar(classStyle(e.source).slot);
+  return {id:e.id,source:e.source,sourceHandle:e.field,target:e.target,type:'smoothstep',label:e.field,
+    style:{stroke:colorVar,strokeWidth:ctx.active?2.6:1.6,opacity:ctx.dim?.18:1},
+    markerEnd:{type:'arrowclosed',width:14,height:14,color:colorVar},...edgeLabelStyles(ctx.active)};
+}
+function schemaEdge(e, ctx) {
+  if(e.kind==='relation') return relationEdge(e, ctx);
+  if(e.kind==='reference') return referenceEdge(e, ctx);
+  return containmentEdge(e, ctx);
+}
 function SchemaCanvas({skin,onModalChange}) {
   const kb=useSource();
   const dialogs=useShellDialogs();
@@ -85,29 +124,9 @@ function SchemaCanvas({skin,onModalChange}) {
   const displayed=flowNodes.map(n=>({...n,data:{...n.data,dim:!matches(n.id),onEdit:onEditClass}}));
   const edges=graph.edges.map(e=>{
     const active=selected&&(e.source===selected||e.target===selected);
-    // Not gated behind `query`: with no text filter and no projection active
-    // matches() is always true (schemaMatches('') + included!==false), so
-    // this keeps the old no-op behaviour and adds projection dimming.
     const dim=!(matches(e.source)&&matches(e.target))||(e.kind==='relation'&&e.included===false)||(selected&&!active);
-    const labelStyle={fontSize:10,fill:active?'var(--ink)':'var(--text-secondary)',fontWeight:active?600:400};
-    const labelBgStyle={fill:'var(--surface-app)'},labelBgPadding=[4,2];
-    if(e.kind==='relation') {
-      const declaredUnseen=e.declared&&!e.count;
-      return {id:e.id,source:e.source,sourceHandle:'__class__',target:e.target,type:'smoothstep',
-        label:`${e.type}${e.count?' ×'+e.count:''}`,
-        style:{stroke:'var(--accent)',strokeWidth:active?2:1.4,opacity:dim?.18:1,strokeDasharray:declaredUnseen?'2 3':undefined},
-        markerEnd:{type:'arrowclosed',width:12,height:12,color:'var(--accent)'},labelStyle,labelBgStyle,labelBgPadding};
-    }
-    if(e.kind==='reference') {
-      return {id:e.id,source:e.source,sourceHandle:e.field,target:e.target,type:'smoothstep',
-        label:`${e.field} ×${e.count}`,
-        style:{stroke:'var(--edge)',strokeWidth:active?2.2:1.4,opacity:dim?.18:1,strokeDasharray:'5 4'},
-        markerEnd:{type:'arrowclosed',width:12,height:12,color:'var(--edge)'},labelStyle,labelBgStyle,labelBgPadding};
-    }
-    const colorVar=classVar(classStyle(e.source).slot);
-    return {id:e.id,source:e.source,sourceHandle:e.field,target:e.target,type:'smoothstep',label:e.field,
-      style:{stroke:colorVar,strokeWidth:active?2.6:1.6,opacity:dim?.18:1},
-      markerEnd:{type:'arrowclosed',width:14,height:14,color:colorVar},labelStyle,labelBgStyle,labelBgPadding};});
+    return schemaEdge(e,{active,dim});
+  });
   const totalFields=graph.nodes.reduce((s,n)=>s+n.fields.length,0);
   const byKind=kind=>graph.edges.filter(e=>e.kind===kind).length;
   const countParts=[`${graph.nodes.length} clases`,`${totalFields} campos`];

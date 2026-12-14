@@ -26,6 +26,20 @@ function MapModal({modal,documents,models,onClose,onApply,applyConnection}) {
   return html`<${DocumentDialog} key=${modal.id||modal.parentId||'new'} spec=${modal} documents=${documents} models=${models} onClose=${onClose} onApply=${onApply}/>`;
 }
 
+function computeVisibleProjection({activeClass,focusDocuments,focusId,view,projection,models}) {
+  if(activeClass) return project(focusDocuments.filter(d=>d.model_name===activeClass),{...view,positions:{}},graphMaps(models));
+  if(focusId) return project(focusDocuments,view,graphMaps(models));
+  return projection;
+}
+function MapCanvasSection({canvasRef,ready,status,skin,displayed,relationsShown,visibleProjection,connecting,saving,activeClass,documentsEmpty,flowHandlers,onDoubleNode,onPaneClick,onDragStart,onDragStop,onMove,onCreate,reload,activeClassHint,focusId,visibleCount}) {
+  return html`<section className="canvas" aria-label="Mapa de documentos" ref=${canvasRef}>
+    ${ready?html`<${ReactFlow} nodes=${displayed} edges=${relationsShown?visibleProjection.edges:[]} nodeTypes=${nodeTypes} onNodesChange=${flowHandlers.onNodesChange} onNodeClick=${flowHandlers.onNodeClick} onNodeDoubleClick=${onDoubleNode} onPaneClick=${onPaneClick} onNodeDragStart=${onDragStart} onNodeDragStop=${onDragStop}
+    nodesDraggable=${!saving&&!activeClass} nodesConnectable=${false} onMove=${onMove} minZoom=${.01} maxZoom=${2} deleteKeyCode=${null} colorMode=${skin}><${Controls} showInteractive=${false}/><${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.data.doc.model_name).slot, skin)} ariaLabel="Vista general del mapa"/></${ReactFlow}>`:html`<div className="state"><h2>${status==='loading'?'Cargando tu KB…':'No se pudo abrir SLDB'}</h2>${status==='error'?html`<button onClick=${reload}>Reintentar</button>`:''}</div>`}
+    ${ready&&documentsEmpty?html`<div className="state"><h2>Tu KB está vacía</h2><button onClick=${onCreate}>＋ Crear documento</button></div>`:''}
+    <${CanvasHint} activeClass=${activeClassHint} focusId=${focusId} visibleCount=${visibleCount}/>
+  </section>`;
+}
+
 // All the KB map's interaction state and behaviour, moved verbatim out of
 // the shell's former root component. Needs to live under a
 // <ReactFlowProvider> (see MapView below) for useReactFlow().
@@ -69,7 +83,7 @@ function MapCanvas({skin,onModalChange}) {
     setViewport(readingViewport(getNodes(),canvas.clientWidth,canvas.clientHeight),{duration:250});
   }),[getNodes,setViewport]);
   const overview=()=>fitView({padding:.12,maxZoom:1,duration:250});
-  const visibleProjection=useMemo(()=>activeClass?project(focusDocuments.filter(d=>d.model_name===activeClass),{...view,positions:{}},graphMaps(models)):focusId?project(focusDocuments,view,graphMaps(models)):projection,[activeClass,focusDocuments,focusId,documents,view,projection,models]);
+  const visibleProjection=useMemo(()=>computeVisibleProjection({activeClass,focusDocuments,focusId,view,projection,models}),[activeClass,focusDocuments,focusId,documents,view,projection,models]);
   useEffect(()=>{if(ready)setTimeout(fit,80);},[activeClass,focusId,fit,ready]);
   useEffect(()=>{setFlowNodes(visibleProjection.nodes);},[visibleProjection]);
   // Cada baseline nueva (carga inicial, recarga manual o guardado exitoso)
@@ -97,11 +111,12 @@ function MapCanvas({skin,onModalChange}) {
   // "primary"); este handler cubre el resto de atajos del mapa, con las
   // mismas guardas que el App original: nada si se está guardando o hay un
   // modal (propio, o de un diálogo del shell como Editar clases/conflictos).
+  const keyBlocked=()=>saving||modal||dialogs.current||documentsSource.conflicts;
+  const isTypingTarget=e=>e.target.closest('input,textarea,select,button,dialog');
+  const isUndoKey=e=>(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z';
   useEffect(()=>{const key=e=>{
-    if(saving||modal||dialogs.current||documentsSource.conflicts)return;
-    const typing=e.target.closest('input,textarea,select,button,dialog');
-    if(typing)return;
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
+    if(keyBlocked()||isTypingTarget(e))return;
+    if(isUndoKey(e)){e.preventDefault();e.shiftKey?redo():undo();return;}
     if(e.key==='Escape'){setSelected(null);setConnecting(null);return;}
     if(!selected)return;
     if(e.key==='Tab'&&childOptions(documents.find(d=>d.id===selected),models).length){e.preventDefault();addChild(selected);}
@@ -143,12 +158,16 @@ function MapCanvas({skin,onModalChange}) {
       sidebarOpen=${sidebarOpen} setSidebarOpen=${setSidebarOpen}/>
     <div className="workspace">
       <${Sidebar} models=${models} counts=${counts} totalCount=${documents.length} activeClass=${activeClass} setActiveClass=${setActiveClass} sidebarOpen=${sidebarOpen}/>
-      <section className="canvas" aria-label="Mapa de documentos" ref=${canvasRef}>
-        ${ready?html`<${ReactFlow} nodes=${displayed} edges=${relationsShown?visibleProjection.edges:[]} nodeTypes=${nodeTypes} onNodesChange=${changes=>setFlowNodes(ns=>applyNodeChanges(changes,ns))} onNodeClick=${(_,n)=>{if(connecting&&connecting!==n.id)connect(n.id);else setSelected(n.id)}} onNodeDoubleClick=${(_,n)=>n.data.group?enterFocus(n.id):setModal({id:n.id})} onPaneClick=${()=>{setSelected(null);setConnecting(null);setSidebarOpen(false);}} onNodeDragStart=${checkpoint} onNodeDragStop=${(_,n)=>apply(w=>({...w,view:{...w.view,positions:{...w.view.positions,[n.id]:{...n.position,parentId:n.parentId||null}}}}))}
-        nodesDraggable=${!saving&&!activeClass} nodesConnectable=${false} onMove=${(_,v)=>setZoom(v.zoom)} minZoom=${.01} maxZoom=${2} deleteKeyCode=${null} colorMode=${skin}><${Controls} showInteractive=${false}/><${MiniMap} pannable zoomable nodeColor=${n=>resolveToken('--class-color-'+classStyle(n.data.doc.model_name).slot, skin)} ariaLabel="Vista general del mapa"/></${ReactFlow}>`:html`<div className="state"><h2>${status==='loading'?'Cargando tu KB…':'No se pudo abrir SLDB'}</h2>${status==='error'?html`<button onClick=${reload}>Reintentar</button>`:''}</div>`}
-        ${ready&&!documents.length?html`<div className="state"><h2>Tu KB está vacía</h2><button onClick=${()=>setModal({})}>＋ Crear documento</button></div>`:''}
-        <${CanvasHint} activeClass=${activeClass} focusId=${focusId} visibleCount=${visibleProjection.nodes.length}/>
-      </section>
+      <${MapCanvasSection} canvasRef=${canvasRef} ready=${ready} status=${status} skin=${skin} displayed=${displayed}
+        relationsShown=${relationsShown} visibleProjection=${visibleProjection} connecting=${connecting} saving=${saving} activeClass=${activeClass}
+        documentsEmpty=${!documents.length}
+        flowHandlers=${{onNodesChange:changes=>setFlowNodes(ns=>applyNodeChanges(changes,ns)),onNodeClick:(_,n)=>{if(connecting&&connecting!==n.id)connect(n.id);else setSelected(n.id)}}}
+        onDoubleNode=${(_,n)=>n.data.group?enterFocus(n.id):setModal({id:n.id})}
+        onPaneClick=${()=>{setSelected(null);setConnecting(null);setSidebarOpen(false);}}
+        onDragStart=${checkpoint}
+        onDragStop=${(_,n)=>apply(w=>({...w,view:{...w.view,positions:{...w.view.positions,[n.id]:{...n.position,parentId:n.parentId||null}}}}))}
+        onMove=${(_,v)=>setZoom(v.zoom)} onCreate=${()=>setModal({})} reload=${reload}
+        activeClassHint=${activeClass} focusId=${focusId} visibleCount=${visibleProjection.nodes.length}/>
     </div>
     <${Statusbar} count=${documents.length} contained=${Object.keys(projection.parents).length} notice=${notice} zoom=${zoom}/>
     ${showModal?html`<${MapModal} modal=${modal} documents=${documents} models=${models} onClose=${()=>setModal(null)} onApply=${applyDocument} applyConnection=${applyConnection}/>`:''}
