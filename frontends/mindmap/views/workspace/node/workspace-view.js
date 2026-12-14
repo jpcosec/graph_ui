@@ -131,14 +131,21 @@ function CodeFullView({file,fullLines,range,refKey,onRange,onMarkSelect}) {
           </table>
         </div>`;
 }
+function codeFullLines(file, showFull) {
+  const fullLines = showFull && file.status === 'ok' && typeof file.content === 'string' ? file.content.split('\n') : [];
+  if (fullLines.length && fullLines[fullLines.length - 1] === '') fullLines.pop();
+  return fullLines;
+}
+function CodeFileAlert({file}) {
+  return html`${file.error || (file.message && file.status !== 'ok') ? html`<div className="workspace-alert" role="alert">${file.error || file.message}</div>` : ''}`;
+}
 function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, onMarkSelect}) {
   const [showFull, setShowFull] = useState(false);
   const lineNum = file.fragment_line || file.line;
   const snippet = parseCodeSnippet(file.content, lineNum, 5);
   const key = referenceKey(file);
   const highlighted = referenceHighlighted(file, focus, docId);
-  const fullLines = showFull && file.status === 'ok' && typeof file.content === 'string' ? file.content.split('\n') : [];
-  if (fullLines.length && fullLines[fullLines.length - 1] === '') fullLines.pop();
+  const fullLines = codeFullLines(file, showFull);
   return html`
     <div
       className=${'workspace-code-file-card' + (highlighted ? ' is-focused' : '')}
@@ -149,15 +156,29 @@ function CodeFileView({file, focus, docId, onFocus, range, onRange, onOpenPath, 
       data-focused=${highlighted ? 'true' : 'false'}
     >
       <${CodeFileHeader} file=${file} lineNum=${lineNum} onFocus=${onFocus} onOpenPath=${onOpenPath} showFull=${showFull} setShowFull=${setShowFull}/>
-      ${file.error || (file.message && file.status !== 'ok') ? html`<div className="workspace-alert" role="alert">${file.error || file.message}</div>` : ''}
+      <${CodeFileAlert} file=${file}/>
       <${CodeSnippetTable} snippet=${snippet}/>
       ${showFull ? html`<${CodeFullView} file=${file} fullLines=${fullLines} range=${range} refKey=${key} onRange=${onRange} onMarkSelect=${onMarkSelect}/>` : ''}
     </div>
   `;
 }
 
+function irSpanText(section) {
+  return section.span ? `L${section.span.line_start ?? ''}-${section.span.line_end ?? ''}` : '';
+}
+function irChildSection(c) {
+  return {...c, span: c.span && (c.span.line_start != null || c.span.line_end != null) ? c.span : null};
+}
+function IrSectionValue({section}) {
+  return html`${section.value ? html`<p>${typeof section.value === 'object' ? JSON.stringify(section.value) : String(section.value)}</p>` : ''}`;
+}
+function IrSectionChildren({section, focus, onFocus}) {
+  return html`${Array.isArray(section.children) && section.children.length ? html`
+        <div>${section.children.map((c, i) => html`<${IrSectionView} key=${i} section=${irChildSection(c)} focus=${focus} onFocus=${onFocus} />`)}</div>
+      ` : ''}`;
+}
 function IrSectionView({section, focus, onFocus}) {
-  const spanText = section.span ? `L${section.span.line_start ?? ''}-${section.span.line_end ?? ''}` : '';
+  const spanText = irSpanText(section);
   const focused = sectionHighlighted(section, focus);
   return html`
     <div className=${'workspace-ir-section' + (focused ? ' is-focused' : '')} data-section-path=${section.name || ''}>
@@ -171,10 +192,8 @@ function IrSectionView({section, focus, onFocus}) {
         >${section.title || section.name || 'Sección'}</button>
         ${spanText ? html`<small className="workspace-badge">${spanText}</small>` : ''}
       </h4>
-      ${section.value ? html`<p>${typeof section.value === 'object' ? JSON.stringify(section.value) : String(section.value)}</p>` : ''}
-      ${Array.isArray(section.children) && section.children.length ? html`
-        <div>${section.children.map((c, i) => html`<${IrSectionView} key=${i} section=${{...c, span: c.span && (c.span.line_start != null || c.span.line_end != null) ? c.span : null}} focus=${focus} onFocus=${onFocus} />`)}</div>
-      ` : ''}
+      <${IrSectionValue} section=${section}/>
+      <${IrSectionChildren} section=${section} focus=${focus} onFocus=${onFocus}/>
     </div>
   `;
 }
@@ -793,14 +812,30 @@ function LinkRow({l,handleOpenLink}) {
                   </li>
                 `;
 }
+function anchorRefText(a) {
+  return a.ref || `${a.source || ''}::${a.symbol || ''}`;
+}
+function anchorChangedText(a) {
+  return a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : '';
+}
+function anchorReconnectedText(a) {
+  return a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : '';
+}
+function anchorDetailText(a) {
+  return a.detail ? ` · ${a.detail}` : '';
+}
+function anchorProvText(a) {
+  return `ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${anchorChangedText(a)}${anchorReconnectedText(a)}${anchorDetailText(a)}`;
+}
 function AnchorRow({a:anchor,prepareRerecord}) {
   const a = anchor;
+  const warn = a.state && a.state !== 'intact';
   return html`
                   <li data-testid="anchor-item" data-state=${a.state || ''} data-document=${a.document || ''}>
-                    <span className=${'workspace-badge' + (a.state && a.state !== 'intact' ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
-                    <code>${a.ref || `${a.source || ''}::${a.symbol || ''}`}</code>
-                    <small className="workspace-edge-prov">ancla: CodeAnchorDoc:${a.document || '?'} · vía: ${a.via || '?'}${a.changed && a.changed.length ? ` · cambió: ${a.changed.join(', ')}` : ''}${a.state === 'reconnected' && a.to ? ` · reconectado a: ${a.to}` : ''}${a.detail ? ` · ${a.detail}` : ''}</small>
-                    ${a.state && a.state !== 'intact' ? html`<button type="button" className="workspace-link-btn" data-testid="anchor-rerecord" data-anchor=${a.document || ''} onClick=${() => prepareRerecord(a)}>Regrabar desde la selección</button>` : ''}
+                    <span className=${'workspace-badge' + (warn ? ' workspace-badge-warn' : '')} data-testid="anchor-state">${a.state || '?'}</span>
+                    <code>${anchorRefText(a)}</code>
+                    <small className="workspace-edge-prov">${anchorProvText(a)}</small>
+                    ${warn ? html`<button type="button" className="workspace-link-btn" data-testid="anchor-rerecord" data-anchor=${a.document || ''} onClick=${() => prepareRerecord(a)}>Regrabar desde la selección</button>` : ''}
                   </li>
                 `;
 }
@@ -851,30 +886,52 @@ function IdentitySection({source,unmodeled,sourceLoading,nodeLoading,nodeData}) 
             </div>
           </section>`;
 }
+function relationsHeadingCount(unmodeled, sourceLoading, notReady, count) {
+  return unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : count));
+}
+function conflictCurrentText(editConflict) {
+  const cur = editConflict.current?.payload || {};
+  const v = cur[editConflict.draftKey];
+  return v === undefined ? '—' : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+}
+function EditConflictBox({editConflict, editBusy, reapplyConflict, discardConflict}) {
+  return html`
+              <div className="workspace-alert" role="alert" data-testid="edit-conflict">
+                <strong>El documento cambió desde que lo leíste (409).</strong>
+                <p>Tu valor local se conserva: <code>${String(editConflict.localValue ?? '')}</code></p>
+                <p>Valor vigente: <code>${conflictCurrentText(editConflict)}</code></p>
+                <button type="button" data-testid="edit-reapply" disabled=${editBusy} onClick=${reapplyConflict}>Reaplicar sobre la versión actual</button>
+                <button type="button" data-testid="edit-discard" disabled=${editBusy} onClick=${discardConflict}>Descartar y recargar</button>
+              </div>
+            `;
+}
+function StoreNotReadyAlert({notReady}) {
+  const stale = notReady.stale || [];
+  return html`
+              <div className="workspace-alert" role="alert" data-testid="store-no-preparado-rel">
+                Store no preparado (${notReady.estado}): ${stale.length} documento(s) atrasados${stale.length ? ` (${stale.join(', ')})` : ''}. Sin relaciones ni procedencia hasta preparar el índice fuera de la petición.
+              </div>
+            `;
+}
+function OutgoingRelationsBody({sourceLoading, unmodeled, notReady, source, outgoing, openDocId, editBusy, handleSelectNode, removeRelation}) {
+  if (sourceLoading) return html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations">Cargando relaciones…</p>`;
+  if (unmodeled) return html`<p className="workspace-empty" data-testid="rel-absent">${source.context.relations_absent}</p>`;
+  if (notReady) return html`<${StoreNotReadyAlert} notReady=${notReady}/>`;
+  if (outgoing.length) return html`
+              <ul className="workspace-rel-list">
+                ${outgoing.map((rel, idx) => html`<${OutgoingRow} key=${idx} rel=${rel} openDocId=${openDocId} editBusy=${editBusy} onSelect=${handleSelectNode} onRemove=${removeRelation}/>`)}
+              </ul>
+            `;
+  return html`<p className="workspace-empty">Sin relaciones salientes.</p>`;
+}
 function OutgoingSection({modeled,unmodeled,sourceLoading,notReady,source,editError,editConflict,editBusy,reapplyConflict,discardConflict,relationOptions,relationChoice,setRelationChoice,relationTarget,setRelationTarget,addRelation,removeRelation,selectedRelationOption,openDocId,handleSelectNode}) {
   const outgoing = source?.context?.outgoing_relations || [];
   return html`<section className="workspace-sidebar-section">
             ${modeled ? html`<${RelationsNotice} where="context" />` : ''}
-            <h3>Relaciones Salientes (${unmodeled ? 'ausentes' : (sourceLoading ? 'cargando' : (notReady ? 'no preparado' : outgoing.length))})</h3>
+            <h3>Relaciones Salientes (${relationsHeadingCount(unmodeled, sourceLoading, notReady, outgoing.length)})</h3>
             ${editError ? html`<div className="workspace-alert" role="alert" data-testid="edit-error">${editError}</div>` : ''}
-            ${editConflict ? html`
-              <div className="workspace-alert" role="alert" data-testid="edit-conflict">
-                <strong>El documento cambió desde que lo leíste (409).</strong>
-                <p>Tu valor local se conserva: <code>${String(editConflict.localValue ?? '')}</code></p>
-                <p>Valor vigente: <code>${(() => { const cur = editConflict.current?.payload || {}; const v = cur[editConflict.draftKey]; return v === undefined ? '—' : (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)); })()}</code></p>
-                <button type="button" data-testid="edit-reapply" disabled=${editBusy} onClick=${reapplyConflict}>Reaplicar sobre la versión actual</button>
-                <button type="button" data-testid="edit-discard" disabled=${editBusy} onClick=${discardConflict}>Descartar y recargar</button>
-              </div>
-            ` : ''}
-            ${sourceLoading ? html`<p className="workspace-empty" data-testid="panel-loading" data-panel="relations">Cargando relaciones…</p>` : unmodeled ? html`<p className="workspace-empty" data-testid="rel-absent">${source.context.relations_absent}</p>` : notReady ? html`
-              <div className="workspace-alert" role="alert" data-testid="store-no-preparado-rel">
-                Store no preparado (${notReady.estado}): ${(notReady.stale || []).length} documento(s) atrasados${(notReady.stale || []).length ? ` (${notReady.stale.join(', ')})` : ''}. Sin relaciones ni procedencia hasta preparar el índice fuera de la petición.
-              </div>
-            ` : outgoing.length ? html`
-              <ul className="workspace-rel-list">
-                ${outgoing.map((rel, idx) => html`<${OutgoingRow} key=${idx} rel=${rel} openDocId=${openDocId} editBusy=${editBusy} onSelect=${handleSelectNode} onRemove=${removeRelation}/>`)}
-              </ul>
-            ` : html`<p className="workspace-empty">Sin relaciones salientes.</p>`}
+            ${editConflict ? html`<${EditConflictBox} editConflict=${editConflict} editBusy=${editBusy} reapplyConflict=${reapplyConflict} discardConflict=${discardConflict}/>` : ''}
+            <${OutgoingRelationsBody} sourceLoading=${sourceLoading} unmodeled=${unmodeled} notReady=${notReady} source=${source} outgoing=${outgoing} openDocId=${openDocId} editBusy=${editBusy} handleSelectNode=${handleSelectNode} removeRelation=${removeRelation}/>
             <${RelationAddBox} modeled=${modeled} notReady=${notReady} relationOptions=${relationOptions} relationChoice=${relationChoice} setRelationChoice=${setRelationChoice} relationTarget=${relationTarget} setRelationTarget=${setRelationTarget} editBusy=${editBusy} addRelation=${addRelation} selectedRelationOption=${selectedRelationOption}/>
           </section>`;
 }
@@ -1013,6 +1070,23 @@ function WorkspaceSidebar({source,unmodeled,modeled,sourceLoading,nodeLoading,no
         </aside>`;
 }
 
+function nodeIdentity(node, context) {
+  return {
+    status: context.status || node.status || '',
+    current_node: context.current_node || '',
+    content_hash: context.content_hash || node.content_hash || '',
+    content_hash_error: context.content_hash_error || null,
+    file_revision: context.file_revision || node.file_revision || '',
+  };
+}
+function nodeDocumentData(node, projections, id) {
+  return {
+    is_degraded: node.is_degraded || !projections.document?.ok,
+    error: projections.document?.error,
+    title: projections.document?.payload?.title || projections.document?.payload?.name || node.name || id,
+    payload: projections.document?.payload || {},
+  };
+}
 function buildNodeData(res, id, gen) {
   const node = res.node || {};
   const projections = res.projections || {};
@@ -1021,19 +1095,8 @@ function buildNodeData(res, id, gen) {
     _gen: gen,
     _id: id,
     relations: context.relations_state || null,
-    identity: {
-      status: context.status || node.status || '',
-      current_node: context.current_node || '',
-      content_hash: context.content_hash || node.content_hash || '',
-      content_hash_error: context.content_hash_error || null,
-      file_revision: context.file_revision || node.file_revision || '',
-    },
-    document: {
-      is_degraded: node.is_degraded || !projections.document?.ok,
-      error: projections.document?.error,
-      title: projections.document?.payload?.title || projections.document?.payload?.name || node.name || id,
-      payload: projections.document?.payload || {},
-    },
+    identity: nodeIdentity(node, context),
+    document: nodeDocumentData(node, projections, id),
     graph: projections.graph || {ok: false, nodes: [], edges: [], error: 'Sin datos de grafo'},
     code: projections.code || {ok: false, files: []},
     anchors: projections.anchors || {ok: false, anchors: [], coverage: [], error: 'Sin proyección de anclajes.'},
@@ -1060,6 +1123,33 @@ function workspacePanels(source, nodeData, target, sourceError, nodeError) {
   return {modeled, unmodeled, openDocId, sourceLoading, nodeLoading, notReady, revisionMismatch};
 }
 
+function CatalogErrorBanner({catalogError}) {
+  return html`${catalogError ? html`<div className="workspace-alert" role="alert">Error de catálogo: ${catalogError}</div>` : ''}`;
+}
+function SourceErrorBanner({sourceError}) {
+  return html`${sourceError ? html`<div className="workspace-alert" role="alert" data-testid="source-error">Error: ${sourceError}</div>` : ''}`;
+}
+function NodeErrorBanner({nodeError}) {
+  return html`${nodeError ? html`<div className="workspace-alert" role="alert">Error: ${nodeError}</div>` : ''}`;
+}
+function AnchorNoteBanner({anchorNote}) {
+  return html`${anchorNote ? html`<div className="workspace-alert" role="status" data-testid="anchor-note">${anchorNote}</div>` : ''}`;
+}
+function DocumentLoadingNote({sourceLoading, activeTab}) {
+  return html`${sourceLoading && activeTab === 'document' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="document">Cargando documento…</p>` : ''}`;
+}
+function GraphLoadingNote({sourceLoading, activeTab}) {
+  return html`${sourceLoading && activeTab === 'graph' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="graph">Cargando grafo…</p>` : ''}`;
+}
+function CodeLoadingNote({sourceLoading, activeTab}) {
+  return html`${sourceLoading && activeTab === 'code' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="code">Cargando código…</p>` : ''}`;
+}
+function NoTargetNote({loading, target, sourceError}) {
+  return html`${!loading && !target && !sourceError ? html`<p className="workspace-empty">Selecciona un nodo del catálogo para visualizar sus proyecciones.</p>` : ''}`;
+}
+function selectedPathOf(source, target) {
+  return source?.identity?.path || target?.path || '';
+}
 function WorkspaceView() {
   const {request} = useViewContext();
   const [catalog, setCatalog] = useState([]);
@@ -1552,10 +1642,10 @@ function WorkspaceView() {
 
       <${WorkspaceTabs} activeTab=${activeTab} onTabChange=${handleTabChange}/>
 
-      ${catalogError ? html`<div className="workspace-alert" role="alert">Error de catálogo: ${catalogError}</div>` : ''}
-      ${sourceError ? html`<div className="workspace-alert" role="alert" data-testid="source-error">Error: ${sourceError}</div>` : ''}
-      ${nodeError ? html`<div className="workspace-alert" role="alert">Error: ${nodeError}</div>` : ''}
-      ${anchorNote ? html`<div className="workspace-alert" role="status" data-testid="anchor-note">${anchorNote}</div>` : ''}
+      <${CatalogErrorBanner} catalogError=${catalogError}/>
+      <${SourceErrorBanner} sourceError=${sourceError}/>
+      <${NodeErrorBanner} nodeError=${nodeError}/>
+      <${AnchorNoteBanner} anchorNote=${anchorNote}/>
 
       <${WorkspaceFocusBar} focus=${focus} sections=${sections} fields=${fields} graphEdges=${graphEdges} codeFiles=${codeFiles} openDocId=${openDocId} source=${source} unmodeled=${unmodeled} setFocus=${setFocus}/>
 
@@ -1569,19 +1659,19 @@ function WorkspaceView() {
           error=${explorerError}
           loading=${explorerLoading}
           selectedId=${openDocId}
-          selectedPath=${source?.identity?.path || target?.path || ''}
+          selectedPath=${selectedPathOf(source, target)}
           onOpenId=${id => handleSelectNode(id)}
           onOpenPath=${path => openTarget({path})}
           onRefresh=${refreshCatalogs}
         />
         <main className="workspace-main" aria-label="Proyección activa">
-          ${sourceLoading && activeTab === 'document' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="document">Cargando documento…</p>` : ''}
-          ${!loading && !target && !sourceError ? html`<p className="workspace-empty">Selecciona un nodo del catálogo para visualizar sus proyecciones.</p>` : ''}
+          <${DocumentLoadingNote} sourceLoading=${sourceLoading} activeTab=${activeTab}/>
+          <${NoTargetNote} loading=${loading} target=${target} sourceError=${sourceError}/>
 
           <${DocumentPane} activeTab=${activeTab} source=${source} modeled=${modeled} unmodeled=${unmodeled} nodeData=${nodeData} revisionMismatch=${revisionMismatch} sections=${sections} fields=${fields} focus=${focus} setFocus=${setFocus} graphEdges=${graphEdges} openDocId=${openDocId} fieldDrafts=${fieldDrafts} setFieldDrafts=${setFieldDrafts} editBusy=${editBusy} saveField=${saveField} onMarkSelect=${captureMarkSelection} onOpenLink=${handleOpenLink}/>
 
-          ${sourceLoading && activeTab === 'graph' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="graph">Cargando grafo…</p>` : ''}
-          ${sourceLoading && activeTab === 'code' ? html`<p role="status" className="workspace-empty" data-testid="panel-loading" data-panel="code">Cargando código…</p>` : ''}
+          <${GraphLoadingNote} sourceLoading=${sourceLoading} activeTab=${activeTab}/>
+          <${CodeLoadingNote} sourceLoading=${sourceLoading} activeTab=${activeTab}/>
 
           <${GraphPane} source=${source} activeTab=${activeTab} modeled=${modeled} unmodeled=${unmodeled} nodeData=${nodeData} nodeError=${nodeError} revisionMismatch=${revisionMismatch} selectedId=${selectedId} edgeTypeFilter=${edgeTypeFilter} setEdgeTypeFilter=${setEdgeTypeFilter} focus=${focus} setFocus=${setFocus} openDocId=${openDocId} onSelectNode=${handleSelectNode}/>
 
