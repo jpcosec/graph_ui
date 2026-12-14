@@ -474,6 +474,7 @@ include:
   - desk/tasks/task-las-e2e-de-conflicto-de-edicion-y-de-alta-de-atomdoc-pasan-en-master.md
   - desk/tasks/task-las-pruebas-de-graph-ui-quedan-sin-avisos-de-ruff.md
   - desk/tasks/task-las-funciones-js-de-graph-ui-fuera-de-la-notacion-y-del-workspace-no-superan-ccn-15.md
+  - desk/tasks/task-las-funciones-python-de-graph-ui-no-superan-ccn-15.md
 graph_backend: networkx
 policy: {}
 tag_models:
