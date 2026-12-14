@@ -469,6 +469,9 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
+- model: TaskCodeDoc
+  paths:
+  - desk/tasks/task-graph-ui-queda-sin-clones-de-codigo-en-frontends.md
 graph_backend: networkx
 policy: {}
 tag_models:
