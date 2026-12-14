@@ -3,7 +3,9 @@
 (function () {
   'use strict';
 
-  var esc = window.FlowEsc || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  };
   // Label humano por tipo de respuesta; el valor crudo va en un chip al lado.
   var KIND_LABEL = { nl: 'Respuesta libre', fallback: 'No supe responder', tool_call: 'Ejecutó una tool', derived: 'Derivado a una persona', desconocido: 'Sin clasificar' };
   var KIND_TIP = { nl: 'nl', fallback: 'fallback', tool_call: 'tool_call', derived: 'derivado' };
