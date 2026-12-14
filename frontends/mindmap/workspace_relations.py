@@ -92,18 +92,25 @@ class RelationsMixin:
             status_body['relation_doc'] = matching[0]['name']
         return status_body, status
 
+    # cardinality -> ((campo, valor, sufijo del mensaje), ...): basta un uso en
+    # cualquiera de los extremos indicados para rechazar la nueva relación.
+    _CARDINALITY_LIMITS = {
+        'one_to_one': (
+            ('source_id', 'source', 'y ya está en uso.'),
+            ('target_id', 'target', 'y ya está en uso.'),
+        ),
+        'one_to_many': (('target_id', 'target', 'y el destino ya tiene un origen.'),),
+        'many_to_one': (('source_id', 'source', 'y el origen ya tiene un destino.'),),
+    }
+
     def _check_relation_cardinality(self, edit, rtype, relation_type, existing):
-        canon, t_canon = edit.canon, edit.t_canon
+        endpoints = {'source': edit.canon, 'target': edit.t_canon}
         cardinality = str(rtype.get('cardinality') or 'many_to_many')
         same_type = [r for r in existing if str(r['payload'].get('relation_type') or '') == relation_type]
-        def _uses(row, key, value):
-            return str(row['payload'].get(key) or '') in (value, value.rsplit(':', 1)[-1])
-        if cardinality == 'one_to_one' and (any(_uses(r, 'source_id', canon) for r in same_type) or any(_uses(r, 'target_id', t_canon) for r in same_type)):
-            raise WorkspaceError(f'Relación no válida: {relation_type!r} es one_to_one y ya está en uso.', 422)
-        if cardinality == 'one_to_many' and any(_uses(r, 'target_id', t_canon) for r in same_type):
-            raise WorkspaceError(f'Relación no válida: {relation_type!r} es one_to_many y el destino ya tiene un origen.', 422)
-        if cardinality == 'many_to_one' and any(_uses(r, 'source_id', canon) for r in same_type):
-            raise WorkspaceError(f'Relación no válida: {relation_type!r} es many_to_one y el origen ya tiene un destino.', 422)
+        for key, endpoint, suffix in self._CARDINALITY_LIMITS.get(cardinality, ()):
+            value = endpoints[endpoint]
+            if any(str(r['payload'].get(key) or '') in (value, value.rsplit(':', 1)[-1]) for r in same_type):
+                raise WorkspaceError(f'Relación no válida: {relation_type!r} es {cardinality} {suffix}', 422)
 
     def _create_relation_doc(self, edit, relation_type, existing):
         doc, canon, t_canon, t_name, revision = edit.doc, edit.canon, edit.t_canon, edit.t_name, edit.revision

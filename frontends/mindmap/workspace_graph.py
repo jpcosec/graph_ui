@@ -14,23 +14,12 @@ class GraphMixin:
         if not ident or '..' in ident or ident.startswith(('/', '\\')):
             raise WorkspaceError('Identificador inválido o con intento de escape.', 400)
 
-        from sldb.api.documents.document_serialization import doc_version
-
         doc = self._resolve_document(ident, markdown_only=False)
         canon_id = f"{doc.model_name}:{doc.name}"
         payload = getattr(doc, 'payload', {}) or {}
 
         # 1. Proyección Document (IR estructurado) desde la lectura única del documento autorizado
-        doc_proj = {'ok': True, 'ir': None, 'payload': payload, 'semantic_tags': getattr(doc, 'semantic_tags', []), 'error': None}
-        if doc.extract_error is not None:
-            doc_proj['ok'] = False
-            doc_proj['error'] = doc.extract_error
-        else:
-            try:
-                doc_proj['ir'] = self._build_ir(doc)
-            except Exception as exc:
-                doc_proj['ok'] = False
-                doc_proj['error'] = str(exc)
+        doc_proj = self._build_document_projection(doc, payload)
 
         # 2. Proyección Graph: load_edge_index sin reconstruir; store no preparado => ok false
         idx, idx_error = self._load_index()
@@ -43,24 +32,9 @@ class GraphMixin:
         anchors_proj = self._build_anchors_projection(canon_id, payload, doc)
 
         # 4. Contexto lateral
-        content_hash = None
-        content_hash_error = None
-        try:
-            content_hash = doc_version(doc)
-        except Exception as exc:
-            content_hash_error = str(exc)
-
+        content_hash, content_hash_error = self._content_hash(doc)
         file_revision = hashlib.sha256(doc.data).hexdigest() if doc.data is not None else ''
-
-        relations, edges_all = self._document_relations_state(canon_id, idx, idx_error)
-        if relations['ok']:
-            # Del índice, no del grafo: el grafo puede bloquearse por un stale a dos saltos
-            # que no toca las relaciones directas.
-            incoming = [e for e in edges_all if e['target'] == canon_id]
-            outgoing = [e for e in edges_all if e['source'] == canon_id]
-        else:
-            incoming = outgoing = None
-
+        incoming, outgoing, relations = self._direct_relations(canon_id, idx, idx_error)
         problems_report = self._check_problems_for_node(canon_id, idx, idx_error)
 
         context = {
@@ -110,6 +84,37 @@ class GraphMixin:
             },
             'context': context
         }
+
+    def _build_document_projection(self, doc: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        doc_proj = {'ok': True, 'ir': None, 'payload': payload, 'semantic_tags': getattr(doc, 'semantic_tags', []), 'error': None}
+        if doc.extract_error is not None:
+            doc_proj['ok'] = False
+            doc_proj['error'] = doc.extract_error
+        else:
+            try:
+                doc_proj['ir'] = self._build_ir(doc)
+            except Exception as exc:
+                doc_proj['ok'] = False
+                doc_proj['error'] = str(exc)
+        return doc_proj
+
+    @staticmethod
+    def _content_hash(doc: Any) -> tuple[Any, str | None]:
+        from sldb.api.documents.document_serialization import doc_version
+        try:
+            return doc_version(doc), None
+        except Exception as exc:
+            return None, str(exc)
+
+    def _direct_relations(self, canon_id: str, idx: Any, idx_error: str | None):
+        relations, edges_all = self._document_relations_state(canon_id, idx, idx_error)
+        if not relations['ok']:
+            return None, None, relations
+        # Del índice, no del grafo: el grafo puede bloquearse por un stale a dos saltos
+        # que no toca las relaciones directas.
+        incoming = [e for e in edges_all if e['target'] == canon_id]
+        outgoing = [e for e in edges_all if e['source'] == canon_id]
+        return incoming, outgoing, relations
 
     @staticmethod
     def _relations_state(idx: Any, idx_error: str | None) -> dict[str, Any]:

@@ -13,28 +13,10 @@ class OverviewMixin:
         path_to_node = {n['path']: n for n in nodes if n.get('path')}
 
         # Edge index stats & problems
-        total_edges = 0
-        problems: list[str] = []
-        if self.store_path and self.store_path.exists():
-            try:
-                from sldb.api.edges.edge_reading import load_edge_index
-                idx = load_edge_index(self.store_path, include_linked=False)
-                total_edges = len(getattr(idx, 'edges', []) or [])
-                problems = [str(p) for p in (getattr(idx, 'problems', []) or [])]
-            except Exception as exc:
-                problems = [f'Error leyendo edge index: {exc}']
+        total_edges, problems = self._edge_index_stats()
 
         # Desk board
-        board_data = {'tasks': [], 'errors': []}
-        if self.desk_routes:
-            try:
-                b = self.desk_routes.board()
-                board_data = {
-                    'tasks': b.get('tasks', []),
-                    'errors': b.get('errors', []),
-                }
-            except Exception as exc:
-                board_data = {'tasks': [], 'errors': [{'reference': 'Board.md', 'error': str(exc)}]}
+        board_data = self._board_data()
 
         # Live workers via deskops runtime workers
         workers_data = self._read_workers()
@@ -43,17 +25,7 @@ class OverviewMixin:
         runs_list = self._read_subagent_runs()
 
         # Git working tree changes & recent commits
-        git_map = self._git_status_map()
-        modified_entries = []
-        for rel_path, code in sorted(git_map.items()):
-            matched_node = path_to_node.get(rel_path)
-            modified_entries.append({
-                'path': rel_path,
-                'git_status': code,
-                'node_id': matched_node['id'] if matched_node else None,
-                'node_title': matched_node['title'] if matched_node else None,
-                'model_name': matched_node['model_name'] if matched_node else None,
-            })
+        modified_entries = self._modified_entries(path_to_node)
 
         history_commits = self._read_git_history()
 
@@ -81,6 +53,38 @@ class OverviewMixin:
             },
             'history': history_commits,
         }
+
+    def _edge_index_stats(self) -> tuple[int, list[str]]:
+        if not self.store_path or not self.store_path.exists():
+            return 0, []
+        try:
+            from sldb.api.edges.edge_reading import load_edge_index
+            idx = load_edge_index(self.store_path, include_linked=False)
+            return len(getattr(idx, 'edges', []) or []), [str(p) for p in (getattr(idx, 'problems', []) or [])]
+        except Exception as exc:
+            return 0, [f'Error leyendo edge index: {exc}']
+
+    def _board_data(self) -> dict[str, Any]:
+        if not self.desk_routes:
+            return {'tasks': [], 'errors': []}
+        try:
+            b = self.desk_routes.board()
+            return {'tasks': b.get('tasks', []), 'errors': b.get('errors', [])}
+        except Exception as exc:
+            return {'tasks': [], 'errors': [{'reference': 'Board.md', 'error': str(exc)}]}
+
+    def _modified_entries(self, path_to_node: dict[str, Any]) -> list[dict[str, Any]]:
+        entries = []
+        for rel_path, code in sorted(self._git_status_map().items()):
+            matched_node = path_to_node.get(rel_path)
+            entries.append({
+                'path': rel_path,
+                'git_status': code,
+                'node_id': matched_node['id'] if matched_node else None,
+                'node_title': matched_node['title'] if matched_node else None,
+                'model_name': matched_node['model_name'] if matched_node else None,
+            })
+        return entries
 
     def _read_workers(self) -> dict[str, Any]:
         binary = shutil.which('deskops')

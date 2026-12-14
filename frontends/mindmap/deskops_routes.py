@@ -149,35 +149,49 @@ class DeskRoutes:
 
     def board(self):
         from deskops import doc_access
-        from deskops.models import BoardDoc, TaskDoc
+        from deskops.models import BoardDoc
         ops = self.operations()
         board = doc_access.read_doc(self.root / 'desk/tasks/Board.md', BoardDoc)
         entries, errors = [], []
+        for ref in self._board_refs(doc_access, board):
+            try:
+                entries.append(self._board_entry(doc_access, ops, ref))
+            except Exception as exc:
+                errors.append({'reference': str(ref), 'error': str(exc)})
+        entries = self._drop_duplicate_board_entries(entries, errors)
+        return {'root': str(self.root), 'board': board, 'tasks': entries, 'errors': errors}
+
+    def _board_refs(self, doc_access, board):
         # Deskops ya no mantiene la lista en el BoardDoc: una tarea se enruta por
         # existir como archivo task-*.md bajo desk/tasks/ (board_task_refs conserva
         # el orden legacy de las supervivientes y descarta las referencias muertas).
-        refs = doc_access.board_task_refs(self.root) if hasattr(doc_access, 'board_task_refs') else (board.get('tasks') or [])
-        for ref in refs:
-            try:
-                path = (self.root / ref).resolve()
-                if not path.is_relative_to(self.root) or not path.is_relative_to((self.root / 'desk/tasks').resolve()) or path.suffix != '.md' or path.name == 'Board.md':
-                    raise ValueError('Referencia fuera del directorio de tareas.')
-                payload = doc_access.read_doc(path, TaskDoc)
-                ident = payload.get('id')
-                if not isinstance(ident, str) or not re.fullmatch(r'[\w-]+', ident):
-                    raise ValueError('Identidad de tarea inválida.')
-                # Use the same selector as Deskops, and prove it selects this exact route.
-                if doc_access.resolve_glob(ops.root, ops.desk_root / 'tasks', ident).resolve() != path:
-                    raise ValueError('Identidad ambigua o distinta de la referencia del Board.')
-                entries.append({'id': ident, 'path': str(path.relative_to(self.root)),
-                                **{key: payload.get(key, '') for key in ('title', 'status', 'current_node', 'goal')}})
-            except Exception as exc:
-                errors.append({'reference': str(ref), 'error': str(exc)})
+        return doc_access.board_task_refs(self.root) if hasattr(doc_access, 'board_task_refs') else (board.get('tasks') or [])
+
+    def _board_entry(self, doc_access, ops, ref):
+        from deskops.models import TaskDoc
+        tasks_root = (self.root / 'desk/tasks').resolve()
+        path = (self.root / ref).resolve()
+        outside = (not path.is_relative_to(self.root) or not path.is_relative_to(tasks_root)
+                   or path.suffix != '.md' or path.name == 'Board.md')
+        if outside:
+            raise ValueError('Referencia fuera del directorio de tareas.')
+        payload = doc_access.read_doc(path, TaskDoc)
+        ident = payload.get('id')
+        if not isinstance(ident, str) or not re.fullmatch(r'[\w-]+', ident):
+            raise ValueError('Identidad de tarea inválida.')
+        # Use the same selector as Deskops, and prove it selects this exact route.
+        if doc_access.resolve_glob(ops.root, ops.desk_root / 'tasks', ident).resolve() != path:
+            raise ValueError('Identidad ambigua o distinta de la referencia del Board.')
+        return {'id': ident, 'path': str(path.relative_to(self.root)),
+                **{key: payload.get(key, '') for key in ('title', 'status', 'current_node', 'goal')}}
+
+    @staticmethod
+    def _drop_duplicate_board_entries(entries, errors):
         duplicate = {entry['id'] for entry in entries if sum(e['id'] == entry['id'] for e in entries) > 1}
-        if duplicate:
-            errors.extend({'reference': entry['path'], 'error': 'Identidad repetida en el Board.'} for entry in entries if entry['id'] in duplicate)
-            entries = [entry for entry in entries if entry['id'] not in duplicate]
-        return {'root': str(self.root), 'board': board, 'tasks': entries, 'errors': errors}
+        if not duplicate:
+            return entries
+        errors.extend({'reference': entry['path'], 'error': 'Identidad repetida en el Board.'} for entry in entries if entry['id'] in duplicate)
+        return [entry for entry in entries if entry['id'] not in duplicate]
 
     def detail(self, ident):
         from deskops import doc_access, lifecycle

@@ -50,20 +50,28 @@ class MarksMixin:
 
     def _anchor_target(self, rel: str, body: dict[str, Any], name: str) -> Path:
         """Ruta del CodeAnchorDoc a escribir dentro del repo (nunca fuera ni protegida)."""
-        raw = body.get('anchor_path')
-        if not raw:
-            # Sin ruta explícita: si ya hay un CodeAnchorDoc con este nombre se
-            # regraba sobre su archivo (recuperado del índice, sin abrirlo);
-            # si no, se escribe en anchors/<name>.md.
-            try:
-                existing = next((e for e in self._indexed() if e['model'] == 'CodeAnchorDoc' and e['name'] == name), None)
-            except Exception:  # noqa: BLE001 - sin índice usable se usa la ruta por defecto
-                existing = None
-            raw = existing['path'] if existing else f'anchors/{name}.md'
+        raw = body.get('anchor_path') or self._default_anchor_raw(name)
         if not isinstance(raw, str) or not raw.strip() or '\x00' in raw:
             raise WorkspaceError('anchor_path inválido.', 400)
+        resolved = self._resolve_anchor_candidate(raw)
+        self._validate_anchor_target(resolved)
+        return resolved
+
+    def _default_anchor_raw(self, name: str):
+        # Sin ruta explícita: si ya hay un CodeAnchorDoc con este nombre se
+        # regraba sobre su archivo (recuperado del índice, sin abrirlo);
+        # si no, se escribe en anchors/<name>.md.
+        try:
+            existing = next((e for e in self._indexed() if e['model'] == 'CodeAnchorDoc' and e['name'] == name), None)
+        except Exception:  # noqa: BLE001 - sin índice usable se usa la ruta por defecto
+            existing = None
+        return existing['path'] if existing else f'anchors/{name}.md'
+
+    def _resolve_anchor_candidate(self, raw: str) -> Path:
         candidate = Path(raw)
-        resolved = candidate.resolve() if candidate.is_absolute() else (self.repo_root / candidate).resolve()
+        return candidate.resolve() if candidate.is_absolute() else (self.repo_root / candidate).resolve()
+
+    def _validate_anchor_target(self, resolved: Path) -> None:
         if not resolved.is_relative_to(self.repo_root):
             raise WorkspaceError('anchor_path fuera del repo.', 403, 'fuera_del_repo')
         if '.git' in resolved.relative_to(self.repo_root).parts:
@@ -73,7 +81,6 @@ class MarksMixin:
         ignored, reason = self._is_gitignored(resolved)
         if ignored:
             raise WorkspaceError(reason or 'anchor_path ignorado por git.', 403, 'protegido')
-        return resolved
 
     def workspace_mark_selection(self, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         """POST /api/workspace/mark {path, selection, claim, name?, anchor_path?, tags?}.

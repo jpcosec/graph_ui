@@ -115,30 +115,9 @@ class WorkspaceService(ProseMixin, ChangesMixin, OverviewMixin):
         )
 
         # 2. Enrich Code projection with additional structural file references (spec_path, target_identity, source_path, node path)
-        extra_refs = []
-        for field in ('spec_path', 'target_identity', 'source_path'):
-            val = payload.get(field)
-            if isinstance(val, str) and val.strip():
-                span = payload.get('source_span')
-                if field == 'source_path' and isinstance(span, str) and ':' in span:
-                    first_line = span.split(':', 1)[0].strip()
-                    if first_line.isdigit():
-                        extra_refs.append(f"{val.strip()}:{first_line}")
-                extra_refs.append(val.strip())
-
         node_path = node_info.get('path', '')
-        if isinstance(node_path, str) and node_path.strip():
-            extra_refs.append(node_path.strip())
-
-        if code_proj.get('ok') and isinstance(code_proj.get('files'), list):
-            existing_refs = {f.get('reference') for f in code_proj['files']}
-            for ref in extra_refs:
-                if ref not in existing_refs:
-                    inspected = self.workspace_routes._inspect_file_reference(ref)
-                    inspected['is_implicit_source'] = (ref == node_path)
-                    code_proj['files'].append(inspected)
-                    existing_refs.add(ref)
-            code_proj['total'] = len(code_proj['files'])
+        extra_refs = self._extra_code_refs(payload, node_path)
+        self._append_implicit_code_files(code_proj, extra_refs, node_path)
 
         # 3. Build Changes (Merkle / staleness / 1-2 hop impact) projection
         data['projections']['changes'] = self._build_changes_projection(
@@ -148,3 +127,32 @@ class WorkspaceService(ProseMixin, ChangesMixin, OverviewMixin):
             code_proj,
         )
         return data
+
+    @staticmethod
+    def _extra_code_refs(payload: dict[str, Any], node_path: Any) -> list[str]:
+        extra_refs = []
+        for field in ('spec_path', 'target_identity', 'source_path'):
+            val = payload.get(field)
+            if not isinstance(val, str) or not val.strip():
+                continue
+            span = payload.get('source_span')
+            if field == 'source_path' and isinstance(span, str) and ':' in span:
+                first_line = span.split(':', 1)[0].strip()
+                if first_line.isdigit():
+                    extra_refs.append(f"{val.strip()}:{first_line}")
+            extra_refs.append(val.strip())
+        if isinstance(node_path, str) and node_path.strip():
+            extra_refs.append(node_path.strip())
+        return extra_refs
+
+    def _append_implicit_code_files(self, code_proj: dict[str, Any], extra_refs: list[str], node_path: Any) -> None:
+        if not code_proj.get('ok') or not isinstance(code_proj.get('files'), list):
+            return
+        existing_refs = {f.get('reference') for f in code_proj['files']}
+        for ref in extra_refs:
+            if ref not in existing_refs:
+                inspected = self.workspace_routes._inspect_file_reference(ref)
+                inspected['is_implicit_source'] = (ref == node_path)
+                code_proj['files'].append(inspected)
+                existing_refs.add(ref)
+        code_proj['total'] = len(code_proj['files'])
