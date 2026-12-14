@@ -320,13 +320,6 @@ class CoreMixin:
         (el doc_version del documento cuyo payload muto el llamador, ya
         contrastado contra la revision del cliente); solo si sldb no puede
         dar la version se cae al payload vigente como guarda."""
-        # La guarda se lee DESPUES de abrir el store: al abrir, sldb barre los
-        # documentos cuyo archivo cambio fuera de su API y resincroniza el shard
-        # del indice. `doc_version` lee ese shard y `apply_batch` abre el store
-        # (y barre) antes de contrastar `expected_version`: si la version se
-        # calculara con el shard viejo, el lote siempre daria 409 al reaplicar
-        # sobre la version vigente (el aviso de conflicto nunca se iba).
-        self._open_store_for_guard()
         change: dict[str, Any] = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload}
         version = self._doc_version_of(doc)
         if version:
@@ -359,16 +352,6 @@ class CoreMixin:
             'expected': expected, 'actual': revision,
             'current': {'revision': revision, 'payload': payload},
         }
-
-    def _open_store_for_guard(self) -> None:
-        """Abre el store (barrido de stale del indice) antes de leer la version."""
-        from sldb.api import SLDBStoreError, open_store
-        try:
-            open_store(self.store_path)
-        except SLDBStoreError as exc:
-            if 'store not prepared' in str(exc):
-                raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
-            raise
 
     def _refresh_editor_store(self) -> None:
         """Re-sweep de la cache runtime del adapter (escrituras de otros procesos)."""
