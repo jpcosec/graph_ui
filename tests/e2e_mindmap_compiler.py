@@ -8,7 +8,6 @@ Flujo en navegador (Playwright, sin pasos manuales):
 5. Exportar captura /api/export y verifica que el JSON exportado contiene
    los documentos importados (round-trip UI → SLDB → export).
 """
-import importlib.util
 import json
 import os
 import shutil

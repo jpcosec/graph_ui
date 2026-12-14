@@ -61,9 +61,9 @@ def test_sibling_repos_come_from_git_main_branches_not_releases():
     """sldb, deskops and specir come from git; spec2viz is no longer a sibling (the Specs view
     resolves through sldb.api.notations)."""
     text = SUITE.read_text(encoding="utf-8")
-    lines = [l for l in text.splitlines() if l and not l.startswith("#")]
-    assert len(lines) == 3 and all("git+https://github.com/jpcosec/" in l for l in lines)
-    assert [l.split(" @ ")[0] for l in lines] == ["structuredLanguageDB", "deskops", "specir"]
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    assert len(lines) == 3 and all("git+https://github.com/jpcosec/" in line for line in lines)
+    assert [line.split(" @ ")[0] for line in lines] == ["structuredLanguageDB", "deskops", "specir"]
     assert "spec2viz" not in text
 
 

@@ -1,4 +1,3 @@
-import pytest
 from auditor import StructuralAuditor
 from provider import GraphProvider
 from contracts.graph_data import GraphData

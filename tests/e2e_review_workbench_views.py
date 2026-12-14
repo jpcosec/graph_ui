@@ -480,7 +480,7 @@ def test_a_view_with_a_notation_draws_glyph_styles_link_colours_and_the_legend(s
         assert legend["kinds"] == len(expected["notation"]["legend"]["kinds"])
         hot = next(g for g in legend["glyphs"] if g["glyph"] == "GlyphDoc:infra.hot")
         assert hot["fill"] == "#fff1c2" and hot["icon"] == "workflow"
-        assert next(l for l in legend["links"] if l["link"] == "LinkDoc:infra.reads")["color"] == "#0072b2"
+        assert next(link for link in legend["links"] if link["link"] == "LinkDoc:infra.reads")["color"] == "#0072b2"
         assert drawn["covers"] == 0, drawn["covers"]
         _no_foreign_frames(page)
         page.click(".react-flow__node-default >> nth=0")

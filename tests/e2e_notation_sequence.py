@@ -75,9 +75,9 @@ LEGEND_LINKS = r"""() => {
 
 def assert_legend_links_match(page, at_least):
     links = page.evaluate(LEGEND_LINKS)
-    compared = [l for l in links if l["real"]]
+    compared = [link for link in links if link["real"]]
     assert len(compared) >= at_least, links
-    assert all(l["sample"] == l["real"] for l in compared), [l for l in compared if l["sample"] != l["real"]]
+    assert all(link["sample"] == link["real"] for link in compared), [link for link in compared if link["sample"] != link["real"]]
     return compared
 
 
@@ -140,7 +140,7 @@ def test_legend_link_samples_draw_the_same_heads_and_dash_as_the_messages(store)
             browser = pw.chromium.launch()
             page = browser.new_page(viewport={"width": 1800, "height": 1200})
             _open(page, base)
-            compared = {l["link"].split(".")[-1]: l["sample"] for l in assert_legend_links_match(page, 3)}
+            compared = {link["link"].split(".")[-1]: link["sample"] for link in assert_legend_links_match(page, 3)}
             assert compared["sync"]["end"] == "url(#nv-filled-arrow)" and compared["async"]["end"] == "url(#nv-open-arrow)", compared
             assert compared["return"]["end"] == "url(#nv-open-arrow)" and compared["return"]["dash"] not in ("none", ""), compared
             assert compared["sync"]["dash"] in ("none", "") and compared["async"]["dash"] in ("none", ""), compared

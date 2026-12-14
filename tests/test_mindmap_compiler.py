@@ -2,13 +2,14 @@ import importlib.util
 import json
 from pathlib import Path
 
+from sldb.api import load_runtime_documents
+
 MODULE = Path(__file__).parents[1] / "frontends/mindmap/compiler.py"
 _spec = importlib.util.spec_from_file_location("mindmap_compiler", MODULE)
 compiler = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(compiler)
 compile_json = compiler.compile_json
 plan_source = compiler.plan_source
-from sldb.api import load_runtime_documents
 
 
 def test_compile_json_generates_models_and_documents(tmp_path):

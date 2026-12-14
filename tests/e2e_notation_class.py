@@ -218,7 +218,8 @@ def test_packages_nest_their_classes_with_a_readable_tab_and_their_kind_style(pa
     import yaml
     spec = yaml.safe_load((PACKAGES / "class.packages.yml").read_text(encoding="utf-8"))
     packages = spec["data"]["packages"]
-    doc = lambda name: f"SpecNodeDoc:{PACKAGES_SPEC}.{name}"
+    def doc(name):
+        return f"SpecNodeDoc:{PACKAGES_SPEC}.{name}"
     process, base = _serve(packages_store)
     try:
         with sync_playwright() as pw:

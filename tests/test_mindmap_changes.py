@@ -12,18 +12,9 @@ calcularlo (salvo la cache runtime y el wal de sqlite, que la lectura toca).
 import hashlib
 import json
 import subprocess
-import sys
 import threading
-from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
 
 import pytest
 

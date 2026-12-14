@@ -178,10 +178,10 @@ def test_partitions_are_uml_swimlanes(store):
             assert result["guards"] >= 4 and result["minGuardMargin"] >= 8, result
             lanes = page.evaluate(SWIMLANES)
             # Una columna por partición, en orden de aparición, lado a lado y de la misma altura.
-            assert [l["name"] for l in lanes["lanes"]] == ["Author", "Build server", "Reviewer"], lanes["lanes"]
+            assert [lane["name"] for lane in lanes["lanes"]] == ["Author", "Build server", "Reviewer"], lanes["lanes"]
             for a, b in zip(lanes["lanes"], lanes["lanes"][1:]):
                 assert a["right"] <= b["left"] + 1 and abs(a["top"] - b["top"]) < 1 and abs(a["bottom"] - b["bottom"]) < 1, (a, b)
-            column = {l["name"]: l for l in lanes["lanes"]}
+            column = {lane["name"]: lane for lane in lanes["lanes"]}
             steps = lanes["steps"]
             for step, partition in PARTITION.items():
                 box, lane = steps[step], column[partition]
@@ -202,7 +202,7 @@ def test_partitions_are_uml_swimlanes(store):
             separation = page.evaluate(SEPARATION)
             assert not separation["close"], separation["close"]
             assert not separation["heads"], separation["heads"]
-            assert separation["labels"] and all(l["margin"] >= 8 for l in separation["labels"]), separation["labels"]
+            assert separation["labels"] and all(label["margin"] >= 8 for label in separation["labels"]), separation["labels"]
             page.screenshot(path=str(store.parent / "lanes.png"))
             assert not errors, errors
             browser.close()

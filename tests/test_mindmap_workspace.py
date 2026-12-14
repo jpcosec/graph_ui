@@ -3,18 +3,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-
-# Asegurar que mindmap se importe desde este worktree y no del editable de master
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
 
 import pytest
 from deskops import doc_access

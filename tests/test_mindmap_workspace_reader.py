@@ -6,19 +6,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
+import textwrap
 import threading
+import time
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
-
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
 
 import pytest
 from deskops import doc_access
@@ -28,6 +24,7 @@ from deskops.models import TaskDoc
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from mindmap import serve
+from sldb.api import rebuild_edges
 from sldb.api.records.extract import extract_sections
 
 GUIDE_MD = (
@@ -207,7 +204,7 @@ def test_unmodeled_source_sections_match_written_text(env, server):
     assert data['identity']['id'] is None and data['identity']['path'] == 'guia.md'
     assert data['ir'] is None and data['fields'] == []
     lines = GUIDE_MD.splitlines()
-    heads = [(i + 1, len(l) - len(l.lstrip('#')), l.lstrip('#').strip()) for i, l in enumerate(lines) if l.startswith('#')]
+    heads = [(i + 1, len(line) - len(line.lstrip('#')), line.lstrip('#').strip()) for i, line in enumerate(lines) if line.startswith('#')]
     got = [(s['line_start'], s['level'], s['title']) for s in data['sections']]
     assert got == heads
     assert {s['level'] for s in data['sections']} == {1, 2}
@@ -293,7 +290,7 @@ def test_code_references_keep_field_and_position(env, server):
 # ---------------------------------------------------------------- enlaces
 
 def link_by_raw(data):
-    return {l['raw']: l for l in data['links']}
+    return {link['raw']: link for link in data['links']}
 
 
 def test_links_resolution_for_unmodeled_document(env, server):
@@ -327,10 +324,10 @@ def test_links_relative_first_then_root_and_model_targets(env, server):
     assert links['[[hermano.md]]']['open'] == {'path': 'notes/sub/hermano.md'}
     assert links['[[guia.md]]']['open'] == {'path': 'guia.md'}
     status, otro = get(server, src_path('notes/otro.md'))
-    l = link_by_raw(otro)[f'[[{task_b}]]']
-    assert l['status'] == 'ok' and l['open'] == {'id': f'TaskCodeDoc:{task_b}'}
+    link = link_by_raw(otro)[f'[[{task_b}]]']
+    assert link['status'] == 'ok' and link['open'] == {'id': f'TaskCodeDoc:{task_b}'}
     # seguir el enlace abre ese documento por la misma ruta de lectura
-    status, followed = get(server, src_id(l['open']['id']))
+    status, followed = get(server, src_id(link['open']['id']))
     assert status == 200 and followed['identity']['id'] == f'TaskCodeDoc:{task_b}'
 
 
@@ -418,11 +415,6 @@ def test_source_route_rejects_mutating_methods(env, server):
 # Correccion WS13.1: lectura sin mutacion, guardias previas, dueño de procedencia, anclas
 # =====================================================================================
 
-import socket
-import textwrap
-import time
-
-from sldb.api import rebuild_edges
 
 
 def tree_hashes(root: Path) -> dict[str, str]:
@@ -849,7 +841,7 @@ def test_source_of_a_document_whose_model_does_not_import_is_safe_with_cause(com
     assert 'ws132_bitacora' in src['ir_error'] and src['ir'] is None and src['descriptor'] is None
     expected = [(s.title, s.level, s.line_start, s.line_end) for s in extract_sections(src['text'])]
     assert [(s['title'], s['level'], s['line_start'], s['line_end']) for s in src['sections']] == expected
-    assert [l['raw'] for l in src['links']] == ['[[guia.md]]'] and src['links'][0]['status'] == 'ok'
+    assert [link['raw'] for link in src['links']] == ['[[guia.md]]'] and src['links'][0]['status'] == 'ok'
     # el documento sano de TaskDoc sigue entero en el mismo store
     status, ok = get(server, src_id(f'TaskDoc:{task_a}'))
     assert status == 200 and ok['degraded'] is False and ok['ir'] is not None

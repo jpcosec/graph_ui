@@ -5,26 +5,17 @@ falta aquí (el e2e vive en tests/e2e_mindmap_workspace.py).
 """
 import hashlib
 import json
-from pathlib import Path
 import subprocess
-import sys
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
 
 import pytest
 from deskops import doc_access
 from deskops.bootstrap import SLDBBootstrap
 from deskops.ops.desk_seed import seed_desk
 from deskops.lifecycle import write_lifecycle_graph
-from deskops.models import PillDoc, TaskCodeDoc, TaskDoc
+from deskops.models import PillDoc, TaskCodeDoc
 from deskops.operations import DeskopsOperations
 from mindmap import serve
 
@@ -262,7 +253,6 @@ def test_relation_doc_add_remove_and_validation(test_env, server):
         'revision': revision})
     assert status == 200, data
     assert data['relation_doc']
-    from sldb.api import RelationDoc
     rows = [r for r in _relation_doc_payloads(root)
             if r.get('relation_type') == choice['relation_type']
             and r.get('source_id') == f'TaskCodeDoc:{task_a}'

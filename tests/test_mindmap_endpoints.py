@@ -108,7 +108,7 @@ def test_validate_broken_contract_returns_422_without_traceback(compiled_env):
 # ------------------------------------------------------------------- plan
 
 def test_plan_against_compiled_store_reports_no_conflicts(compiled_env):
-    port, store = compiled_env["env"].port, compiled_env["store"]
+    port, _store = compiled_env["env"].port, compiled_env["store"]
     status, plan = _request(port, "/api/plan", {"source": SOURCE})
     assert status == 200
     # El store ya contiene exactamente el fixture: sin altas ni conflictos.
@@ -183,7 +183,7 @@ def test_compile_requires_plan_token_and_applies_with_it():
 
 def test_export_matches_fixture_and_round_trips(compiled_env):
     """Exportar, compilar en otra KB y reexportar conserva el estado completo."""
-    port, store = compiled_env["env"].port, compiled_env["store"]
+    port, _store = compiled_env["env"].port, compiled_env["store"]
     status, exported = _request(port, "/api/export", {})
     assert status == 200 and exported["version"] == 1
 

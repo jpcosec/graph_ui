@@ -14,19 +14,14 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
-
 import pytest
 
 import sldb.api as api
 from sldb.api.anchors import record_anchor, write_anchor
 from sldb.code.runtime import available
 from mindmap import serve
+
+_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
 
 pytestmark = pytest.mark.skipif(not available(), reason="tree-sitter runtime not installed (extra [code])")
 

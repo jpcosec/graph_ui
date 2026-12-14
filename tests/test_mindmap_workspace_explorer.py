@@ -15,13 +15,6 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
-
 import pytest
 from deskops.bootstrap import SLDBBootstrap
 from deskops.lifecycle import write_lifecycle_graph
@@ -29,6 +22,8 @@ from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from mindmap import serve
 from sldb.api.records.extract import extract_sections
+
+_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
 
 BAD_MODEL_SRC = '''from __future__ import annotations
 from pydantic import Field

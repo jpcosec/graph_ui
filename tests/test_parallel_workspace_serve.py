@@ -1,15 +1,9 @@
 """Tests reales para el servidor paralelo frontends/workspace/serve.py."""
 import json
-from pathlib import Path
 import subprocess
-import sys
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
 
 import pytest
 from deskops.bootstrap import SLDBBootstrap

@@ -9,7 +9,6 @@
   notation-layout.mjs y la de la vista la del canvas, el pad y la escala del lienzo se cancelan).
 - El botón «Exportar HTML» de la barra descarga el mismo HTML generado en el cliente.
 """
-import json
 import re
 import shutil
 import subprocess

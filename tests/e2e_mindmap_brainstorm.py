@@ -103,7 +103,7 @@ def test_brainstorm_capture_and_conversion():
             page.reload()
             try:
                 page.wait_for_selector(".idea-node", timeout=5000)
-            except Exception as exc:
+            except Exception:
                 mode_now = page.evaluate("localStorage.getItem('kb-editor-route')")
                 draft_now = page.evaluate("(JSON.parse(localStorage.getItem('kb-brainstorm-draft-v1')||'{}').ideas||[]).length")
                 html_state = page.evaluate("document.querySelector('.kb-shell')?.className||'no-shell'")
