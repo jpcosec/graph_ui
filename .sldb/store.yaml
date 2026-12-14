@@ -472,6 +472,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-las-e2e-de-conflicto-de-edicion-y-de-alta-de-atomdoc-pasan-en-master.md
+  - desk/tasks/task-las-pruebas-de-graph-ui-quedan-sin-avisos-de-ruff.md
 graph_backend: networkx
 policy: {}
 tag_models:
