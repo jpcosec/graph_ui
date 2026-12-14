@@ -473,7 +473,6 @@ include:
   paths:
   - desk/tasks/task-las-funciones-js-de-graph-ui-fuera-de-la-notacion-y-del-workspace-no-superan-ccn-15.md
   - desk/tasks/task-las-funciones-python-de-graph-ui-no-superan-ccn-15.md
-  - desk/tasks/task-la-vista-de-nodo-del-workspace-y-el-dialogo-de-documentos-no-superan-ccn-15.md
 graph_backend: networkx
 policy: {}
 tag_models:
