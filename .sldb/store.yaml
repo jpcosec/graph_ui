@@ -469,9 +469,6 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-workspace-routes-py-y-serve-py-de-graph-ui-se-parten-en-modulos-y-frontends-queda-sin-avisos-de-dise.md
 graph_backend: networkx
 policy: {}
 tag_models:
