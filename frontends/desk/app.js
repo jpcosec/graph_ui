@@ -98,6 +98,40 @@ function inline(text) {
 }
 
 // Block markdown-lite for TaskDoc sections and note bodies: paragraphs, lists, fences, headings.
+const PROSE_LIST_RE = /^\s*([-*]|\d+\.)\s+/;
+const PROSE_ORDERED_RE = /^\s*\d+\.\s+/;
+const PROSE_HEADING_RE = /^#{1,6}\s/;
+function isFenceLine(line) {
+  return line.trim().startsWith('```');
+}
+function collectFence(lines, start) {
+  const body = [];
+  let i = start + 1;
+  while (i < lines.length && !isFenceLine(lines[i])) { body.push(lines[i]); i += 1; }
+  return { block: h('pre', { class: 'code-block' }, h('code', {}, body.join('\n'))), next: i + 1 };
+}
+function collectList(lines, start) {
+  const ordered = PROSE_ORDERED_RE.test(lines[start]);
+  const items = [];
+  let i = start;
+  while (i < lines.length && PROSE_LIST_RE.test(lines[i])) {
+    items.push(h('li', {}, inline(lines[i].replace(PROSE_LIST_RE, ''))));
+    i += 1;
+  }
+  return { block: h(ordered ? 'ol' : 'ul', {}, items), next: i };
+}
+function isParaLine(line) {
+  return !!line.trim() && !PROSE_LIST_RE.test(line) && !isFenceLine(line) && !PROSE_HEADING_RE.test(line);
+}
+function collectPara(lines, start) {
+  const para = [];
+  let i = start;
+  while (i < lines.length && isParaLine(lines[i])) {
+    para.push(lines[i].trim());
+    i += 1;
+  }
+  return { block: h('p', {}, inline(para.join(' '))), next: i };
+}
 function prose(text, cls) {
   const blocks = [];
   const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
@@ -105,35 +139,21 @@ function prose(text, cls) {
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i += 1; continue; }
-    if (line.trim().startsWith('```')) {
-      const body = [];
-      i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) { body.push(lines[i]); i += 1; }
-      i += 1;
-      blocks.push(h('pre', { class: 'code-block' }, h('code', {}, body.join('\n'))));
-      continue;
+    if (isFenceLine(line)) {
+      const { block, next } = collectFence(lines, i);
+      blocks.push(block); i = next; continue;
     }
-    if (/^#{1,6}\s/.test(line)) {
+    if (PROSE_HEADING_RE.test(line)) {
       blocks.push(h('h4', { class: 'prose-heading' }, inline(line.replace(/^#{1,6}\s+/, ''))));
       i += 1;
       continue;
     }
-    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
-      const ordered = /^\s*\d+\.\s+/.test(line);
-      const items = [];
-      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
-        items.push(h('li', {}, inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ''))));
-        i += 1;
-      }
-      blocks.push(h(ordered ? 'ol' : 'ul', {}, items));
-      continue;
+    if (PROSE_LIST_RE.test(line)) {
+      const { block, next } = collectList(lines, i);
+      blocks.push(block); i = next; continue;
     }
-    const para = [];
-    while (i < lines.length && lines[i].trim() && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !lines[i].trim().startsWith('```') && !/^#{1,6}\s/.test(lines[i])) {
-      para.push(lines[i].trim());
-      i += 1;
-    }
-    blocks.push(h('p', {}, inline(para.join(' '))));
+    const { block, next } = collectPara(lines, i);
+    blocks.push(block); i = next;
   }
   return h('div', { class: `prose ${cls || ''}` }, blocks);
 }

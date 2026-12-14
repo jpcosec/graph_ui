@@ -161,6 +161,42 @@ function renderDisabledActions() {
     h('small', {}, why))));
 }
 
+function inspectorGoal(task) {
+  return [
+    task.goal ? h('p', { class: `insp-goal${state.goalOpen ? '' : ' is-clamped'}`, 'data-testid': 'inspector-goal' }, task.goal) : null,
+    task.goal && task.goal.length > 320 ? h('button', { type: 'button', class: 'link-btn', 'aria-expanded': state.goalOpen ? 'true' : 'false',
+      onclick: () => { state.goalOpen = !state.goalOpen; render(); } }, state.goalOpen ? 'Ver menos' : 'Ver objetivo completo') : null,
+  ];
+}
+function inspectorNext(view) {
+  return view.next ? section('Qué sigue', view.next.ritual,
+    h('div', { class: 'box' },
+      h('ul', {}, view.next.next_actions.map((item) => h('li', {}, item))),
+      view.next.advance_when.length ? h('p', {}, 'Avanza cuando: ', view.next.advance_when.join(' ')) : null)) : null;
+}
+function inspectorPills(task) {
+  return section('Pills', 'contexto transitorio',
+    task.pills.filter((pill) => pill.source === 'task').map(renderPill),
+    task.pills.some((pill) => pill.source === 'board') ? h('details', { class: 'box board-pills' },
+      h('summary', {}, `${task.pills.filter((pill) => pill.source === 'board').length} pills del Board`),
+      task.pills.filter((pill) => pill.source === 'board').map(renderPill)) : null,
+    task.pills.length ? null : h('p', { class: 'empty-note' }, 'Sin pills enlazadas.'));
+}
+function inspectorAtoms(task) {
+  return section('Atoms', 'conocimiento durable',
+    task.atoms.length ? task.atoms.map((atom) => h('div', { class: 'box', 'data-testid': 'inspector-atom' },
+      h('div', { class: 'box-row' }, h('strong', {}, svg('lock', 'lock'), h('code', {}, atom.id)), atom.question ? h('small', { class: 'muted' }, atom.question) : null),
+      h('p', {}, atom.title),
+      atom.answer ? h('p', { class: 'insp-goal' }, atom.answer) : null))
+      : h('p', { class: 'empty-note' }, 'Sin atoms enlazados.'));
+}
+function inspectorActions(task, view) {
+  return h('div', { class: 'actions' },
+    advanceButton(view),
+    advanceBlockReason(task) ? h('small', { class: 'muted' }, advanceBlockReason(task)) : null,
+    actionStatus(task.id),
+    renderDisabledActions());
+}
 function renderInspector() {
   const closeBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Cerrar panel', onclick: () => select(null) }, '✕');
   if (state.taskError) {
@@ -180,34 +216,15 @@ function renderInspector() {
         h('span', { class: 'insp-stage' }, `${task.status || 'sin status'} · ${task.current_node}${view.next ? ` · ${view.next.phase}` : ''}`)),
       closeBtn),
     h('h2', { class: 'insp-title' }, task.title),
-    task.goal ? h('p', { class: `insp-goal${state.goalOpen ? '' : ' is-clamped'}`, 'data-testid': 'inspector-goal' }, task.goal) : null,
-    task.goal && task.goal.length > 320 ? h('button', { type: 'button', class: 'link-btn', 'aria-expanded': state.goalOpen ? 'true' : 'false',
-      onclick: () => { state.goalOpen = !state.goalOpen; render(); } }, state.goalOpen ? 'Ver menos' : 'Ver objetivo completo') : null,
+    inspectorGoal(task),
     h('a', { class: 'open-doc', href: screenHref('task', { id: task.id }), 'data-testid': 'open-task' }, 'Abrir documento de la tarea →'),
     referenceNotice(view.errors, 'esta tarea'),
     section('Gates', `${task.gates_holding}/${task.gates_total} se cumplen`, renderGateBoxes(task)),
     task.closeout ? section('Evidencia de cierre', `declarada ${task.closeout.declared.length} · encontrada ${task.closeout.found.length}`, renderEvidence(task.closeout)) : null,
-    view.next ? section('Qué sigue', view.next.ritual,
-      h('div', { class: 'box' },
-        h('ul', {}, view.next.next_actions.map((item) => h('li', {}, item))),
-        view.next.advance_when.length ? h('p', {}, 'Avanza cuando: ', view.next.advance_when.join(' ')) : null)) : null,
-    section('Pills', 'contexto transitorio',
-      task.pills.filter((pill) => pill.source === 'task').map(renderPill),
-      task.pills.some((pill) => pill.source === 'board') ? h('details', { class: 'box board-pills' },
-        h('summary', {}, `${task.pills.filter((pill) => pill.source === 'board').length} pills del Board`),
-        task.pills.filter((pill) => pill.source === 'board').map(renderPill)) : null,
-      task.pills.length ? null : h('p', { class: 'empty-note' }, 'Sin pills enlazadas.')),
-    section('Atoms', 'conocimiento durable',
-      task.atoms.length ? task.atoms.map((atom) => h('div', { class: 'box', 'data-testid': 'inspector-atom' },
-        h('div', { class: 'box-row' }, h('strong', {}, svg('lock', 'lock'), h('code', {}, atom.id)), atom.question ? h('small', { class: 'muted' }, atom.question) : null),
-        h('p', {}, atom.title),
-        atom.answer ? h('p', { class: 'insp-goal' }, atom.answer) : null))
-        : h('p', { class: 'empty-note' }, 'Sin atoms enlazados.')),
-    h('div', { class: 'actions' },
-      advanceButton(view),
-      advanceBlockReason(task) ? h('small', { class: 'muted' }, advanceBlockReason(task)) : null,
-      actionStatus(task.id),
-      renderDisabledActions()),
+    inspectorNext(view),
+    inspectorPills(task),
+    inspectorAtoms(task),
+    inspectorActions(task, view),
     h('div', { class: 'insp-foot' },
       h('span', { title: view.revision }, `rev ${view.revision.slice(0, 12)}`),
       h('a', { href: inspectHref(task.id), target: '_blank', rel: 'noopener' }, 'Inspeccionar ↗')));

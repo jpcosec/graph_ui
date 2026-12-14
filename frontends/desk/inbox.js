@@ -55,6 +55,58 @@ function confirmInbox(action, note) {
   });
 }
 
+function inboxFiltersBar(inbox, filter) {
+  return h('div', { class: 'filters', role: 'group', 'aria-label': 'Filtrar notas' }, INBOX_FILTERS.map(([key, label, test]) =>
+    h('a', { class: 'filter', href: screenHref('inbox', { filter: key }), 'aria-current': key === filter[0] ? 'true' : null },
+      label, h('span', { class: 'num' }, inbox.notes.filter(test).length))));
+}
+function inboxNoteCard(note, selected, filter) {
+  return h('button', {
+    type: 'button', class: 'list-card', 'aria-pressed': selected && note.id === selected.id ? 'true' : 'false', 'data-note-id': note.id,
+    onclick: () => { state.inboxSelected = note.id; location.hash = `#/inbox?${new URLSearchParams({ filter: filter[0], id: note.id })}`; },
+  },
+    h('div', { class: 'list-card-top' },
+      h('span', { class: 'route-chip' }, `${note.sender || '¿?'} → ${note.target || '¿?'}`),
+      h('span', { class: 'list-date' }, noteDate(note))),
+    h('h3', { class: 'card-title' }, note.title),
+    firstLine(note.body) ? h('p', { class: 'list-excerpt' }, firstLine(note.body)) : null,
+    h('div', { class: 'list-card-foot' },
+      h('span', { class: `badge ${note.acknowledged ? '' : 'badge-open'}` }, note.acknowledged ? 'reconocida' : 'sin reconocer'),
+      h('span', { class: 'muted mono' }, note.kind)));
+}
+function inboxList(notes, selected, filter) {
+  return notes.length ? h('div', { class: 'split-list', 'data-testid': 'inbox-list' }, notes.map((note) => inboxNoteCard(note, selected, filter)))
+    : h('p', { class: 'empty-note' }, 'No hay notas con este filtro.');
+}
+function ackReasonOf(selected) {
+  return selected.acknowledged
+    ? `Ya reconocida${selected.acknowledged_by ? ` por ${selected.acknowledged_by}` : ''}${selected.acknowledged_at ? ` el ${selected.acknowledged_at}` : ''}.`
+    : null;
+}
+function inboxPanel(selected) {
+  if (!selected) return null;
+  const ackReason = ackReasonOf(selected);
+  return h('aside', { class: 'split-panel', 'data-testid': 'inbox-panel' },
+    h('div', { class: 'panel-head' },
+      h('span', { class: 'route-chip' }, `${selected.sender || '¿?'} → ${selected.target || '¿?'}`),
+      h('span', { class: 'badge' }, selected.kind)),
+    h('h2', { class: 'insp-title' }, selected.title),
+    h('dl', { class: 'kv kv-wide' },
+      h('dt', {}, 'fecha'), h('dd', { class: 'mono' }, noteDate(selected)),
+      h('dt', {}, 'estado'), h('dd', { 'data-testid': 'note-status' }, selected.status || '—'),
+      h('dt', {}, 'archivo'), h('dd', { class: 'mono' }, selected.path)),
+    selected.body ? prose(selected.body, 'doc-prose note-body') : h('p', { class: 'empty-note' }, 'La nota no tiene cuerpo.'),
+    h('div', { class: 'actions panel-actions' },
+      h('div', { class: 'action-row' },
+        h('button', { type: 'button', class: 'btn btn-primary', id: 'promote-note', onclick: () => confirmInbox('promote', selected) }, 'Pasar al drawer'),
+        h('button', { type: 'button', class: 'btn', id: 'ack-note', disabled: ackReason ? true : null, title: ackReason, onclick: () => confirmInbox('ack', selected) }, 'Reconocer')),
+      ackReason ? h('small', { class: 'muted' }, ackReason) : null,
+      inboxStatus(selected.id)));
+}
+function orphanInboxStatus() {
+  return state.inboxAction && state.inboxAction.note === null
+    ? h('p', { class: `action-status is-${state.inboxAction.kind}`, role: 'status', 'data-testid': 'inbox-status' }, state.inboxAction.message) : null;
+}
 function renderInbox() {
   const inbox = state.views.inbox;
   const head = pageHead('Inbox', 'Mensajes entre desks en desk/inbox: quién los envía, a quién, y si ya se reconocieron.');
@@ -64,47 +116,10 @@ function renderInbox() {
   const notes = inbox.notes.filter(filter[2]);
   const wanted = params.get('id') || state.inboxSelected;
   const selected = inbox.notes.find((note) => note.id === wanted) || notes[0] || null;
-  const filters = h('div', { class: 'filters', role: 'group', 'aria-label': 'Filtrar notas' }, INBOX_FILTERS.map(([key, label, test]) =>
-    h('a', { class: 'filter', href: screenHref('inbox', { filter: key }), 'aria-current': key === filter[0] ? 'true' : null },
-      label, h('span', { class: 'num' }, inbox.notes.filter(test).length))));
-  const list = notes.length ? h('div', { class: 'split-list', 'data-testid': 'inbox-list' }, notes.map((note) =>
-    h('button', {
-      type: 'button', class: 'list-card', 'aria-pressed': selected && note.id === selected.id ? 'true' : 'false', 'data-note-id': note.id,
-      onclick: () => { state.inboxSelected = note.id; location.hash = `#/inbox?${new URLSearchParams({ filter: filter[0], id: note.id })}`; },
-    },
-      h('div', { class: 'list-card-top' },
-        h('span', { class: 'route-chip' }, `${note.sender || '¿?'} → ${note.target || '¿?'}`),
-        h('span', { class: 'list-date' }, noteDate(note))),
-      h('h3', { class: 'card-title' }, note.title),
-      firstLine(note.body) ? h('p', { class: 'list-excerpt' }, firstLine(note.body)) : null,
-      h('div', { class: 'list-card-foot' },
-        h('span', { class: `badge ${note.acknowledged ? '' : 'badge-open'}` }, note.acknowledged ? 'reconocida' : 'sin reconocer'),
-        h('span', { class: 'muted mono' }, note.kind)))))
-    : h('p', { class: 'empty-note' }, 'No hay notas con este filtro.');
-  let panel = null;
-  if (selected) {
-    const ackReason = selected.acknowledged
-      ? `Ya reconocida${selected.acknowledged_by ? ` por ${selected.acknowledged_by}` : ''}${selected.acknowledged_at ? ` el ${selected.acknowledged_at}` : ''}.`
-      : null;
-    panel = h('aside', { class: 'split-panel', 'data-testid': 'inbox-panel' },
-      h('div', { class: 'panel-head' },
-        h('span', { class: 'route-chip' }, `${selected.sender || '¿?'} → ${selected.target || '¿?'}`),
-        h('span', { class: 'badge' }, selected.kind)),
-      h('h2', { class: 'insp-title' }, selected.title),
-      h('dl', { class: 'kv kv-wide' },
-        h('dt', {}, 'fecha'), h('dd', { class: 'mono' }, noteDate(selected)),
-        h('dt', {}, 'estado'), h('dd', { 'data-testid': 'note-status' }, selected.status || '—'),
-        h('dt', {}, 'archivo'), h('dd', { class: 'mono' }, selected.path)),
-      selected.body ? prose(selected.body, 'doc-prose note-body') : h('p', { class: 'empty-note' }, 'La nota no tiene cuerpo.'),
-      h('div', { class: 'actions panel-actions' },
-        h('div', { class: 'action-row' },
-          h('button', { type: 'button', class: 'btn btn-primary', id: 'promote-note', onclick: () => confirmInbox('promote', selected) }, 'Pasar al drawer'),
-          h('button', { type: 'button', class: 'btn', id: 'ack-note', disabled: ackReason ? true : null, title: ackReason, onclick: () => confirmInbox('ack', selected) }, 'Reconocer')),
-        ackReason ? h('small', { class: 'muted' }, ackReason) : null,
-        inboxStatus(selected.id)));
-  }
-  const orphanStatus = state.inboxAction && state.inboxAction.note === null
-    ? h('p', { class: `action-status is-${state.inboxAction.kind}`, role: 'status', 'data-testid': 'inbox-status' }, state.inboxAction.message) : null;
+  const filters = inboxFiltersBar(inbox, filter);
+  const list = inboxList(notes, selected, filter);
+  const panel = inboxPanel(selected);
+  const orphanStatus = orphanInboxStatus();
   return [head,
     h('div', { class: 'metrics metrics-3' },
       metric('Notas', inbox.count, 'metric-inbox-count'),
