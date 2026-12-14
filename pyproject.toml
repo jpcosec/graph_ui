@@ -44,10 +44,6 @@ mindmap = [
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
 
-# pendiente tras e8-90: estos dos e2e los está cambiando otro ember; no tocarlos aquí.
-[tool.ruff.lint.per-file-ignores]
-"tests/e2e_mindmap_workspace.py" = ["E402", "E741", "F841"]
-"tests/e2e_mindmap_document_dialog.py" = ["E402", "E741", "F841"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "frontends"]

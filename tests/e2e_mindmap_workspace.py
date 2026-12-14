@@ -5,14 +5,7 @@ import re
 import subprocess
 import sys
 import threading
-
-# Asegurar precedencia de este worktree sobre cualquier paquete editable instalado
-_frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
-if _frontends_dir not in sys.path:
-    sys.path.insert(0, _frontends_dir)
-for _mod in list(sys.modules):
-    if _mod == 'mindmap' or _mod.startswith('mindmap.'):
-        del sys.modules[_mod]
+import hashlib
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -301,7 +294,6 @@ def test_reader_unmodeled_render_source_links_and_instance(reader_e2e_server):
         expect(page.locator('.workspace-src-line.is-focused')).to_have_count(4)
 
         # alternar Graph y Code: misma URL (path), misma revision, un solo lector, foco intacto
-        before_url = page.url
         for tab, test_id in (('Grafo Local', 'no-graph'), ('Código', 'no-code')):
             page.get_by_role('button', name=tab, exact=True).click()
             expect(page.locator(f'[data-testid="{test_id}"]')).to_contain_text('Sin grafo ni referencias')
@@ -355,7 +347,6 @@ def test_reader_modeled_focus_survives_tab_toggles_and_code_range(reader_e2e_ser
         reader = page.locator('[data-testid="document-reader"]')
         expect(reader).to_be_visible()
         revision = reader.get_attribute('data-revision')
-        start_url = page.url
         id_param = re.compile(rf"id=TaskCodeDoc(%3A|:){re.escape(source_id)}")
         assert id_param.search(page.url)
         # render y fuente del mismo origen
@@ -465,8 +456,6 @@ def test_reader_follows_model_link_from_reference_and_tracked_path(reader_e2e_se
 # ---------------------------------------------------------------------------
 # Correccion WS13.1: estado ligado a la identidad, respuestas atrasadas, foco con dueño, anclas
 # ---------------------------------------------------------------------------
-
-import hashlib
 
 
 class HeldResponses:
@@ -1281,7 +1270,7 @@ def test_explorer_long_paths_differing_only_at_the_end_are_fully_readable_and_op
             # y el ultimo tramo (lo unico que distingue las rutas) cae dentro del explorador, sin recortar
             rects = path_el.evaluate('''(e) => { const r = document.createRange(); r.selectNodeContents(e);
                 return Array.from(r.getClientRects()).map(x => [x.left, x.right]); }''')
-            assert rects and all(l >= abox['x'] - 0.5 and r_ <= abox['x'] + abox['width'] + 0.5 for l, r_ in rects), (rects, abox)
+            assert rects and all(left >= abox['x'] - 0.5 and r_ <= abox['x'] + abox['width'] + 0.5 for left, r_ in rects), (rects, abox)
         _screenshot(page, "correccion-rutas-largas.png")
         for rel, tail in rels.items():
             page.locator(f'[data-testid="explorer-unmodeled"][data-path="{rel}"]').click()
