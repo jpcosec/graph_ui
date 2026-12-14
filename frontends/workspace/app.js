@@ -38,6 +38,27 @@ async function fetchJson(url) {
   return data;
 }
 
+const CODE_PATH_PREFIXES = ['frontends/', 'tests/', 'desk/', 'docs/', 'src/'];
+const CODE_PATH_SUFFIXES = ['.py', '.js', '.mjs', '.md', '.yml', '.yaml'];
+function isCodePathToken(token) {
+  return token.includes('/') && (CODE_PATH_PREFIXES.some((prefix) => token.startsWith(prefix)) || CODE_PATH_SUFFIXES.some((suffix) => token.endsWith(suffix)));
+}
+function _richTokenHtml(token, tick, match) {
+  if (state.nodeById.has(token)) {
+    return `<span class="mention" data-jump-node="${esc(token)}">@${esc(token)}</span>`;
+  }
+  if (state.nodeByName.has(token)) {
+    const target = state.nodeByName.get(token);
+    return `<span class="mention" data-jump-node="${esc(target.id)}">@${esc(token)}</span>`;
+  }
+  if (isCodePathToken(token)) {
+    return `<span class="code-chip" data-jump-code="${esc(token)}">${esc(token)}</span>`;
+  }
+  if (tick) {
+    return `<code class="code-chip">${esc(tick)}</code>`;
+  }
+  return match;
+}
 function formatRichProse(text) {
   if (!text) return '<span style="color:var(--muted)">Sin contenido textual en esta sección.</span>';
   const safe = esc(text);
@@ -47,33 +68,7 @@ function formatRichProse(text) {
     (match, tick, canon, slug, fpath) => {
       const token = tick || canon || slug || fpath;
       if (!token) return match;
-      if (state.nodeById.has(token)) {
-        return `<span class="mention" data-jump-node="${esc(token)}">@${esc(token)}</span>`;
-      }
-      if (state.nodeByName.has(token)) {
-        const target = state.nodeByName.get(token);
-        return `<span class="mention" data-jump-node="${esc(target.id)}">@${esc(token)}</span>`;
-      }
-      if (
-        token.includes('/') &&
-        (token.startsWith('frontends/') ||
-          token.startsWith('tests/') ||
-          token.startsWith('desk/') ||
-          token.startsWith('docs/') ||
-          token.startsWith('src/') ||
-          token.endsWith('.py') ||
-          token.endsWith('.js') ||
-          token.endsWith('.mjs') ||
-          token.endsWith('.md') ||
-          token.endsWith('.yml') ||
-          token.endsWith('.yaml'))
-      ) {
-        return `<span class="code-chip" data-jump-code="${esc(token)}">${esc(token)}</span>`;
-      }
-      if (tick) {
-        return `<code class="code-chip">${esc(tick)}</code>`;
-      }
-      return match;
+      return _richTokenHtml(token, tick, match);
     }
   );
 }
@@ -301,6 +296,43 @@ function renderContextSidebar() {
   `;
 }
 
+function _docMetaParts(payload, node) {
+  return [
+    payload.status ? `status: ${payload.status}` : null,
+    payload.current_node ? `stage: ${payload.current_node}` : null,
+    node.path ? `path: ${node.path}` : null,
+    node.content_hash ? `hash: ${shortHash(node.content_hash)}` : null,
+  ].filter(Boolean);
+}
+function _docSectionHtml(sec) {
+  return `
+        <div class="doc-section">
+          <div class="doc-section-header">
+            <span class="doc-section-title">${esc(sec.title)}</span>
+            ${sec.span ? `<span class="doc-section-span">L${sec.span[0]}–L${sec.span[1]}</span>` : ''}
+          </div>
+          <div class="doc-prose">${formatRichProse(sec.body)}</div>
+        </div>`;
+}
+function _docSectionsHtml(sections) {
+  if (!sections.length) {
+    return `<div class="doc-section"><div class="doc-prose" style="color:var(--muted);">Este nodo no contiene prosa adicional en disco.</div></div>`;
+  }
+  return sections.map(_docSectionHtml).join('');
+}
+function _irTreeHtml(items) {
+  return items
+    .map(
+      (it) => `
+      <div style="margin-left:12px; padding:4px 0; font-family:var(--mono); font-size:11.5px;">
+        <span style="color:var(--accent);">${esc(it.kind || 'section')}</span>
+        <strong>${esc(it.title || it.name)}</strong>
+        ${it.span ? `<span style="color:var(--muted);"> (L${it.span.line_start}–L${it.span.line_end})</span>` : ''}
+        ${it.children && it.children.length ? _irTreeHtml(it.children) : ''}
+      </div>`
+    )
+    .join('');
+}
 function renderDocumentProjection(d) {
   const node = d.node || {};
   const docProj = d.projections?.document || {};
@@ -309,41 +341,9 @@ function renderDocumentProjection(d) {
   const irStructure = docProj.ir?.structure || [];
 
   const title = payload.title || payload.name || node.name || node.id;
-  const metaParts = [
-    payload.status ? `status: ${payload.status}` : null,
-    payload.current_node ? `stage: ${payload.current_node}` : null,
-    node.path ? `path: ${node.path}` : null,
-    node.content_hash ? `hash: ${shortHash(node.content_hash)}` : null,
-  ].filter(Boolean);
+  const metaParts = _docMetaParts(payload, node);
 
-  const sectionsHtml = sections.length
-    ? sections
-        .map(
-          (sec) => `
-        <div class="doc-section">
-          <div class="doc-section-header">
-            <span class="doc-section-title">${esc(sec.title)}</span>
-            ${sec.span ? `<span class="doc-section-span">L${sec.span[0]}–L${sec.span[1]}</span>` : ''}
-          </div>
-          <div class="doc-prose">${formatRichProse(sec.body)}</div>
-        </div>`
-        )
-        .join('')
-    : `<div class="doc-section"><div class="doc-prose" style="color:var(--muted);">Este nodo no contiene prosa adicional en disco.</div></div>`;
-
-  const renderIrTree = (items) =>
-    items
-      .map(
-        (it) => `
-      <div style="margin-left:12px; padding:4px 0; font-family:var(--mono); font-size:11.5px;">
-        <span style="color:var(--accent);">${esc(it.kind || 'section')}</span>
-        <strong>${esc(it.title || it.name)}</strong>
-        ${it.span ? `<span style="color:var(--muted);"> (L${it.span.line_start}–L${it.span.line_end})</span>` : ''}
-        ${it.children && it.children.length ? renderIrTree(it.children) : ''}
-      </div>`
-      )
-      .join('');
-
+  const sectionsHtml = _docSectionsHtml(sections);
   return `
     <div class="doc-card">
       <div class="eyebrow">${esc(node.model_name)} · ${esc(node.id)}</div>
@@ -357,7 +357,7 @@ function renderDocumentProjection(d) {
         irStructure.length
           ? `<details class="ir-details">
               <summary>Inspeccionar estructura formal SLDB IR (${irStructure.length} raíces)</summary>
-              <div style="margin-top:8px;">${renderIrTree(irStructure)}</div>
+              <div style="margin-top:8px;">${_irTreeHtml(irStructure)}</div>
             </details>`
           : ''
       }
@@ -550,6 +550,50 @@ function renderCodeProjection(d) {
     </div>`;
 }
 
+function _changesWarningHtml(ch, probs) {
+  if (probs.length || ch.is_degraded) {
+    return `<div class="warning" style="margin-bottom:14px;">
+              ${ch.is_degraded ? `<div>⚠ Documento degradado en disco</div>` : ''}
+              ${probs.map((p) => `<div>⚠ ${esc(p)}</div>`).join('')}
+            </div>`;
+  }
+  return `<div class="integrity-ok" style="margin-bottom:14px;">✓ Hash de documento y estructura SLDB íntegros</div>`;
+}
+function _changeImpactItem(it) {
+  return `
+                <div class="change-item" data-jump-node="${esc(it.id)}">
+                  <div>
+                    <strong>${esc(it.title)}</strong>
+                    <div style="color:var(--muted); font-size:11.5px; font-family:var(--mono); margin-top:2px;">
+                      ${esc(it.id)} · ${it.hop} hop (${esc(it.direction)}) · [${esc((it.relation_types || []).join(', '))}]
+                    </div>
+                  </div>
+                  <span class="${it.status === 'complete' || it.status === 'active' ? 'badge-ok' : 'badge-info'}">● ${esc(it.status)}</span>
+                </div>`;
+}
+function _changeImpactHtml(impact) {
+  if (!impact.length) return '<div style="color:var(--muted);">No hay nodos dependientes en 1–2 hops.</div>';
+  return impact.map(_changeImpactItem).join('');
+}
+function _refFileItem(f) {
+  return `
+            <div class="change-item" data-jump-code="${esc(f.reference)}">
+              <span style="font-family:var(--mono);">${esc(f.reference)}</span>
+              <span class="${f.git_status === 'clean' ? 'badge-ok' : 'badge-stale'}">${esc(f.status)} · git:${esc(f.git_status)}</span>
+            </div>`;
+}
+function _workingTreeItem(mf) {
+  return `
+                <div class="change-item" ${mf.node_id ? `data-jump-node="${esc(mf.node_id)}"` : ''}>
+                  <span style="font-family:var(--mono);">${esc(mf.path)}</span>
+                  <span class="badge-stale">git [${esc(mf.git_status)}] ${mf.node_id ? `→ ${esc(mf.node_id)}` : ''}</span>
+                </div>`;
+}
+function _workingTreeHtml(ovChanges) {
+  const modified = ovChanges.modified_files || [];
+  if (!modified.length) return '<div style="color:var(--muted);">Working tree limpio.</div>';
+  return modified.map(_workingTreeItem).join('');
+}
 function renderChangesProjection(d) {
   const ch = d.projections?.changes || {};
   const impact = ch.impact_nodes || [];
@@ -567,38 +611,14 @@ function renderChangesProjection(d) {
         <span class="pill">git: ${esc(ch.git_status || 'clean')}</span>
       </div>
 
-      ${
-        probs.length || ch.is_degraded
-          ? `<div class="warning" style="margin-bottom:14px;">
-              ${ch.is_degraded ? `<div>⚠ Documento degradado en disco</div>` : ''}
-              ${probs.map((p) => `<div>⚠ ${esc(p)}</div>`).join('')}
-            </div>`
-          : `<div class="integrity-ok" style="margin-bottom:14px;">✓ Hash de documento y estructura SLDB íntegros</div>`
-      }
+      ${_changesWarningHtml(ch, probs)}
 
       <div class="doc-section">
         <div class="doc-section-header">
           <span class="doc-section-title">1–2 Hop Connected Impact (${impact.length} nodes)</span>
         </div>
         <div class="change-list">
-          ${
-            impact.length
-              ? impact
-                  .map(
-                    (it) => `
-                <div class="change-item" data-jump-node="${esc(it.id)}">
-                  <div>
-                    <strong>${esc(it.title)}</strong>
-                    <div style="color:var(--muted); font-size:11.5px; font-family:var(--mono); margin-top:2px;">
-                      ${esc(it.id)} · ${it.hop} hop (${esc(it.direction)}) · [${esc((it.relation_types || []).join(', '))}]
-                    </div>
-                  </div>
-                  <span class="${it.status === 'complete' || it.status === 'active' ? 'badge-ok' : 'badge-info'}">● ${esc(it.status)}</span>
-                </div>`
-                  )
-                  .join('')
-              : '<div style="color:var(--muted);">No hay nodos dependientes en 1–2 hops.</div>'
-          }
+          ${_changeImpactHtml(impact)}
         </div>
       </div>
 
@@ -607,15 +627,7 @@ function renderChangesProjection(d) {
           <span class="doc-section-title">Referenced Files Status (${files.length})</span>
         </div>
         <div class="change-list">
-          ${files
-            .map(
-              (f) => `
-            <div class="change-item" data-jump-code="${esc(f.reference)}">
-              <span style="font-family:var(--mono);">${esc(f.reference)}</span>
-              <span class="${f.git_status === 'clean' ? 'badge-ok' : 'badge-stale'}">${esc(f.status)} · git:${esc(f.git_status)}</span>
-            </div>`
-            )
-            .join('')}
+          ${files.map(_refFileItem).join('')}
         </div>
       </div>
 
@@ -624,24 +636,42 @@ function renderChangesProjection(d) {
           <span class="doc-section-title">Repository Working Tree Changes (${ovChanges.modified_files?.length || 0})</span>
         </div>
         <div class="change-list">
-          ${
-            ovChanges.modified_files?.length
-              ? ovChanges.modified_files
-                  .map(
-                    (mf) => `
-                <div class="change-item" ${mf.node_id ? `data-jump-node="${esc(mf.node_id)}"` : ''}>
-                  <span style="font-family:var(--mono);">${esc(mf.path)}</span>
-                  <span class="badge-stale">git [${esc(mf.git_status)}] ${mf.node_id ? `→ ${esc(mf.node_id)}` : ''}</span>
-                </div>`
-                  )
-                  .join('')
-              : '<div style="color:var(--muted);">Working tree limpio.</div>'
-          }
+          ${_workingTreeHtml(ovChanges)}
         </div>
       </div>
     </div>`;
 }
 
+function _statCardHtml(nav, value, label) {
+  const attr = nav ? ` data-switch-nav="${nav}"` : '';
+  return `<div class="stat-card"${attr}><div class="stat-value">${value}</div><div class="stat-label">${label}</div></div>`;
+}
+function _statCardsHtml(counts, st) {
+  return [
+    _statCardHtml('tasks', counts.tasks || 0, 'Tasks &amp; Boards'),
+    _statCardHtml('documents', counts.documents || 0, 'Documents / Specs'),
+    _statCardHtml('atoms', counts.atoms || 0, 'Atoms &amp; Contracts'),
+    _statCardHtml('code', counts.code || 0, 'Code &amp; Symbols'),
+    _statCardHtml('graph', counts.graph || 0, 'Graph &amp; Relations'),
+    _statCardHtml('', st.total_edges || 0, 'Tracked Edges'),
+  ].join('\n');
+}
+function _boardTaskItemHtml(t) {
+  return `
+                <div class="change-item" data-jump-node="TaskDoc:${esc(t.id)}">
+                  <div>
+                    <strong>${esc(t.title || t.id)}</strong>
+                    <div style="color:var(--muted); font-family:var(--mono); font-size:11px; margin-top:2px;">
+                      TaskDoc:${esc(t.id)} · stage: ${esc(t.current_node || '—')}
+                    </div>
+                  </div>
+                  <span class="badge-ok">● ${esc(t.status || 'active')}</span>
+                </div>`;
+}
+function _boardTasksHtml(boardTasks) {
+  if (!boardTasks.length) return '<div style="color:var(--muted);">No hay tareas activas en Board.md.</div>';
+  return boardTasks.map(_boardTaskItemHtml).join('');
+}
 function renderOverviewSurface() {
   const ov = state.overview || {};
   const st = ov.store || {};
@@ -653,35 +683,13 @@ function renderOverviewSurface() {
       <div class="eyebrow">Store Overview · ${esc(st.repo_name || 'graph_ui')}</div>
       <h1>Knowledge Store &amp; Active Desk</h1>
       <div class="stat-grid">
-        <div class="stat-card" data-switch-nav="tasks"><div class="stat-value">${counts.tasks || 0}</div><div class="stat-label">Tasks &amp; Boards</div></div>
-        <div class="stat-card" data-switch-nav="documents"><div class="stat-value">${counts.documents || 0}</div><div class="stat-label">Documents / Specs</div></div>
-        <div class="stat-card" data-switch-nav="atoms"><div class="stat-value">${counts.atoms || 0}</div><div class="stat-label">Atoms &amp; Contracts</div></div>
-        <div class="stat-card" data-switch-nav="code"><div class="stat-value">${counts.code || 0}</div><div class="stat-label">Code &amp; Symbols</div></div>
-        <div class="stat-card" data-switch-nav="graph"><div class="stat-value">${counts.graph || 0}</div><div class="stat-label">Graph &amp; Relations</div></div>
-        <div class="stat-card"><div class="stat-value">${st.total_edges || 0}</div><div class="stat-label">Tracked Edges</div></div>
+        ${_statCardsHtml(counts, st)}
       </div>
 
       <div class="doc-section">
         <div class="doc-section-header"><span class="doc-section-title">Active Board Tasks (${boardTasks.length})</span></div>
         <div class="change-list">
-          ${
-            boardTasks.length
-              ? boardTasks
-                  .map(
-                    (t) => `
-                <div class="change-item" data-jump-node="TaskDoc:${esc(t.id)}">
-                  <div>
-                    <strong>${esc(t.title || t.id)}</strong>
-                    <div style="color:var(--muted); font-family:var(--mono); font-size:11px; margin-top:2px;">
-                      TaskDoc:${esc(t.id)} · stage: ${esc(t.current_node || '—')}
-                    </div>
-                  </div>
-                  <span class="badge-ok">● ${esc(t.status || 'active')}</span>
-                </div>`
-                  )
-                  .join('')
-              : '<div style="color:var(--muted);">No hay tareas activas en Board.md.</div>'
-          }
+          ${_boardTasksHtml(boardTasks)}
         </div>
       </div>
     </div>`;
