@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import errno
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import json
 import os
 from pathlib import Path
 import sys
@@ -57,12 +56,8 @@ class WorkspaceHTTPHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def json_response(self, data: Any, status: int = 200) -> None:
-        body = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        from mindmap.http_util import send_json_response
+        send_json_response(self, data, status)
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -109,17 +104,8 @@ class WorkspaceHTTPHandler(SimpleHTTPRequestHandler):
         return handler(query)
 
     def _api_node(self, query):
-        from mindmap.workspace_routes import WorkspaceError
-        ident = (query.get('id') or [None])[0]
-        depth_str = (query.get('depth') or ['1'])[0]
-        if not ident:
-            raise WorkspaceError('Parámetro id es obligatorio.', 400)
-        try:
-            depth = int(depth_str)
-            if depth not in (1, 2):
-                raise ValueError()
-        except ValueError:
-            raise WorkspaceError('depth debe ser 1 o 2.', 400) from None
+        from mindmap.workspace_core import node_query_params
+        ident, depth = node_query_params(query)
         return self.workspace_service.node_detail(ident, depth)
 
 

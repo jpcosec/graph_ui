@@ -511,6 +511,10 @@ export function packIsolated(layout, isolated, {measure = approximateMeasure, wr
 
 const betterLayout = (a, b) => a && (!b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom));
 
+// El que menos problemas tiene gana; a igualdad, el que mejor encuadra (con tolerancia de zoom).
+const betterScored = (layout, best) => !best || layout.issues.total < best.issues.total
+  || (layout.issues.total === best.issues.total && layout.zoom > best.zoom + 1e-6);
+
 async function bestWithIsolated(elk, scene, loose, {measure, canvas, candidates}) {
   const ids = new Set(loose.map(n => n.id));
   const core = {...scene, nodes: scene.nodes.filter(n => !ids.has(n.id))};
@@ -522,7 +526,7 @@ async function bestWithIsolated(elk, scene, loose, {measure, canvas, candidates}
     packIsolated(layout, loose, {measure, wrapWidth: layout.candidate?.wrapWidth || 170, canvas});
     layout.zoom = fitZoom(layout, canvas);
     layout.issues = layoutIssues(layout);
-    if (!best || layout.issues.total < best.issues.total || (layout.issues.total === best.issues.total && layout.zoom > best.zoom + 1e-6)) best = layout;
+    if (betterScored(layout, best)) best = layout;
   }
   return best;
 }
@@ -616,7 +620,7 @@ export function bestSwimlanes(scene, {measure = approximateMeasure, canvas}) {
     layout.issues = layoutIssues(layout);
     layout.candidate = {wrapWidth, swimlanes: true};
     layout.direction = 'TB';
-    if (!best || layout.issues.total < best.issues.total || (layout.issues.total === best.issues.total && layout.zoom > best.zoom + 1e-6)) best = layout;
+    if (betterScored(layout, best)) best = layout;
   }
   return best;
 }
@@ -632,14 +636,20 @@ export function clipEnds(layout) {
   return layout;
 }
 
+// Un candidato con ELK como layout (null si ELK falla); el llamador le pone zoom/candidato/direccion.
+async function layoutFromElk(elk, scene, candidate, measure) {
+  const built = elkGraph(scene, {measure, ...candidate});
+  let result;
+  try { result = await elk.layout(built.graph); } catch { return null; }
+  return fromElk(result, scene, built);
+}
+
 // Todos los candidatos con ELK, cada uno con su zoom y sus problemas.
 async function allIn(elk, scene, {measure, canvas, candidates, stopAtGood = false}) {
   const out = [];
   for (const candidate of usable(scene, candidates)) {
-    const built = elkGraph(scene, {measure, ...candidate});
-    let result;
-    try { result = await elk.layout(built.graph); } catch { continue; }
-    const layout = fromElk(result, scene, built);
+    const layout = await layoutFromElk(elk, scene, candidate, measure);
+    if (!layout) continue;
     Object.assign(layout, {zoom: fitZoom(layout, canvas), candidate, direction: scene.direction});
     layout.issues = layoutIssues(layout);
     out.push(layout);
@@ -659,20 +669,16 @@ async function bestInAll(elk, scene, {measure, canvas, candidates}) {
   let best = null, bestOrdered = null, bestFlow = null;
   const tried = [];
   for (const candidate of usable(scene, candidates)) {
-    const built = elkGraph(scene, {measure, ...candidate});
-    let result;
-    try { result = await elk.layout(built.graph); } catch { continue; }
-    const layout = fromElk(result, scene, built);
+    const layout = await layoutFromElk(elk, scene, candidate, measure);
+    if (!layout) continue;
     layout.zoom = fitZoom(layout, canvas);
     layout.candidate = candidate;
     layout.direction = scene.direction;
     layout.issues = layoutIssues(layout);
-    // Menos problemas gana; a igualdad, el que mejor cabe.
-    const better = (a, b) => !b || a.issues.total < b.issues.total || (a.issues.total === b.issues.total && a.zoom > b.zoom + 1e-6);
-    if (better(layout, best)) best = layout;
-    if (candidate.ordered && better(layout, bestOrdered)) bestOrdered = layout;
+    if (betterScored(layout, best)) best = layout;
+    if (candidate.ordered && betterScored(layout, bestOrdered)) bestOrdered = layout;
     // La columna del flujo ordenada y sin plegar (wrapping): ver la elección al volver.
-    if (candidate.ordered && !candidate.options?.['elk.layered.wrapping.strategy'] && better(layout, bestFlow)) bestFlow = layout;
+    if (candidate.ordered && !candidate.options?.['elk.layered.wrapping.strategy'] && betterScored(layout, bestFlow)) bestFlow = layout;
     tried.push(layout);
     // No se corta en el primer candidato limpio: el puntaje premia el que mejor encuadra (más zoom) y cortar
     // antes cambiaba el layout de specs que ya salían bien. El ahorro está en los pases de rescate (allIn).
@@ -687,3 +693,8 @@ async function bestInAll(elk, scene, {measure, canvas, candidates}) {
 
 // Recorrido ortogonal como path SVG.
 export const pathOf = points => points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+
+// Simplifica un recorrido: fuera puntos repetidos y los intermedios colineales (compartido por los ruteos propios).
+export const simplifyPoints = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
+  .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
+    || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));

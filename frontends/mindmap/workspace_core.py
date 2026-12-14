@@ -38,6 +38,21 @@ class WorkspaceError(Exception):
         self.estado = estado
 
 
+def node_query_params(query: dict[str, Any]) -> tuple[Any, int]:
+    """Parametros id/depth de /api/workspace/node: id obligatorio y depth 1 o 2 (default 1)."""
+    ident = (query.get('id') or [None])[0]
+    depth_str = (query.get('depth') or ['1'])[0]
+    if not ident:
+        raise WorkspaceError('Parámetro id es obligatorio.', 400)
+    try:
+        depth = int(depth_str)
+        if depth not in (1, 2):
+            raise ValueError()
+    except ValueError:
+        raise WorkspaceError('depth debe ser 1 o 2.', 400) from None
+    return ident, depth
+
+
 # Estado de guardia de lectura de archivo -> estado HTTP (navegacion §3.3, WS13.1).
 SOURCE_STATE_HTTP = {
     'no_existe': 404,
@@ -169,16 +184,7 @@ class CoreMixin:
         return handler(query)
 
     def _get_node(self, query: dict[str, Any]) -> dict[str, Any]:
-        ident = (query.get('id') or [None])[0]
-        depth_str = (query.get('depth') or ['1'])[0]
-        if not ident:
-            raise WorkspaceError('Parámetro id es obligatorio.', 400)
-        try:
-            depth = int(depth_str)
-            if depth not in (1, 2):
-                raise ValueError()
-        except ValueError:
-            raise WorkspaceError('depth debe ser 1 o 2.', 400)
+        ident, depth = node_query_params(query)
         return self.workspace_node(ident, depth)
 
     def _get_relation_options(self, query: dict[str, Any]) -> dict[str, Any]:

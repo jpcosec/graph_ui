@@ -148,12 +148,9 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def json_response(self, data: Any, status: int = 200) -> None:
-        body = json.dumps(data, ensure_ascii=False).encode('utf-8')
-        self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        _ensure_frontends_on_path()
+        from mindmap.http_util import send_json_response
+        send_json_response(self, data, status)
 
     def _reject(self) -> None:
         self.json_response({'ok': False, 'error': f'Método {self.command} no permitido en {urlparse(self.path).path}.'}, 405)

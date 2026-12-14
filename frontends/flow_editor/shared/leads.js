@@ -3,9 +3,7 @@
 (function () {
   'use strict';
 
-  var esc = function (s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  };
+  var esc = window.FlowEsc || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   var FIELD_LABEL = { nombre: 'Nombre', preferencia_visita: 'Visita', modalidad: 'Modalidad', email: 'Email', telefono: 'Teléfono' };
   var STATE_ORDER = ['nuevo', 'calificado', 'con_preferencia', 'datos_completos'];
   var STATE_LABEL = { nuevo: 'Nuevos', calificado: 'Calificados', con_preferencia: 'Con preferencia', datos_completos: 'Datos completos' };

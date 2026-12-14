@@ -85,13 +85,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(MINDMAP_DIR), **kwargs)
 
     def json_response(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('Content-Length', str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        from mindmap.http_util import send_json_response
+        send_json_response(self, data, status, (('Cache-Control', 'no-store'),))
 
     def _proxy_request(self, method):
         body = self.rfile.read(int(self.headers.get('Content-Length', 0))) if method == 'POST' else None
@@ -105,29 +100,27 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         except (urllib.error.URLError, TimeoutError) as exc:
             self.json_response({'ok': False, 'error': f'SLDB no responde: {exc}'}, 502)
 
-    def _remote_get(self, path):
-        """GET a sldb serve y reenvía el JSON tal cual (proxy transparente)."""
-        req = urllib.request.Request(SLDB_UPSTREAM + path, method='GET')
+    def _remote_request(self, req, timeout):
+        """Peticion a sldb serve: (JSON, estado) tal cual, o 502 si no responde."""
         try:
-            with urllib.request.urlopen(req, timeout=15) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 return json.loads(response.read()), response.status
         except urllib.error.HTTPError as exc:
             return json.loads(exc.read()), exc.code
         except (urllib.error.URLError, TimeoutError) as exc:
             return {'ok': False, 'error': f'SLDB no responde: {exc}'}, 502
 
+    def _remote_get(self, path):
+        """GET a sldb serve y reenvía el JSON tal cual (proxy transparente)."""
+        req = urllib.request.Request(SLDB_UPSTREAM + path, method='GET')
+        return self._remote_request(req, 15)
+
     def _remote_post(self, route, body):
         """POST a sldb serve y reenvía el JSON tal cual (proxy transparente)."""
         data = json.dumps(body).encode()
         req = urllib.request.Request(SLDB_UPSTREAM + route, data=data,
             headers={'Content-Type': 'application/json'}, method='POST')
-        try:
-            with urllib.request.urlopen(req, timeout=30) as response:
-                return json.loads(response.read()), response.status
-        except urllib.error.HTTPError as exc:
-            return json.loads(exc.read()), exc.code
-        except (urllib.error.URLError, TimeoutError) as exc:
-            return {'ok': False, 'error': f'SLDB no responde: {exc}'}, 502
+        return self._remote_request(req, 30)
 
     def _api_notation_view(self):
         """GET /api/notation/view?spec=<SpecDoc>: el spec dibujado según su notación.
@@ -306,22 +299,26 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         payload, status = self._remote_get(upstream + (f'?{query}' if query else ''))
         self.json_response(payload, status)
 
+    def _read_body_dict(self):
+        """Body JSON dict del request: 413 si excede 5MB (devuelve None); ValueError si es invalido."""
+        size = int(self.headers.get('Content-Length', 0))
+        if size < 0:
+            raise ValueError('Content-Length inválido.')
+        if size > 5_000_000:
+            self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
+            return None
+        request = json.loads(self.rfile.read(size))
+        if not isinstance(request, dict):
+            raise ValueError('Solicitud inválida.')
+        return request
+
     def _read_remote_body(self):
         """Body JSON de un POST en modo remote; mismos guards que modo local.
 
         En error envía la respuesta (413/400) y devuelve None.
         """
         try:
-            size = int(self.headers.get('Content-Length', 0))
-            if size < 0:
-                raise ValueError('Content-Length inválido.')
-            if size > 5_000_000:
-                self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
-                return None
-            request = json.loads(self.rfile.read(size))
-            if not isinstance(request, dict):
-                raise ValueError('Solicitud inválida.')
-            return request
+            return self._read_body_dict()
         except (ValueError, json.JSONDecodeError) as exc:
             self.json_response({'ok': False, 'error': str(exc)}, 400)
             return None
@@ -524,16 +521,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 
     def _read_local_request(self):
         """Cuerpo JSON local; None si ya respondio 413. ValueError/TypeError -> 400 en el llamador."""
-        size = int(self.headers.get('Content-Length', 0))
-        if size < 0:
-            raise ValueError('Content-Length inválido.')
-        if size > 5_000_000:
-            self.json_response({'ok': False, 'error': 'Solicitud demasiado grande.'}, 413)
-            return None
-        request = json.loads(self.rfile.read(size))
-        if not isinstance(request, dict):
-            raise ValueError('Solicitud inválida.')
-        return request
+        return self._read_body_dict()
 
     def _post_local(self, route):
         # A local write endpoint must not accept cross-origin browser writes.

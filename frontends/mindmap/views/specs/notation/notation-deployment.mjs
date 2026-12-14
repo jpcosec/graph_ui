@@ -5,7 +5,7 @@
 // el zoom del diagrama entero en su lienzo; las aristas se rutean ortogonales con A* sobre una grilla
 // de visibilidad que esquiva nodos y títulos. Puro: la vista lo recibe con la misma forma que el de
 // ELK (nodos con padre y posición relativa, aristas con recorrido, rótulos de placeLabels).
-import {sizeGlyph, containerHeader, edgeLabelBox, placeLabels, absoluteBoxes, labelsOnNodes} from './notation-layout.mjs';
+import {sizeGlyph, containerHeader, edgeLabelBox, placeLabels, absoluteBoxes, labelsOnNodes, simplifyPoints as simplify} from './notation-layout.mjs';
 
 // STUB: tramo recto que sale de cada puerto; CLEAR: holgura de las líneas de la grilla alrededor de cada obstáculo.
 // LABEL_ROOM: holgura alrededor de un rótulo en el hueco entre dos hermanos.
@@ -327,10 +327,6 @@ export function routeEdges(layout) {
   nudge(layout, obstacles);
   return layout;
 }
-const simplify = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
-  .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
-    || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));
-
 // Tramos de aristas distintas sobre la misma línea y solapados: se separan NUDGE px, si el nuevo lugar
 // no pisa un obstáculo. Solo los tramos interiores (los que salen de un puerto quedan pegados a él).
 function nudgeSegs(layout) {

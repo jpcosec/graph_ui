@@ -3,7 +3,7 @@
 // contiguos en el flujo (Dev -> Script -> Dev), y un contenedor por partición lo apila en bloques. El
 // layout y el ruteo ortogonal son propios y puros; la vista los recibe con la misma forma que el de
 // ELK (nodos con padre, aristas con recorrido, rótulos colocados por placeLabels).
-import {sizeGlyph, containerHeader, edgeLabelBox, placeLabels} from './notation-layout.mjs';
+import {sizeGlyph, containerHeader, edgeLabelBox, placeLabels, simplifyPoints} from './notation-layout.mjs';
 
 // TRACK: separación entre dos tramos paralelos (pistas de un canal, pasillos de un carril); a los
 // zooms en que se lee el diagrama son >= 12 px en pantalla.
@@ -263,10 +263,6 @@ function swimlaneRouteContext(ctx) {
   computeTopPorts(ctx);
   ctx.routes = new Map();
 }
-
-const simplifyPoints = pts => pts.filter((p, i) => i === 0 || Math.abs(p.x - pts[i - 1].x) > 0.1 || Math.abs(p.y - pts[i - 1].y) > 0.1)
-  .filter((p, i, a) => i === 0 || i === a.length - 1 || !((Math.abs(a[i - 1].x - p.x) < 0.1 && Math.abs(p.x - a[i + 1].x) < 0.1)
-    || (Math.abs(a[i - 1].y - p.y) < 0.1 && Math.abs(p.y - a[i + 1].y) < 0.1)));
 
 // Baja desde (x0, y0) de la fila r1 a la entrada (ex, top) de la fila r2, por canales y un pasillo libre.
 function descend(ctx, x0, y0, r1, ex, t, r2, skip) {

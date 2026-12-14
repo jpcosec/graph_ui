@@ -6,6 +6,16 @@ from mindmap.workspace_core import WorkspaceError, _FieldRelationState, _Relatio
 
 
 class EditMixin:
+    def _checked_document(self, ident: Any, revision: Any):
+        """Revision obligatoria + entrada resuelta + documento sin degradar; devuelve el documento."""
+        if not isinstance(revision, str) or not revision:
+            raise WorkspaceError('revision es obligatoria.', 400)
+        entry = self._resolve_entry(ident)
+        doc = self._resolve_document(f"{entry['model']}:{entry['name']}", markdown_only=False)
+        if doc.extract_error is not None:
+            raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
+        return doc
+
     def workspace_edit_field(self, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         self._require_store()
         ident, field_path = body.get('id'), body.get('field_path')
@@ -16,12 +26,7 @@ class EditMixin:
             raise WorkspaceError('field_path es obligatorio.', 400)
         if op not in ('set', 'remove'):
             raise WorkspaceError('op debe ser set o remove.', 400)
-        if not isinstance(revision, str) or not revision:
-            raise WorkspaceError('revision es obligatoria.', 400)
-        entry = self._resolve_entry(ident)
-        doc = self._resolve_document(f"{entry['model']}:{entry['name']}", markdown_only=False)
-        if doc.extract_error is not None:
-            raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
+        doc = self._checked_document(ident, revision)
         import copy
         from sldb.api import deep_delete, deep_set
         # Control de concurrencia: la revision del cliente se contrasta contra
@@ -74,12 +79,7 @@ class EditMixin:
             raise WorkspaceError('action debe ser add o remove.', 400)
         if kind not in ('field', 'relation_doc'):
             raise WorkspaceError('kind debe ser field o relation_doc.', 400)
-        if not isinstance(revision, str) or not revision:
-            raise WorkspaceError('revision es obligatoria.', 400)
-        entry = self._resolve_entry(ident)
-        doc = self._resolve_document(f"{entry['model']}:{entry['name']}", markdown_only=False)
-        if doc.extract_error is not None:
-            raise WorkspaceError(f'Documento degradado: {doc.extract_error}', 422)
+        doc = self._checked_document(ident, revision)
         canon = f'{doc.model_name}:{doc.name}'
         t_model, t_name = self._resolve_target(target)
         t_canon = f'{t_model}:{t_name}'
