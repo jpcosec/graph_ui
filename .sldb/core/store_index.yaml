@@ -301,4 +301,4 @@ predicates:
 - name: tagged_as
   axis: WHAT
   description: The model, document or section carries this semantic tag.
-store_hash: 68b6faef815370ed52e892dec914069aeebaf8e5987a139a7a8660d59cf1ec3e
+store_hash: ce046beec9fdc79c20072b0f481e6ec6f1b9e830d10e68baff2029469eea1d3a

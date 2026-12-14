@@ -1,0 +1,19 @@
+name: 20261202-020245-suggestion-navegar-refs-desde-la-vista-de-notaci-n
+path: desk/inbox/20261202-020245-suggestion-navegar-refs-desde-la-vista-de-notaci-n.md
+source_hash: b802618d05f4fcee5b2d7108124f7111bfd69552ee581e931d0fc9af81dd95a0
+content_hash: 10f37d8dc778c09e90e3e3c5f3402a263f9b65250e956ec37b0148783b109055
+field_hashes:
+  kind: f4accece99081750b6b8b5089a3f24b11d5ceba70797c3eb49000d84b98344fc
+  sender_project: 3de70cf70279bf4007e59f692f29fcc3ecc50b263bdbbd26b8ff821d5f9c0aad
+  target_project: 1d147ab379788e0277ce278d918ca7cf9e0572dffeefc59e10d282ef146bd45c
+  created_at: a60d92e0727321af37e99202e754540b953b05c345f12e38b560b7e93ea99a99
+  status: 35ff74aeea25311f4fe759a6b762c8cd41a79adb23dd5615b92cf215175a63e5
+  ack_reason: 12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126
+  title: 7bc30822543fa1ca6fcd5e08d13e8673d7cf46fa37a3d3823fa70a7ed0819d8f
+  body: 93a98e33ef5a1be649bb823ed680a502d27de8a78ac1c5ef4f88a4fd9239322a
+semantic_tags:
+- representation.markdown
+- source.document.markdown
+- type.desk.inbox-note
+- workspace.desk.inbox
+provenance: null
