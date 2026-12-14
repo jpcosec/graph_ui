@@ -471,7 +471,6 @@ include:
   name_prefix: drawer-
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-las-pruebas-de-graph-ui-quedan-sin-avisos-de-ruff.md
   - desk/tasks/task-las-funciones-js-de-graph-ui-fuera-de-la-notacion-y-del-workspace-no-superan-ccn-15.md
   - desk/tasks/task-las-funciones-python-de-graph-ui-no-superan-ccn-15.md
   - desk/tasks/task-la-vista-de-nodo-del-workspace-y-el-dialogo-de-documentos-no-superan-ccn-15.md
