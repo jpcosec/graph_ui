@@ -96,3 +96,4 @@
 {"task_id": "task-la-suite-python-completa-de-graph-ui-pasa-entera-en-master-sin-contaminacion-entre-pruebas", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-workspace-routes-py-y-serve-py-de-graph-ui-se-parten-en-modulos-y-frontends-queda-sin-avisos-de-dise", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-funciones-de-la-notacion-de-graph-ui-no-superan-ccn-15", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-las-e2e-de-conflicto-de-edicion-y-de-alta-de-atomdoc-pasan-en-master", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
