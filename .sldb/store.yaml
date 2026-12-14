@@ -469,9 +469,6 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-graph-ui-adopta-las-reglas-b-c4-pie-ret-y-sim-de-ruff-y-queda-sin-avisos.md
 graph_backend: networkx
 policy: {}
 tag_models:
