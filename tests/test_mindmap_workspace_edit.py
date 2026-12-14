@@ -368,6 +368,29 @@ def test_reapply_after_raw_external_write_does_not_conflict_again(test_env, serv
     assert 'Titulo local E2E' in task_path.read_text(encoding='utf-8')
 
 
+def test_reapply_after_api_external_write_does_not_conflict_again(test_env, server):
+    """El flujo exacto del e2e: la escritura externa pasa por sldb.api
+    (save_document_payload, no un write crudo) y el reaplicar con la revision
+    vigente que devuelve el 409 debe guardar al primer intento."""
+    from sldb.api import save_document_payload
+    root, _ops, task_a, _b, _c = test_env
+    revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
+    task_path = root / 'desk' / 'tasks' / f'{task_a}.md'
+    external = doc_access.read_doc(task_path, TaskCodeDoc)
+    external['title'] = 'Titulo externo E2E'
+    save_document_payload(root / '.sldb', 'TaskCodeDoc', task_a, external)
+    status, data = post(server, '/api/workspace/field', {
+        'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title',
+        'value': 'Titulo local E2E', 'op': 'set', 'revision': revision})
+    assert status == 409, data
+    assert data['current']['payload']['title'] == 'Titulo externo E2E'
+    status, data = post(server, '/api/workspace/field', {
+        'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title', 'value': 'Titulo local E2E',
+        'op': 'set', 'revision': data['current']['revision']})
+    assert status == 200, data
+    assert 'Titulo local E2E' in task_path.read_text(encoding='utf-8')
+
+
 def test_cross_origin_post_rejected(test_env, server):
     _root, _ops, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')

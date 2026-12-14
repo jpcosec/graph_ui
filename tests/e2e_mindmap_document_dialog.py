@@ -17,11 +17,34 @@ from mindmap.serve import make_server
 from mindmap.sldb_adapter import SldbAdapter
 
 
+def _aislar_de_stores_reales(root):
+    """El store sembrado enlaza el store dueño de deskops (checkout editable) solo para
+    importar sus modelos, pero ese enlace hace que `documents(include_linked=True)` cargue
+    además los documentos del dueño y de sus propios enlaces (sldb, pron, scion: stores
+    reales del workspace, miles de documentos). La vista de grafo tarda minutos en
+    aparecer y el resto del servidor espera el lock del adapter. Se reemplaza el enlace
+    por un store dueño mínimo y desechable (mismos modelos por `model_ref`, sin enlaces):
+    los modelos se siguen importando igual y la prueba solo ve su propio desk."""
+    from sldb.api import build_store, init_store, install_package, link_store, store_links
+    from deskops.core.models.registry import package_declaration
+    store = root / '.sldb'
+    if not any(link['name'] == 'deskops' for link in store_links(store)):
+        return
+    owner_root = root.parent / f'{root.name}-owner'
+    owner_root.mkdir(parents=True, exist_ok=True)
+    if not (owner_root / '.sldb').exists():
+        init_store(path=owner_root)
+        install_package(owner_root / '.sldb', package_declaration().model_copy(update={'seeds': []}))
+    link_store(store, owner_root / '.sldb', 'deskops', replace=True)
+    build_store(store)
+
+
 @pytest.fixture
 def editor_server(tmp_path, monkeypatch):
     root = tmp_path / "desk-dialog"
     root.mkdir()
     assert SLDBBootstrap().init_local_store(root) == 0
+    _aislar_de_stores_reales(root)
     seed_desk(root)
     write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     monkeypatch.setenv("DESKOPS_ROOT", str(root))

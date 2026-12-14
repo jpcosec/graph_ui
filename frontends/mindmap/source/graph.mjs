@@ -79,7 +79,10 @@ export function containmentOf(doc,maps) {
 export function isReferenceField(modelName,field,maps) {
   if(!maps)return REFERENCE_FIELDS.has(field);
   const declared=maps.references[modelName];
-  if(declared===null)return REFERENCE_FIELDS.has(field);
+  // null: el modelo está en el catálogo pero no declara; undefined: ni siquiera está
+  // en el catálogo (p. ej. un documento de un store enlazado cuyo modelo este store no
+  // registra). En ambos casos manda el fallback legacy por campo.
+  if(declared==null)return REFERENCE_FIELDS.has(field);
   return declared.has(field)||Boolean(maps.containment[modelName]?.[field]);
 }
 export function relationships(documents,maps) {

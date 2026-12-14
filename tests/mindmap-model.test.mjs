@@ -151,6 +151,22 @@ test('mixed stores keep per-model legacy fallback',()=>{
   assert.equal(graphMaps([{id:'XDoc',fields:[]}]),null);
 });
 
+test('a document whose model is not in the catalog falls back to legacy fields instead of throwing',()=>{
+  // Store enlazado con un modelo que este catálogo no registra (ViewDoc del store
+  // dueño, p. ej.): maps existe por otros modelos, pero `references[ViewDoc]` es
+  // undefined, no null. Antes: TypeError reading 'has' y el mapa no renderizaba.
+  const view={id:'v1',model_name:'ViewDoc',payload:{title:'V',depends_on:['t1']}};
+  const task={id:'t1',model_name:'TaskDoc',payload:{title:'T'}};
+  const schema=[
+    {id:'BoardDoc',fields:[{name:'tasks',kind:'stringlist'}],containment:{tasks:['TaskDoc']},references:[]},
+    {id:'TaskDoc',fields:[{name:'title',kind:'string'}],containment:{},references:[]},
+  ];
+  const maps=graphMaps(schema);
+  assert.ok(maps,'al menos un modelo declara metadatos');
+  const links=relationships([view,task],maps);
+  assert.ok(links.some(l=>l.source==='v1'&&l.target==='t1'&&l.field==='depends_on'),'depends_on es referencia legacy por campo');
+});
+
 test('localIdOf strips an export-id prefix (sldb/pron Model:doc, Store:Model:doc convention)',()=>{
   assert.equal(localIdOf('SurfaceDoc:x'),'x');
   assert.equal(localIdOf('A:SurfaceDoc:x'),'x');
