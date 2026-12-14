@@ -469,6 +469,9 @@ include:
 - model: TaskDoc
   glob: desk/drawer/tasks/task-*.md
   name_prefix: drawer-
+- model: TaskCodeDoc
+  paths:
+  - desk/tasks/task-las-e2e-de-conflicto-de-edicion-y-de-alta-de-atomdoc-pasan-en-master.md
 graph_backend: networkx
 policy: {}
 tag_models:
