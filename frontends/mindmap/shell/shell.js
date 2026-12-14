@@ -18,6 +18,24 @@ import {WorkersPanel} from './workers-panel.js';
 // Everything else (map/schema/brainstorm behaviour) lives in the views
 // themselves, registered in ./registry.js. Which view is active is driven by
 // the URL, owned by ./router.js: /{facet}/{view.id}.
+function ProjectionSelect({kb}) {
+  return kb.projections.available.length ? html`<select className="projection-select" aria-label="Proyección" title="Proyección activa" value=${kb.projections.activeName} onChange=${e=>kb.projections.setActiveName(e.target.value)}><option value="">Todo</option>${kb.projections.available.map(d=>html`<option key=${d.id} value=${d.payload.name}>${d.payload.name}</option>`)}</select>` : '';
+}
+function SaveControls({primary,saving,dirty,ready,onSave}) {
+  return primary ? html`<span className=${'save-state'+(dirty?' unsaved':'')}>${saving?'Guardando…':dirty?'● Cambios sin guardar':'✓ Sin cambios pendientes'}</span><button className="primary" onClick=${onSave} disabled=${!dirty||saving||!ready}>${saving?'Guardando…':'Guardar en SLDB'}</button>` : '';
+}
+function ErrorBanner({error,dirty,onReload,onClose}) {
+  return error ? html`<div className="error-banner" role="alert"><span>${error}</span><button onClick=${()=>{if(!dirty||confirm('Descartar los cambios sin guardar y recargar SLDB?'))onReload();}}>Recargar SLDB</button><button aria-label="Cerrar error" onClick=${onClose}>×</button></div>` : '';
+}
+function ShellDialogs({conflicts,current,documents,models,request,onDialogClose,onReload,onKeep,onResolveReload}) {
+  if(conflicts) return html`<${ConflictDialog} conflicts=${conflicts} documents=${documents} onClose=${onKeep} onReload=${onResolveReload}/>`;
+  if(current?.kind==='compiler') return html`<${CompilerDialog} request=${request} onClose=${onDialogClose} onRefresh=${onReload}/>`;
+  if(current?.kind==='classes') return html`<${ClassDialog} models=${models} request=${request} initialModel=${current.model} onClose=${onDialogClose} onRefresh=${onReload}/>`;
+  return '';
+}
+function ViewTabs({views,viewId,routeFor,navigate}) {
+  return views.map(v=>html`<a key=${v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`);
+}
 export function Shell() {
   const kb=useSource();
   const {request}=useViewContext();
@@ -46,11 +64,9 @@ export function Shell() {
 
   const View=activeView.component;
   return html`<main className="editor" data-saving=${saving} data-view=${viewId}>
-    <header className="topbar"><a href="/" className="brand"><span>◈</span> KB <strong>Mindmap</strong></a><span className="document-name">Explorar · organizar · editar</span><div className="mode-switch" role="tablist" aria-label="Vistas">${VIEWS.map(v=>html`<a key=${v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`)}</div>${kb.projections.available.length?html`<select className="projection-select" aria-label="Proyección" title="Proyección activa" value=${kb.projections.activeName} onChange=${e=>kb.projections.setActiveName(e.target.value)}><option value="">Todo</option>${kb.projections.available.map(d=>html`<option key=${d.id} value=${d.payload.name}>${d.payload.name}</option>`)}</select>`:''}<button type="button" className="skin-toggle icon-button" title="Cambiar tema" aria-label="Cambiar tema" onClick=${cycleSkin}>◐</button>${activeView.shell.primary?html`<span className=${'save-state'+(documents.dirty?' unsaved':'')}>${saving?'Guardando…':documents.dirty?'● Cambios sin guardar':'✓ Sin cambios pendientes'}</span><button className="primary" onClick=${documents.save} disabled=${!documents.dirty||saving||!ready}>${saving?'Guardando…':'Guardar en SLDB'}</button>`:''}</header>
-    ${documents.error?html`<div className="error-banner" role="alert"><span>${documents.error}</span><button onClick=${()=>{if(!documents.dirty||confirm('Descartar los cambios sin guardar y recargar SLDB?'))kb.reload();}}>Recargar SLDB</button><button aria-label="Cerrar error" onClick=${()=>documents.setError('')}>×</button></div>`:''}
+    <header className="topbar"><a href="/" className="brand"><span>◈</span> KB <strong>Mindmap</strong></a><span className="document-name">Explorar · organizar · editar</span><div className="mode-switch" role="tablist" aria-label="Vistas"><${ViewTabs} views=${VIEWS} viewId=${viewId} routeFor=${routeFor} navigate=${navigate}/></div><${ProjectionSelect} kb=${kb}/><button type="button" className="skin-toggle icon-button" title="Cambiar tema" aria-label="Cambiar tema" onClick=${cycleSkin}>◐</button><${SaveControls} primary=${activeView.shell.primary} saving=${saving} dirty=${documents.dirty} ready=${ready} onSave=${documents.save}/></header>
+    <${ErrorBanner} error=${documents.error} dirty=${documents.dirty} onReload=${kb.reload} onClose=${()=>documents.setError('')}/>
     <div className="editor-body"><div className="view-outlet"><${View} key=${viewId} skin=${skin} onModalChange=${setViewModalOpen} navigate=${navigate}/></div><${WorkersPanel} viewId=${viewId} defaultCollapsed=${activeView.shell.workers==='collapsed'}/></div>
-    ${documents.conflicts?html`<${ConflictDialog} conflicts=${documents.conflicts} documents=${documents.working.documents} onClose=${()=>documents.resolveConflicts('keep')} onReload=${()=>documents.resolveConflicts('reload')}/>`:
-      dialogs.current?.kind==='compiler'?html`<${CompilerDialog} request=${request} onClose=${dialogs.close} onRefresh=${kb.reload}/>`:
-      dialogs.current?.kind==='classes'?html`<${ClassDialog} models=${kb.models.models} request=${request} initialModel=${dialogs.current.model} onClose=${dialogs.close} onRefresh=${kb.reload}/>`:''}
+    <${ShellDialogs} conflicts=${documents.conflicts} current=${dialogs.current} documents=${documents.working.documents} models=${kb.models.models} request=${request} onDialogClose=${dialogs.close} onReload=${kb.reload} onKeep=${()=>documents.resolveConflicts('keep')} onResolveReload=${()=>documents.resolveConflicts('reload')}/>
   </main>`;
 }

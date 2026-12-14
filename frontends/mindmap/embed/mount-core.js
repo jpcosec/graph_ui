@@ -46,14 +46,23 @@ function EmbedDialogs() {
 
 const roots = new WeakMap();
 
+function resolveSkin(theme, container) {
+  return [theme, container.dataset.skin, document.documentElement.dataset.skin].find(skin => SKINS.includes(skin)) || 'light';
+}
+function storagePrefix(storageKey) {
+  return typeof storageKey === 'string' && storageKey ? storageKey : 'kb';
+}
+function applyFlexColumn(container) {
+  const prevDisplay = container.style.display, prevFlexDirection = container.style.flexDirection;
+  if (getComputedStyle(container).display !== 'flex') { container.style.display = 'flex'; container.style.flexDirection = 'column'; }
+  return {prevDisplay, prevFlexDirection};
+}
 export function mountDescriptor(container, descriptor, {baseUrl = '', spec, theme, storageKey = 'kb', navigate, onModalChange} = {}) {
   if (!container) throw new Error('mount: falta el contenedor donde montar la vista');
   if (!descriptor) throw new Error('mount: falta el descriptor de la vista a montar');
   if (roots.has(container)) unmount(container);
-  const prefix = typeof storageKey === 'string' && storageKey ? storageKey : 'kb';
-  const skin = SKINS.includes(theme) ? theme
-    : (SKINS.includes(container.dataset.skin) ? container.dataset.skin
-    : (SKINS.includes(document.documentElement.dataset.skin) ? document.documentElement.dataset.skin : 'light'));
+  const prefix = storagePrefix(storageKey);
+  const skin = resolveSkin(theme, container);
   // Los tokens cuelgan de [data-skin]: alcanza con ponerlo en el contenedor y
   // se heredan a todo el panel; el <html> de la anfitriona queda intacto.
   const prevSkin = container.dataset.skin;
@@ -64,8 +73,7 @@ export function mountDescriptor(container, descriptor, {baseUrl = '', spec, them
   // Varias vistas llenan su contenedor como flex item (flex:1, igual que en
   // .view-outlet del shell): si el anfitrión pasa un div bloque con alto,
   // sin esto el lienzo quedaría colapsado.
-  const prevDisplay = container.style.display, prevFlexDirection = container.style.flexDirection;
-  if (getComputedStyle(container).display !== 'flex') { container.style.display = 'flex'; container.style.flexDirection = 'column'; }
+  const {prevDisplay, prevFlexDirection} = applyFlexColumn(container);
   const root = createRoot(container);
   roots.set(container, {root, prevDisplay, prevFlexDirection, prevSkin});
   const View = descriptor.component;

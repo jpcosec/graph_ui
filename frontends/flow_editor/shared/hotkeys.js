@@ -137,54 +137,53 @@
       callHandler(options.onHelp);
     }
 
-    function onKeyDown(event) {
-      var target = event.target || document.activeElement;
-      if (!isWithinScope(scopeElement, target)) {
-        return;
-      }
+    var plainActions = {
+      '/': options.onSearch,
+      Delete: options.onDelete,
+      Backspace: options.onDelete,
+      Tab: options.onAddChild,
+      Enter: options.onAddSibling,
+      ' ': options.onCollapse,
+      Spacebar: options.onCollapse,
+      '?': toggleHelp
+    };
+    var lowerActions = {
+      l: options.onLinkHorizontal,
+      f: options.onFocus
+    };
 
-      if (isEditableTarget(target)) {
-        return;
-      }
-
-      if (event.repeat && (event.key === ' ' || event.key === 'Spacebar')) {
-        return;
-      }
-
-      var handled = true;
-      var key = event.key;
-      var lowerKey = typeof key === 'string' ? key.toLowerCase() : '';
-
+    function shouldIgnore(event, target) {
+      if (!isWithinScope(scopeElement, target)) return true;
+      if (isEditableTarget(target)) return true;
+      return !!(event.repeat && (event.key === ' ' || event.key === 'Spacebar'));
+    }
+    function dispatchKey(event, key, lowerKey) {
+      var plain = !event.ctrlKey && !event.metaKey && !event.altKey;
       if ((event.ctrlKey || event.metaKey) && lowerKey === 'f') {
         callHandler(options.onSearch);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && key === '/') {
-        callHandler(options.onSearch);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === 'Delete' || key === 'Backspace')) {
-        callHandler(options.onDelete);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && key === 'Tab') {
-        callHandler(options.onAddChild);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && key === 'Enter') {
-        callHandler(options.onAddSibling);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && lowerKey === 'l') {
-        callHandler(options.onLinkHorizontal);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === ' ' || key === 'Spacebar')) {
-        callHandler(options.onCollapse);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === '1' || key === '2' || key === '3')) {
-        if (typeof options.onLayout === 'function') {
-          options.onLayout(Number(key));
-        }
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && lowerKey === 'f') {
-        callHandler(options.onFocus);
-      } else if (key === 'Escape') {
+        return true;
+      }
+      if (key === 'Escape') {
         hideOverlay(overlay);
         callHandler(options.onCancel);
-      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && (key === '?' || (event.shiftKey && key === '/'))) {
-        toggleHelp();
-      } else {
-        handled = false;
+        return true;
       }
-
-      if (handled) {
+      if (plain && ['1', '2', '3'].includes(key)) {
+        callHandler(function () { if (typeof options.onLayout === 'function') options.onLayout(Number(key)); });
+        return true;
+      }
+      if (!plain) return false;
+      var handler = plainActions[key] || lowerActions[lowerKey];
+      var matched = (key in plainActions) || (lowerKey in lowerActions);
+      if (handler) callHandler(handler);
+      return matched;
+    }
+    function onKeyDown(event) {
+      var target = event.target || document.activeElement;
+      if (shouldIgnore(event, target)) return;
+      var key = event.key;
+      var lowerKey = typeof key === 'string' ? key.toLowerCase() : '';
+      if (dispatchKey(event, key, lowerKey)) {
         event.preventDefault();
       }
     }

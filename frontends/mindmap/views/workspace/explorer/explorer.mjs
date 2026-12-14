@@ -30,22 +30,27 @@ export function pathLabel(path) {
  * guardia y listado, no prueba de que el modelo cargue: solo una entrada presente en un /nodes
  * recibido confirma su estado; si no, la entrada queda en modelo_sin_confirmar.
  */
+function modeledEstado(m, node, catalogStatus) {
+  if (m.estado !== 'ok') return m.estado;
+  return catalogStatus === 'ok' && node ? (node.estado || 'ok') : MODELO_SIN_CONFIRMAR;
+}
+function modeledEntry(m, node, catalogStatus) {
+  return {
+    id: m.id,
+    name: m.name,
+    model_name: m.model_name,
+    path: m.path,
+    title: (node && node.title) || m.title || m.name,
+    // /nodes sabe si el modelo carga; /explorer solo conoce la guardia de ruta.
+    estado: modeledEstado(m, node, catalogStatus),
+    causa: (catalogStatus === 'ok' && node && node.causa) || null,
+  };
+}
 export function modeledGroups(modeled = [], catalog = [], query = '', catalogStatus = 'ok') {
   const byId = new Map((catalog || []).map(n => [n.id, n]));
   const groups = new Map();
   for (const m of modeled || []) {
-    const node = byId.get(m.id);
-    const entry = {
-      id: m.id,
-      name: m.name,
-      model_name: m.model_name,
-      path: m.path,
-      title: (node && node.title) || m.title || m.name,
-      // /nodes sabe si el modelo carga; /explorer solo conoce la guardia de ruta.
-      estado: m.estado !== 'ok' ? m.estado
-        : (catalogStatus === 'ok' && node ? (node.estado || 'ok') : MODELO_SIN_CONFIRMAR),
-      causa: (catalogStatus === 'ok' && node && node.causa) || null,
-    };
+    const entry = modeledEntry(m, byId.get(m.id), catalogStatus);
     if (!matches(query, entry.id, entry.title, entry.path, entry.model_name)) continue;
     if (!groups.has(entry.model_name)) groups.set(entry.model_name, []);
     groups.get(entry.model_name).push(entry);
