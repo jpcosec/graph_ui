@@ -182,7 +182,7 @@ class SourceMixin:
         except WorkspaceError:
             raise
         except OSError as exc:
-            raise WorkspaceError(f'Fallo de lectura: {exc}', 500, 'error_lectura')
+            raise WorkspaceError(f'Fallo de lectura: {exc}', 500, 'error_lectura') from exc
         if len(data) > MAX_CODE_BYTES:
             raise WorkspaceError(f'Excede el límite de {MAX_CODE_BYTES // 1024} KB.', 413, 'demasiado_grande')
         if b'\x00' in data:
@@ -492,8 +492,7 @@ class SourceMixin:
                 if (
                     f"'{canon_id}'" in prob
                     or f"'{node_name}'" in prob
-                    or prob.startswith(f"relation '{node_name}':")
-                    or prob.startswith(f"relation '{canon_id}':")
+                    or prob.startswith((f"relation '{node_name}':", f"relation '{canon_id}':"))
                 ):
                     matched_problems.append(prob)
 

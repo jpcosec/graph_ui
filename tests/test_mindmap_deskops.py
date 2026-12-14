@@ -28,7 +28,7 @@ def make_desk(tmp_path, monkeypatch, *, lifecycle=True):
     if lifecycle:
         write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
-    task = ops.create_task_bundle(dict(title='Revisar contrato real', goal='Comprobar rutas', scope='Desk temporal', implementation_path='Operaciones reales', validation=['pytest'], done_when='Rutas verificadas')).task_id
+    task = ops.create_task_bundle({'title': 'Revisar contrato real', 'goal': 'Comprobar rutas', 'scope': 'Desk temporal', 'implementation_path': 'Operaciones reales', 'validation': ['pytest'], 'done_when': 'Rutas verificadas'}).task_id
     if lifecycle:
         accept_activation_receipts(root, task)
     install_views(root)

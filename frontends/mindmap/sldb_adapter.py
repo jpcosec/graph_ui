@@ -143,7 +143,7 @@ class SldbAdapter:
 
     @staticmethod
     def _schema_defaults(fields, model_type) -> None:
-        for descriptor, (name, field) in zip(fields, model_type.model_fields.items()):
+        for descriptor, (name, field) in zip(fields, model_type.model_fields.items(), strict=False):
             descriptor.setdefault("name", name)
             if field.is_required() or descriptor.get("kind") == "enum":
                 continue

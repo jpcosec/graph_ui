@@ -1,4 +1,5 @@
 """Pruebas reales del workspace multiproyección: sin mocks ni sustitución de servicios."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -49,42 +50,40 @@ def test_env(tmp_path, monkeypatch):
     outside_file = tmp_path / 'outside.txt'
     outside_file.write_text('contenido exterior\n', encoding='utf-8')
     escaped_symlink = root / 'leak_symlink.txt'
-    try:
+    with contextlib.suppress(OSError):
         escaped_symlink.symlink_to(outside_file)
-    except OSError:
-        pass
 
     # Cadena y ciclo real: task_c -> task_b -> task_a -> task_c
-    task_c = ops.create_task_bundle(dict(
-        title='Tarea C',
-        goal='Tercer eslabon',
-        scope='Desk temporal',
-        implementation_path='C',
-        validation=['pytest'],
-        done_when='C listo'
-    )).task_id
+    task_c = ops.create_task_bundle({
+        'title': 'Tarea C',
+        'goal': 'Tercer eslabon',
+        'scope': 'Desk temporal',
+        'implementation_path': 'C',
+        'validation': ['pytest'],
+        'done_when': 'C listo'
+    }).task_id
 
-    task_b = ops.create_task_bundle(dict(
-        title='Tarea B',
-        goal='Segundo eslabon',
-        scope='Desk temporal',
-        implementation_path='B',
-        validation=['pytest'],
-        done_when='B listo',
-        depends_on=[task_c]
-    )).task_id
+    task_b = ops.create_task_bundle({
+        'title': 'Tarea B',
+        'goal': 'Segundo eslabon',
+        'scope': 'Desk temporal',
+        'implementation_path': 'B',
+        'validation': ['pytest'],
+        'done_when': 'B listo',
+        'depends_on': [task_c]
+    }).task_id
 
-    task_a = ops.create_task_bundle(dict(
-        title='Tarea A',
-        goal='Primer eslabon con codigo',
-        scope='Desk temporal',
-        implementation_path='A',
-        validation=['pytest'],
-        done_when='A listo',
-        depends_on=[task_b],
-        files=['src/sample.py', 'src/sample.py:3', 'Makefile', 'secrets.json', 'leak_symlink.txt', 'src/missing.py', 'src/'],
-        references=['atom-identificador-logico', '/etc/passwd', '../outside.py']
-    )).task_id
+    task_a = ops.create_task_bundle({
+        'title': 'Tarea A',
+        'goal': 'Primer eslabon con codigo',
+        'scope': 'Desk temporal',
+        'implementation_path': 'A',
+        'validation': ['pytest'],
+        'done_when': 'A listo',
+        'depends_on': [task_b],
+        'files': ['src/sample.py', 'src/sample.py:3', 'Makefile', 'secrets.json', 'leak_symlink.txt', 'src/missing.py', 'src/'],
+        'references': ['atom-identificador-logico', '/etc/passwd', '../outside.py']
+    }).task_id
 
     # Cerrar el ciclo: task_c depende de task_a
     c_path = root / 'desk' / 'tasks' / f'{task_c}.md'
@@ -289,9 +288,9 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
     # Una tarea sin relaciones con el ciclo c -> b -> a -> c, con su shard ausente. sldb no
     # tiene su nodo y descarta como colgantes las aristas hacia ella: no se puede probar que
     # esté fuera de la vecindad, así que el grafo se bloquea (el lado seguro).
-    task_d = ops.create_task_bundle(dict(
-        title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
-        implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
+    task_d = ops.create_task_bundle({
+        'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
     stale_id = _mark_stale(root, task_d)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
@@ -495,9 +494,9 @@ def test_workspace_broken_doc_catalog_degrades_that_entry_and_keeps_healthy_ones
 def test_workspace_broken_and_healthy_docs_coexistence(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # Una tarea sana sin relaciones con el ciclo c -> b -> a -> c
-    task_d = ops.create_task_bundle(dict(
-        title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
-        implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
+    task_d = ops.create_task_bundle({
+        'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
     # Corromper task_c en disco
     _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'
@@ -540,10 +539,10 @@ def test_workspace_broken_and_healthy_docs_coexistence(test_env, server):
 def test_workspace_relations_state_scoped_like_the_graph(test_env, server):
     root, ops, task_a, task_b, task_c = test_env
     # task_d depende de task_a: el stale task_c (vecino de task_a) queda a dos saltos de task_d.
-    task_d = ops.create_task_bundle(dict(
-        title='Tarea D', goal='Fuera del ciclo', scope='Desk temporal',
-        implementation_path='D', validation=['pytest'], done_when='D lista',
-        depends_on=[task_a])).task_id
+    task_d = ops.create_task_bundle({
+        'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista',
+        'depends_on': [task_a]}).task_id
     # Edición externa de task_c: desde sldb GO04 deja stale su documento (su nodo sigue en el índice).
     _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'

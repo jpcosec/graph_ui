@@ -441,7 +441,7 @@ def _compile_apply(context):
             if name not in existing_models:
                 adapter.add_model(ref, pythonpath=pythonpath)
                 models_added.append(name)
-        for doc, name, model_name, payload in prepared:
+        for _doc, name, model_name, payload in prepared:
             if name in plan['unchanged']:
                 continue
             if name in existing:

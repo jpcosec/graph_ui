@@ -31,15 +31,15 @@ def parallel_env(tmp_path, monkeypatch):
     src_dir.mkdir()
     (src_dir / 'engine.py').write_text('def run_engine():\n    return 42\n', encoding='utf-8')
 
-    t1 = ops.create_task_bundle(dict(
-        title='Tarea Base Paralela',
-        goal='Objetivo de prueba en servidor paralelo',
-        scope='Solo workspace paralelo',
-        implementation_path='frontends/workspace/serve.py',
-        validation=['pytest'],
-        done_when='Servidor paralelo responde con prosa y grafo',
-        files=['src/engine.py:1'],
-    )).task_id
+    t1 = ops.create_task_bundle({
+        'title': 'Tarea Base Paralela',
+        'goal': 'Objetivo de prueba en servidor paralelo',
+        'scope': 'Solo workspace paralelo',
+        'implementation_path': 'frontends/workspace/serve.py',
+        'validation': ['pytest'],
+        'done_when': 'Servidor paralelo responde con prosa y grafo',
+        'files': ['src/engine.py:1'],
+    }).task_id
 
     return root, t1
 

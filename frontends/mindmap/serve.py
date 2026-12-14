@@ -147,7 +147,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             return self.json_response({'ok': False, 'error': 'La exportación de notación solo existe en modo local: resolve_view necesita el store en disco.'}, 501)
         params = self._notation_export_params()
         if params is None:
-            return
+            return None
         spec, fmt, skin = params
         try:
             view = self.editor_store.notation_view(spec)
@@ -193,6 +193,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(proc.stdout)))
         self.end_headers()
         self.wfile.write(proc.stdout)
+        return None
 
     def _api_views(self, method, body):
         """/api/views*: projection views (mindmap.views_routes), local mode only like notation."""
@@ -202,6 +203,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         payload, status = dispatch(method, url.path, parse_qs(url.query), body, self.editor_store.store)
         self.json_response(payload, status)
+        return None
 
     def _api_workers(self):
         """GET /api/workers: agentes vivos, via `deskops runtime workers`.
@@ -248,6 +250,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         # pasar el resto para no tener que editar este handler cada vez que
         # deskops agrega una clave.
         self.json_response(payload)
+        return None
 
     def _remote_graph(self):
         """GET /api/graph en modo remote: documentos de sldb + vista local.
@@ -266,6 +269,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         except (ValueError, OSError) as exc:
             return self.json_response({'ok': False, 'error': str(exc)}, 500)
         self.json_response(payload, 200)
+        return None
 
     def _remote_graph_payload(self):
         """Grafo remoto + vista local, para el contrato {documents, view, revision}.
@@ -298,6 +302,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         query = urlparse(self.path).query
         payload, status = self._remote_get(upstream + (f'?{query}' if query else ''))
         self.json_response(payload, status)
+        return None
 
     def _read_body_dict(self):
         """Body JSON dict del request: 413 si excede 5MB (devuelve None); ValueError si es invalido."""
@@ -366,6 +371,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             payload.update(merged)
         # {ok, saved, documents, view, revision}: contrato idéntico al local.
         self.json_response(payload, 200)
+        return None
 
     def do_GET(self):
         route = urlparse(self.path).path
@@ -449,6 +455,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             return self.json_response({'ok': False, 'error': str(exc)}, exc.status)
         body = doc['ir'] if route == '/api/document/ir' else doc
         self.json_response(body)
+        return None
 
     def _origin_allowed(self):
         origin = self.headers.get('Origin')
@@ -465,6 +472,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         if request is not None:
             payload, status = self.workspace_routes.handle_post(route, request)
             self.json_response(payload, status)
+        return None
 
     def _post_views(self, route):
         if not self._origin_allowed():
@@ -472,6 +480,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         request = self._read_remote_body()
         if request is not None:
             self._api_views('POST', request)
+        return None
 
 
     def _post_remote(self, route):
@@ -480,7 +489,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             request = self._read_remote_body()
             if request is not None:
                 self._remote_save(request)
-            return
+            return None
         # ── editor de clases: lecturas traducidas al GET homólogo ──
         if route in ('/api/models/list', '/api/models/detail'):
             return self._post_remote_models_read(route)
@@ -497,7 +506,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def _post_remote_models_read(self, route):
         request = self._read_remote_body()
         if request is None:
-            return
+            return None
         if route == '/api/models/list':
             payload, status = self._remote_get('/models')
         else:
@@ -506,6 +515,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
                 return self.json_response({'ok': False, 'error': 'model es obligatorio'}, 400)
             payload, status = self._remote_get('/models/detail?model=' + quote(str(model)))
         self.json_response(payload, status)
+        return None
 
     def _post_remote_models_write(self, route):
         action = route.rsplit('/', 1)[-1]
@@ -518,6 +528,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             # content): reenvío 1:1, respuesta tal cual.
             payload, status = self._remote_post('/models/' + action, request)
             self.json_response(payload, status)
+        return None
 
     def _read_local_request(self):
         """Cuerpo JSON local; None si ya respondio 413. ValueError/TypeError -> 400 en el llamador."""
@@ -530,13 +541,13 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         try:
             request = self._read_local_request()
             if request is None:
-                return
+                return None
             if route == '/api/save':
                 self.json_response(self.editor_store.save(request))
-                return
+                return None
             if route.startswith('/api/models/'):
                 self._post_local_models(route, request)
-                return
+                return None
             report, status = self.compilation.run(route.rsplit('/', 1)[1], request)
             self.json_response(report, status)
         except self.save_error as exc:
@@ -575,6 +586,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         if handler is None:
             return self.json_response({'ok': False, 'error': f'Acción desconocida: {action}'}, 400)
         self.json_response(handler())
+        return None
 
     def do_POST(self):
         route = urlparse(self.path).path
@@ -588,10 +600,11 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             if self.backend_mode == 'remote':
                 return self._post_remote(route)
             return self._post_local(route)
-        elif route.startswith('/sldb/'):
+        if route.startswith('/sldb/'):
             self._proxy_request('POST')
         else:
             self.json_response({'ok': False, 'error': 'Ruta desconocida.'}, 404)
+        return None
 
 
 def _build_local_handler(store):
@@ -660,12 +673,13 @@ def main(argv=None):
             raise
         print(f'El puerto {port} ya está en uso (¿otro serve.py corriendo?). '
               f'Elige otro: python3 frontends/mindmap/serve.py {port + 1}', file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from None
     if BACKEND_MODE == 'remote':
         print(f'KB Mindmap (remote): http://127.0.0.1:{port}/ · sldb: {SLDB_UPSTREAM}', flush=True)
     else:
         print(f'KB Mindmap: http://127.0.0.1:{port}/ · store: {server.RequestHandlerClass.editor_store.store}', flush=True)
     server.serve_forever()
+    return None
 
 
 if __name__ == '__main__':

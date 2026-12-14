@@ -65,7 +65,7 @@ class WorkspaceHTTPHandler(SimpleHTTPRequestHandler):
         query = parse_qs(parsed.query)
         if route.startswith('/api/'):
             self._get_api(route, query)
-            return
+            return None
         static_path = Path(self.translate_path(route))
         if route != '/' and not static_path.exists() and '.' not in static_path.name:
             self.path = '/index.html'
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
             f'El puerto {port} ya está en uso. Elige otro: python3 frontends/workspace/serve.py {port + 1}',
             file=sys.stderr,
         )
-        raise SystemExit(2)
+        raise SystemExit(2) from None
     store_info = getattr(server.RequestHandlerClass, 'editor_store', None)
     store_str = store_info.store if store_info else 'remote'
     print(f'Knowledge Workspace: http://127.0.0.1:{port}/ · store: {store_str}', flush=True)

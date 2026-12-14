@@ -5,6 +5,7 @@ the desk's own store through sldb's `install_package`. A desk made by an older d
 hand in a test, may lack them, so each seed is tracked under `views/` through sldb
 (`add_model` + `create_document`), never by hand, unless the store already tracks it.
 """
+import contextlib
 from importlib.resources import files
 from pathlib import Path
 
@@ -16,10 +17,8 @@ from sldb.models.notation.view_doc import ViewDoc
 def install_views(root):
     root = Path(root)
     store = root / '.sldb'
-    try:
+    with contextlib.suppress(SLDBModelError):  # already registered
         api.add_model(store, 'sldb.models.notation_models:ViewDoc', '')
-    except SLDBModelError:  # already registered
-        pass
     (root / 'views').mkdir(exist_ok=True)
     names = []
     for seed in sorted(p for p in files('deskops').joinpath('data', 'views').iterdir() if p.name.endswith('.md')):

@@ -179,7 +179,7 @@ def test_partitions_are_uml_swimlanes(store):
             lanes = page.evaluate(SWIMLANES)
             # Una columna por partición, en orden de aparición, lado a lado y de la misma altura.
             assert [lane["name"] for lane in lanes["lanes"]] == ["Author", "Build server", "Reviewer"], lanes["lanes"]
-            for a, b in zip(lanes["lanes"], lanes["lanes"][1:]):
+            for a, b in zip(lanes["lanes"], lanes["lanes"][1:], strict=False):
                 assert a["right"] <= b["left"] + 1 and abs(a["top"] - b["top"]) < 1 and abs(a["bottom"] - b["bottom"]) < 1, (a, b)
             column = {lane["name"]: lane for lane in lanes["lanes"]}
             steps = lanes["steps"]

@@ -1012,7 +1012,7 @@ def test_explorer_opens_modeled_and_unmodeled_without_ids_and_refreshes(explorer
 
         # ninguna peticion de escritura, y el listado no recibe ruta del cliente
         assert all(m == 'GET' for m, u in requests if '/api/' in u), [r for r in requests if r[0] != 'GET']
-        for m, u in requests:
+        for _m, u in requests:
             if u.split('?')[0].endswith('/api/workspace/explorer'):
                 assert '?' not in u, u
         assert not errors, f"Errores de JS: {errors}"
@@ -1282,7 +1282,7 @@ def test_explorer_long_paths_differing_only_at_the_end_are_fully_readable_and_op
             page.locator(f'[data-testid="explorer-folder"][data-path="{part}"] > button').click()
         aside = page.locator('[data-testid="explorer"]')
         abox = aside.bounding_box()
-        for rel, tail in rels.items():
+        for rel, _tail in rels.items():
             item = page.locator(f'[data-testid="explorer-unmodeled"][data-path="{rel}"]')
             path_el = item.locator('[data-testid="explorer-item-path"]')
             path_el.scroll_into_view_if_needed()

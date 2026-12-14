@@ -205,8 +205,8 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
             code = deskops_main(argv)
         try:
             payload = json.loads(out.getvalue())
-        except ValueError:
-            raise DeskUIError(f"deskops {' '.join(argv[:2])} falló: {err.getvalue().strip() or out.getvalue().strip()}", status)
+        except ValueError as exc:
+            raise DeskUIError(f"deskops {' '.join(argv[:2])} falló: {err.getvalue().strip() or out.getvalue().strip()}", status) from exc
         if code != 0:
             raise DeskUIError(str((payload.get('error') or {}).get('message') or payload), status)
         return payload
@@ -241,7 +241,7 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length', '0'))
         except ValueError:
-            raise DeskUIError('Content-Length inválido.', 400)
+            raise DeskUIError('Content-Length inválido.', 400) from None
         if length <= 0 or length > MAX_BODY:
             raise DeskUIError(f'El cuerpo debe contener entre 1 y {MAX_BODY} bytes.', 413)
         if self.headers.get_content_type() != 'application/json':
@@ -249,7 +249,7 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(length))
         except (ValueError, UnicodeDecodeError):
-            raise DeskUIError('JSON inválido.', 400)
+            raise DeskUIError('JSON inválido.', 400) from None
         if not isinstance(body, dict) or set(body) != keys or not all(isinstance(body[k], str) and body[k] for k in keys):
             raise DeskUIError('Se requieren únicamente ' + ' y '.join(sorted(keys)) + ' de tipo texto.', 400)
         return body
@@ -342,7 +342,7 @@ def main(argv: list[str] | None = None) -> None:
         if exc.errno != errno.EADDRINUSE:
             raise
         print(f'El puerto {port} ya está en uso. Elige otro: python3 frontends/desk/serve.py {port + 1}', file=sys.stderr)
-        raise SystemExit(2)
+        raise SystemExit(2) from None
     catalog = server.RequestHandlerClass.catalog
     print(f'deskops UI: http://{HOST}:{server.server_port}/ · desk: {catalog.root} · registro: {catalog.registry}', flush=True)
     server.serve_forever()

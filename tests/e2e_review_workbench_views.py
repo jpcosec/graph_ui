@@ -19,6 +19,7 @@ build of review-workbench under ``vite preview``, whose proxy forwards both. In 
    server resolved with sldb's ``resolve_documents``, painted on the node; each edge with its
    link's colour and dash; and the notation's legend in a canvas panel that covers no node.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -94,19 +95,15 @@ def _group_alive(process: subprocess.Popen) -> bool:
 def _stop(processes: list[subprocess.Popen], timeout: float = 10) -> None:
     """SIGTERM every process group started by ``_spawn``; SIGKILL the groups still alive after ``timeout``."""
     for process in processes:
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGTERM)  # pgid == pid: _spawn starts a new session
-        except ProcessLookupError:
-            pass
     deadline = time.time() + timeout
     for process in processes:
         while _group_alive(process) and time.time() < deadline:
             time.sleep(0.1)
         if _group_alive(process):
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.wait(timeout=timeout)
 
 
@@ -206,10 +203,8 @@ def test_stop_leaves_no_process_of_vite_preview_alive(tmp_path):
         _stop([process])
     left = _holding(str(out))
     for pid in left:  # do not leak this run's processes even when the assertion fails
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
     assert left == [], f"processes still holding {out} after _stop: {left}"
 
 
@@ -225,10 +220,8 @@ def test_build_timeout_leaves_no_process_of_vite_build_alive(tmp_path):
         _build(dist, timeout=1)
     left = _holding(str(dist))
     for pid in left:  # do not leak this run's processes even when the assertion fails
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
     assert left == [], f"processes still holding {dist} after the build timed out: {left}"
 
 

@@ -64,7 +64,7 @@ class ExplorerMixin:
         try:
             entries = self._indexed()
         except Exception as exc:
-            raise WorkspaceError(f'Error al cargar documentos del store: {exc}', 500)
+            raise WorkspaceError(f'Error al cargar documentos del store: {exc}', 500) from exc
 
         nodes = []
         models: dict[str, Any] = {}
@@ -204,7 +204,7 @@ class ExplorerMixin:
         try:
             entries = self._indexed()
         except Exception as exc:
-            raise WorkspaceError(f'Error al cargar documentos del store: {exc}', 500)
+            raise WorkspaceError(f'Error al cargar documentos del store: {exc}', 500) from exc
 
         sin_git = not (self.repo_root / '.git').exists()
         roots, roots_invalid = self._explorer_roots()

@@ -105,10 +105,10 @@ def env(tmp_path, monkeypatch):
     git_init(root)
     (root / '.gitignore').write_text('desk/privado/\nignorado.md\n', encoding='utf-8')
     ops = prepare_store(root)
-    task = ops.create_task_bundle(dict(
-        title='Tarea sana', goal='Meta', scope='Desk temporal', implementation_path='P',
-        validation=['pytest'], done_when='listo',
-    )).task_id
+    task = ops.create_task_bundle({
+        'title': 'Tarea sana', 'goal': 'Meta', 'scope': 'Desk temporal', 'implementation_path': 'P',
+        'validation': ['pytest'], 'done_when': 'listo',
+    }).task_id
     add_bad_model(root, tmp_path)
 
     write(root, 'desk/notas/uno.md', '# Uno\n\nTexto uno.\n')
@@ -316,9 +316,9 @@ def test_refresh_shows_new_modeled_and_unmodeled_without_restart(env, server, tm
     root, task = env
     _, before = get(server, '/api/workspace/explorer')
     ops = DeskopsOperations(root)
-    new_task = ops.create_task_bundle(dict(
-        title='Tarea nueva', goal='Meta', scope='S', implementation_path='P', validation=['pytest'], done_when='ok',
-    )).task_id
+    new_task = ops.create_task_bundle({
+        'title': 'Tarea nueva', 'goal': 'Meta', 'scope': 'S', 'implementation_path': 'P', 'validation': ['pytest'], 'done_when': 'ok',
+    }).task_id
     write(root, 'docs/nuevo.md', '# Nuevo\n')
     _, after = get(server, '/api/workspace/explorer')
     assert f'TaskCodeDoc:{new_task}' not in {m['id'] for m in before['modeled']}

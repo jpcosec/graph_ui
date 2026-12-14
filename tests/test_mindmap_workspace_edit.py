@@ -32,15 +32,15 @@ def test_env(tmp_path, monkeypatch):
     seed_desk(root)
     write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     ops = DeskopsOperations(root)
-    task_c = ops.create_task_bundle(dict(
-        title='Tarea C', goal='Tercero', scope='Desk temporal', implementation_path='C',
-        validation=['pytest'], done_when='C listo')).task_id
-    task_b = ops.create_task_bundle(dict(
-        title='Tarea B', goal='Segundo', scope='Desk temporal', implementation_path='B',
-        validation=['pytest'], done_when='B listo', depends_on=[task_c])).task_id
-    task_a = ops.create_task_bundle(dict(
-        title='Tarea A', goal='Primero', scope='Desk temporal', implementation_path='A',
-        validation=['pytest'], done_when='A listo', depends_on=[task_b])).task_id
+    task_c = ops.create_task_bundle({
+        'title': 'Tarea C', 'goal': 'Tercero', 'scope': 'Desk temporal', 'implementation_path': 'C',
+        'validation': ['pytest'], 'done_when': 'C listo'}).task_id
+    task_b = ops.create_task_bundle({
+        'title': 'Tarea B', 'goal': 'Segundo', 'scope': 'Desk temporal', 'implementation_path': 'B',
+        'validation': ['pytest'], 'done_when': 'B listo', 'depends_on': [task_c]}).task_id
+    task_a = ops.create_task_bundle({
+        'title': 'Tarea A', 'goal': 'Primero', 'scope': 'Desk temporal', 'implementation_path': 'A',
+        'validation': ['pytest'], 'done_when': 'A listo', 'depends_on': [task_b]}).task_id
     # homónimo PillDoc con el mismo id que task_a (no debe cruzarse)
     pill_path = root / 'desk' / 'contexts' / f'{task_a}.md'
     doc_access.write_new_doc(ops.root, pill_path, PillDoc, {
@@ -294,9 +294,9 @@ def test_relation_doc_stale_revision_409(test_env, server):
 
 def test_prose_edge_cannot_be_removed(test_env, server):
     _root, ops, _a, task_b, _c = test_env
-    task_d = ops.create_task_bundle(dict(
-        title='Tarea D', goal=f'Ver [[{task_b}]] para el detalle', scope='Desk temporal',
-        implementation_path='D', validation=['pytest'], done_when='D lista')).task_id
+    task_d = ops.create_task_bundle({
+        'title': 'Tarea D', 'goal': f'Ver [[{task_b}]] para el detalle', 'scope': 'Desk temporal',
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_d}')
     status, data = post(server, '/api/workspace/relation', {
         'id': f'TaskCodeDoc:{task_d}', 'action': 'remove', 'kind': 'field',

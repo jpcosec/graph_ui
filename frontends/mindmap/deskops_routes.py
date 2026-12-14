@@ -86,9 +86,9 @@ class SldbServes:
                 message = json.loads(exc.read()).get('error') or str(exc)
             except ValueError:
                 message = str(exc)
-            raise DeskError(f'sldb serve /views/{name}: {message}', 502)
+            raise DeskError(f'sldb serve /views/{name}: {message}', 502) from exc
         except (URLError, OSError) as exc:
-            raise DeskError(f'sldb serve no responde ({target}): {exc}', 502)
+            raise DeskError(f'sldb serve no responde ({target}): {exc}', 502) from exc
 
     def close(self):
         with self.lock:
@@ -117,14 +117,14 @@ class DeskopsViews:
             return project(name, result, root)
         except ViewError as exc:
             # The store does not track the Board or the task yet: the desk is not ready.
-            raise DeskError(str(exc), 503)
+            raise DeskError(str(exc), 503) from exc
 
     def task(self, root, selector):
         from deskops.cli.commands.view import ViewError, task_params
         try:
             params = task_params(root, selector)
         except ViewError as exc:
-            raise DeskError(str(exc), 404)
+            raise DeskError(str(exc), 404) from exc
         return self.view(root, 'task', params)
 
 
@@ -261,7 +261,7 @@ class DeskRoutes:
         try:
             length = int(handler.headers.get('Content-Length', '0'))
         except ValueError:
-            raise DeskError('Content-Length inválido.', 400)
+            raise DeskError('Content-Length inválido.', 400) from None
         if length <= 0 or length > 8192:
             raise DeskError('El cuerpo debe contener entre 1 y 8192 bytes.', 413)
         if handler.headers.get_content_type() != 'application/json':
@@ -269,7 +269,7 @@ class DeskRoutes:
         try:
             body = json.loads(handler.rfile.read(length))
         except (ValueError, UnicodeDecodeError):
-            raise DeskError('JSON inválido.', 400)
+            raise DeskError('JSON inválido.', 400) from None
         if not isinstance(body, dict) or set(body) != {'id', 'revision'} or not all(isinstance(body[k], str) and body[k] for k in body):
             raise DeskError('Se requieren únicamente id y revision de tipo texto.', 400)
         return body

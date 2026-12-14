@@ -98,7 +98,7 @@ def test_a_view_with_a_notation_carries_each_node_style_each_edge_link_and_the_l
     assert by_name["db"]["shape"] == "cylinder" and by_name["db"]["style"]["icon"] == "database"
     # Una arista por posición, con el LinkDoc de su relación (reads: punteada y azul).
     assert len(notation["edges"]) == len(result["edges"])
-    reads = [s for e, s in zip(result["edges"], notation["edges"]) if e["relation_type"] == "reads"]
+    reads = [s for e, s in zip(result["edges"], notation["edges"], strict=True) if e["relation_type"] == "reads"]
     assert reads and all(s["line"] == "dashed" and s["color"]["light"] == "#0072b2" for s in reads)
     assert {len(notation["legend"][k]) for k in ("glyphs", "links")} and notation["legend"]["glyphs"]
 

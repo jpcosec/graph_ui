@@ -95,16 +95,16 @@ def env(tmp_path, monkeypatch):
     (root / 'src' / 'a.py').write_text('l1\nl2\nl3\nl4\nl5\nl6\nl7\n', encoding='utf-8')
     (root / 'src' / 'b.py').write_text('b1\nb2\nb3\n', encoding='utf-8')
 
-    task_b = ops.create_task_bundle(dict(
-        title='Tarea B', goal='Destino', scope='Desk temporal', implementation_path='B',
-        validation=['pytest'], done_when='B listo',
-    )).task_id
-    task_a = ops.create_task_bundle(dict(
-        title='Tarea A', goal=f'Meta con enlace [[{task_b}]] y [[desk/tasks/{task_b}.md#Goal]]',
-        scope='Desk temporal', implementation_path='A', validation=['pytest'], done_when='A listo',
-        depends_on=[task_b], inherits_from=[task_b],
-        files=['src/a.py:3', 'src/b.py'], references=['src/b.py:2'],
-    )).task_id
+    task_b = ops.create_task_bundle({
+        'title': 'Tarea B', 'goal': 'Destino', 'scope': 'Desk temporal', 'implementation_path': 'B',
+        'validation': ['pytest'], 'done_when': 'B listo',
+    }).task_id
+    task_a = ops.create_task_bundle({
+        'title': 'Tarea A', 'goal': f'Meta con enlace [[{task_b}]] y [[desk/tasks/{task_b}.md#Goal]]',
+        'scope': 'Desk temporal', 'implementation_path': 'A', 'validation': ['pytest'], 'done_when': 'A listo',
+        'depends_on': [task_b], 'inherits_from': [task_b],
+        'files': ['src/a.py:3', 'src/b.py'], 'references': ['src/b.py:2'],
+    }).task_id
     # Un elemento omitido (cadena vacia) entre dos referencias: la posicion cuenta los omitidos.
     a_path = root / 'desk' / 'tasks' / f'{task_a}.md'
     payload = doc_access.read_doc(a_path, TaskDoc)
@@ -598,9 +598,9 @@ def guard_env(env, tmp_path):
     ops = DeskopsOperations(root)
 
     def new(title):
-        return ops.create_task_bundle(dict(
-            title=title, goal=f'{title} meta', scope='Desk temporal', implementation_path='x',
-            validation=['pytest'], done_when='listo')).task_id
+        return ops.create_task_bundle({
+            'title': title, 'goal': f'{title} meta', 'scope': 'Desk temporal', 'implementation_path': 'x',
+            'validation': ['pytest'], 'done_when': 'listo'}).task_id
     prot, prot_unrequested, sym, free = new('Protegido P'), new('Protegido Q'), new('Symlink S'), new('Libre L')
     outside = tmp_path / 'secreto-externo.md'
     outside.write_text('# SECRETO-EXTERNO\n', encoding='utf-8')
