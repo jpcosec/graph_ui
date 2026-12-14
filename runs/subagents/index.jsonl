@@ -101,3 +101,4 @@
 {"task_id": "task-la-vista-de-nodo-del-workspace-y-el-dialogo-de-documentos-no-superan-ccn-15", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-funciones-js-de-graph-ui-fuera-de-la-notacion-y-del-workspace-no-superan-ccn-15", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-las-funciones-python-de-graph-ui-no-superan-ccn-15", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-graph-ui-queda-sin-clones-de-codigo-en-frontends", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
