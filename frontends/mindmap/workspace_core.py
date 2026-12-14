@@ -320,6 +320,13 @@ class CoreMixin:
         (el doc_version del documento cuyo payload muto el llamador, ya
         contrastado contra la revision del cliente); solo si sldb no puede
         dar la version se cae al payload vigente como guarda."""
+        # La guarda se lee DESPUES de abrir el store: al abrir, sldb barre los
+        # documentos cuyo archivo cambio fuera de su API y resincroniza el shard
+        # del indice. `doc_version` lee ese shard y `apply_batch` abre el store
+        # (y barre) antes de contrastar `expected_version`: si la version se
+        # calculara con el shard viejo, el lote siempre daria 409 al reaplicar
+        # sobre la version vigente (el aviso de conflicto nunca se iba).
+        self._open_store_for_guard()
         change: dict[str, Any] = {'id': f'{doc.model_name}/{doc.name}', 'action': 'update', 'payload': payload}
         version = self._doc_version_of(doc)
         if version:
@@ -353,21 +360,39 @@ class CoreMixin:
             'current': {'revision': revision, 'payload': payload},
         }
 
+    def _open_store_for_guard(self) -> None:
+        """Abre el store (barrido de stale del indice) antes de leer la version."""
+        from sldb.api import SLDBStoreError, open_store
+        try:
+            open_store(self.store_path)
+        except SLDBStoreError as exc:
+            if 'store not prepared' in str(exc):
+                raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+            raise
+
+    def _refresh_editor_store(self) -> None:
+        """Re-sweep de la cache runtime del adapter (escrituras de otros procesos)."""
+        from sldb.api import SLDBStoreError
+        adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
+        refresh = getattr(adapter, 'refresh_for_concurrent_sessions', None) if adapter is not None else None
+        if not callable(refresh):
+            return
+        try:
+            refresh()
+        except SLDBStoreError as exc:
+            if 'store not prepared' in str(exc):
+                raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+            raise
+
     def _apply_changes(self, changes: list[dict[str, Any]]) -> Any:
         """apply_batch bajo adapter.lock y tras refresh_for_concurrent_sessions, como el guardado."""
-        from sldb.api import SLDBStoreError, apply_batch
+        from sldb.api import apply_batch
         adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
         lock = getattr(adapter, 'lock', None) if adapter is not None else None
         import contextlib
         ctx = lock if lock is not None else contextlib.nullcontext()
         with ctx:
-            if adapter is not None:
-                try:
-                    adapter.refresh_for_concurrent_sessions()
-                except SLDBStoreError as exc:
-                    if 'store not prepared' in str(exc):
-                        raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
-                    raise
+            self._refresh_editor_store()
             return apply_batch(self.store_path, changes, pythonpath=self._pythonpath())
 
     def _success_body(self, model_name: str, name: str) -> dict[str, Any]:

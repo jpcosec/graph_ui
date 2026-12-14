@@ -352,6 +352,32 @@ def test_edit_field_guards_the_batch_with_doc_version(test_env, server, monkeypa
     assert data['content_hash'] and data['content_hash'] != version_before
 
 
+def test_reapply_after_raw_external_write_does_not_conflict_again(test_env, server):
+    """Reaplicar sobre una escritura externa que no paso por sldb.api (shard viejo)
+    debe guardar en el primer intento: la guarda se lee tras refrescar el store,
+    no antes (si no, el refresco de `_apply_changes` resincroniza el shard y el
+    lote rebota con un segundo 409 y el aviso de conflicto no se va nunca)."""
+    root, _ops, task_a, _b, _c = test_env
+    revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
+    task_path = root / 'desk' / 'tasks' / f'{task_a}.md'
+    text = task_path.read_text(encoding='utf-8')
+    replaced = text.replace('Tarea A', 'Titulo externo E2E', 1)
+    assert replaced != text
+    task_path.write_text(replaced, encoding='utf-8')
+    # Primer guardado con la revision vieja: 409 con el payload vigente.
+    status, data = post(server, '/api/workspace/field', {
+        'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title',
+        'value': 'Titulo local E2E', 'op': 'set', 'revision': revision})
+    assert status == 409, data
+    assert data['current']['payload']['title'] == 'Titulo externo E2E'
+    # Reaplicar sobre la revision vigente: guarda ya, sin un segundo 409.
+    status, data = post(server, '/api/workspace/field', {
+        'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title', 'value': 'Titulo local E2E',
+        'op': 'set', 'revision': data['current']['revision']})
+    assert status == 200, data
+    assert 'Titulo local E2E' in task_path.read_text(encoding='utf-8')
+
+
 def test_cross_origin_post_rejected(test_env, server):
     _root, _ops, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')

@@ -48,8 +48,16 @@ def test_document_dialog_creates_an_atomdoc_with_the_model_id_prefix(editor_serv
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(url + "/")
-        page.wait_for_selector(".document-node", timeout=15000)
+        # Si un modulo del CDN (esm.sh) se corta al cargar, la pagina queda en
+        # blanco para siempre: recargar la carga inicial, sin tocar lo demas.
+        for _attempt in range(3):
+            page.goto(url + "/")
+            try:
+                page.wait_for_selector(".document-node", timeout=15000)
+                break
+            except Exception:
+                if _attempt == 2:
+                    raise
         page.locator(".toolbar .add-button").click()
         dialog = page.locator("dialog.document-dialog:not(.quick-create)")
         expect(dialog).to_be_visible()

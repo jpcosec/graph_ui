@@ -1300,9 +1300,17 @@ def test_workspace_edit_field_conflict_keeps_local_and_reapply(workspace_e2e_ser
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors = []
         page.on("pageerror", lambda error: (errors.append(str(error)), print("Browser error:", error)))
-        page.goto(f"{url}/workspace/node?id=TaskDoc:{source_id}&depth=1&tab=document")
         field_input = page.locator('[data-testid="field-edit"][data-field-path="title"]')
-        expect(field_input).to_be_visible(timeout=15000)
+        # Si un modulo del CDN (esm.sh) se corta al cargar, la pagina queda en
+        # blanco para siempre: recargar la carga inicial, sin tocar lo demas.
+        for _attempt in range(3):
+            page.goto(f"{url}/workspace/node?id=TaskDoc:{source_id}&depth=1&tab=document")
+            try:
+                expect(field_input).to_be_visible(timeout=15000)
+                break
+            except Exception:
+                if _attempt == 2:
+                    raise
         field_input.fill("Titulo local E2E")
 
         # Otro proceso cambia el mismo campo despues de leerlo: la escritura debe dar 409.
