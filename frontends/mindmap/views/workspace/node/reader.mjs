@@ -43,6 +43,40 @@ export function splitInline(line, linksByRaw = {}) {
  * strong, code, std_link (enlace Markdown estandar, sin clasificar) y span (marca sin render
  * propio). Los [[…]] se resuelven despues con splitInline sobre los nodos text.
  */
+function simpleWalkBlock(tokens, i, t, span) {
+  if (t.type === 'heading_open') {
+    const inl = tokens[i + 1];
+    return [{kind: 'heading', level: Number(t.tag.slice(1)), text: inl.content.trim(), inline: inlineNodes(inl.children), ...span(t)}, i + 3];
+  }
+  if (t.type === 'paragraph_open') return [{kind: 'paragraph', tight: !!t.hidden, inline: inlineNodes(tokens[i + 1].children), ...span(t)}, i + 3];
+  if (t.type === 'fence' || t.type === 'code_block') {
+    const content = t.content.endsWith('\n') ? t.content.slice(0, -1) : t.content;
+    return [{kind: 'code', info: t.info || '', lines: content.split('\n'), ...span(t)}, i + 1];
+  }
+  if (t.type === 'hr') return [{kind: 'hr', ...span(t)}, i + 1];
+  return null;
+}
+function walkListBlock(tokens, i, t, offset, span, walk) {
+  const ordered = t.type === 'ordered_list_open';
+  const close = ordered ? 'ordered_list_close' : 'bullet_list_close';
+  const list = {kind: 'list', ordered, start: ordered ? Number(t.attrGet('start') ?? 1) : null, items: [], ...span(t)};
+  i += 1;
+  while (i < tokens.length && tokens[i].type !== close) {
+    const item = tokens[i]; // list_item_open
+    const [children, next] = walk(i + 1, 'list_item_close');
+    list.items.push({line: item.map[0] + 1 + offset, ...span(item), blocks: children});
+    i = next;
+  }
+  return [list, i + 1];
+}
+function walkRawBlock(tokens, i, t, srcLines, span) {
+  let next = i + 1;
+  if (t.nesting === 1) {
+    let depth = 1;
+    while (next < tokens.length && depth > 0) { depth += tokens[next].nesting; next++; }
+  }
+  return [{kind: 'raw', lines: srcLines(t), ...span(t)}, next];
+}
 export function renderBlocks(text, md) {
   const lines = String(text ?? '').split('\n');
   const blocks = [];
@@ -65,45 +99,22 @@ export function renderBlocks(text, md) {
     while (i < tokens.length) {
       const t = tokens[i];
       if (stop && t.type === stop) return [out, i + 1];
-      if (t.type === 'heading_open') {
-        const inl = tokens[i + 1];
-        out.push({kind: 'heading', level: Number(t.tag.slice(1)), text: inl.content.trim(), inline: inlineNodes(inl.children), ...span(t)});
-        i += 3;
-      } else if (t.type === 'paragraph_open') {
-        out.push({kind: 'paragraph', tight: !!t.hidden, inline: inlineNodes(tokens[i + 1].children), ...span(t)});
-        i += 3;
-      } else if (t.type === 'fence' || t.type === 'code_block') {
-        const content = t.content.endsWith('\n') ? t.content.slice(0, -1) : t.content;
-        out.push({kind: 'code', info: t.info || '', lines: content.split('\n'), ...span(t)});
-        i += 1;
+      const simple = simpleWalkBlock(tokens, i, t, span);
+      if (simple) {
+        out.push(simple[0]);
+        i = simple[1];
       } else if (t.type === 'blockquote_open') {
         const [children, next] = walk(i + 1, 'blockquote_close');
         out.push({kind: 'quote', blocks: children, ...span(t)});
         i = next;
       } else if (t.type === 'bullet_list_open' || t.type === 'ordered_list_open') {
-        const ordered = t.type === 'ordered_list_open';
-        const close = ordered ? 'ordered_list_close' : 'bullet_list_close';
-        const list = {kind: 'list', ordered, start: ordered ? Number(t.attrGet('start') ?? 1) : null, items: [], ...span(t)};
-        i += 1;
-        while (i < tokens.length && tokens[i].type !== close) {
-          const item = tokens[i]; // list_item_open
-          const [children, next] = walk(i + 1, 'list_item_close');
-          list.items.push({line: item.map[0] + 1 + offset, ...span(item), blocks: children});
-          i = next;
-        }
+        const [list, next] = walkListBlock(tokens, i, t, offset, span, walk);
         out.push(list);
-        i += 1;
-      } else if (t.type === 'hr') {
-        out.push({kind: 'hr', ...span(t)});
-        i += 1;
+        i = next;
       } else if (t.map && t.nesting >= 0) {
         // Bloque sin render propio (p. ej. tablas): su fuente se muestra literal, como texto.
-        let next = i + 1;
-        if (t.nesting === 1) {
-          let depth = 1;
-          while (next < tokens.length && depth > 0) { depth += tokens[next].nesting; next++; }
-        }
-        out.push({kind: 'raw', lines: srcLines(t), ...span(t)});
+        const [block, next] = walkRawBlock(tokens, i, t, srcLines, span);
+        out.push(block);
         i = next;
       } else {
         i += 1;
@@ -117,6 +128,22 @@ export function renderBlocks(text, md) {
 
 const INLINE_PAIRS = {em_open: 'em', strong_open: 'strong'};
 
+function pushTextToken(parent, text) {
+  const last = parent.children[parent.children.length - 1];
+  if (last && last.type === 'text') last.text += text;
+  else parent.children.push({type: 'text', text});
+}
+function openInlineNode(parent, stack, node) {
+  parent.children.push(node);
+  stack.push(node);
+}
+function closeInlineNode(stack) {
+  if (stack.length > 1) {
+    const node = stack.pop();
+    if (node.type === 'std_link') { node.text = inlineText(node.children); delete node.children; }
+  }
+}
+const TEXT_TOKEN_TYPES = ['text', 'text_special', 'html_inline'];
 /** Tokens inline de markdown-it -> nodos de datos. El HTML nunca se interpreta: llega como texto. */
 export function inlineNodes(children) {
   const root = {children: []};
@@ -124,10 +151,8 @@ export function inlineNodes(children) {
   const top = () => stack[stack.length - 1];
   for (const c of children || []) {
     const parent = top();
-    if (c.type === 'text' || c.type === 'text_special' || c.type === 'html_inline') {
-      const last = parent.children[parent.children.length - 1];
-      if (last && last.type === 'text') last.text += c.content;
-      else parent.children.push({type: 'text', text: c.content});
+    if (TEXT_TOKEN_TYPES.includes(c.type)) {
+      pushTextToken(parent, c.content);
     } else if (c.type === 'softbreak') {
       parent.children.push({type: 'softbreak'});
     } else if (c.type === 'hardbreak') {
@@ -137,18 +162,11 @@ export function inlineNodes(children) {
     } else if (c.type === 'image') {
       parent.children.push({type: 'std_link', href: c.attrGet('src') ?? '', text: c.content});
     } else if (c.type === 'link_open') {
-      const node = {type: 'std_link', href: c.attrGet('href') ?? '', text: '', children: []};
-      parent.children.push(node);
-      stack.push(node);
+      openInlineNode(parent, stack, {type: 'std_link', href: c.attrGet('href') ?? '', text: '', children: []});
     } else if (c.nesting === 1) {
-      const node = {type: INLINE_PAIRS[c.type] || 'span', children: []};
-      parent.children.push(node);
-      stack.push(node);
+      openInlineNode(parent, stack, {type: INLINE_PAIRS[c.type] || 'span', children: []});
     } else if (c.nesting === -1) {
-      if (stack.length > 1) {
-        const node = stack.pop();
-        if (node.type === 'std_link') { node.text = inlineText(node.children); delete node.children; }
-      }
+      closeInlineNode(stack);
     } else if (c.content) {
       parent.children.push({type: 'text', text: c.content});
     }
