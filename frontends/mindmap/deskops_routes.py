@@ -2,7 +2,7 @@
 
 The task view (gates and its revision, the advance guard) is the deskops `task` ViewDoc
 read from `sldb serve` (`GET /views/task?id=...`, with ETag) and projected to the
-deskops contract by `deskops.cli.commands.view.project` in process (deskops CC34);
+deskops contract by `deskops.surfaces.cli.commands.view.project` in process (deskops CC34);
 the actions still go through deskops in process.
 """
 import atexit
@@ -111,7 +111,7 @@ class DeskopsViews:
         self.serves = serves or SldbServes()
 
     def view(self, root, name, params=None):
-        from deskops.cli.commands.view import ViewError, project
+        from deskops.surfaces.cli.commands.view import ViewError, project
         result = self.serves.view(root, name, params)
         try:
             return project(name, result, root)
@@ -120,7 +120,7 @@ class DeskopsViews:
             raise DeskError(str(exc), 503) from exc
 
     def task(self, root, selector):
-        from deskops.cli.commands.view import ViewError, task_params
+        from deskops.surfaces.cli.commands.view import ViewError, task_params
         try:
             params = task_params(root, selector)
         except ViewError as exc:
@@ -148,8 +148,8 @@ class DeskRoutes:
         return DeskopsOperations(self.root)
 
     def board(self):
-        from deskops import doc_access
-        from deskops.models import BoardDoc
+        from deskops.core import doc_access
+        from deskops.core.models import BoardDoc
         ops = self.operations()
         board = doc_access.read_doc(self.root / 'desk/tasks/Board.md', BoardDoc)
         entries, errors = [], []
@@ -168,7 +168,7 @@ class DeskRoutes:
         return doc_access.board_task_refs(self.root) if hasattr(doc_access, 'board_task_refs') else (board.get('tasks') or [])
 
     def _board_entry(self, doc_access, ops, ref):
-        from deskops.models import TaskDoc
+        from deskops.core.models import TaskDoc
         tasks_root = (self.root / 'desk/tasks').resolve()
         path = (self.root / ref).resolve()
         outside = (not path.is_relative_to(self.root) or not path.is_relative_to(tasks_root)
@@ -194,8 +194,8 @@ class DeskRoutes:
         return [entry for entry in entries if entry['id'] not in duplicate]
 
     def detail(self, ident):
-        from deskops import doc_access, lifecycle
-        from deskops.models import TaskDoc
+        from deskops.core import doc_access, lifecycle
+        from deskops.core.models import TaskDoc
         board = self.board()
         entry = next((entry for entry in board['tasks'] if entry['id'] == ident), None)
         if entry is None:

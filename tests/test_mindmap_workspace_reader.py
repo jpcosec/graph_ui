@@ -17,10 +17,10 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops import doc_access
-from deskops.bootstrap import SLDBBootstrap
-from deskops.lifecycle import write_lifecycle_graph
-from deskops.models import TaskDoc
+from deskops.core import doc_access
+from deskops.ops.bootstrap import SLDBBootstrap
+from deskops.core.lifecycle import write_lifecycle_graph
+from deskops.core.models import TaskDoc
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from mindmap import serve

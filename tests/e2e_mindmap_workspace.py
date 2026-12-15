@@ -10,8 +10,8 @@ import hashlib
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from deskops.bootstrap import SLDBBootstrap
-from deskops.lifecycle import write_lifecycle_graph
+from deskops.ops.bootstrap import SLDBBootstrap
+from deskops.core.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from mindmap.serve import make_server
@@ -1327,8 +1327,8 @@ def test_workspace_edit_field_conflict_keeps_local_and_reapply(workspace_e2e_ser
         field_input.fill("Titulo local E2E")
 
         # Otro proceso cambia el mismo campo despues de leerlo: la escritura debe dar 409.
-        from deskops import doc_access
-        from deskops.models import TaskCodeDoc
+        from deskops.core import doc_access
+        from deskops.core.models import TaskCodeDoc
         from sldb.api import save_document_payload
 
         task_path = root / 'desk' / 'tasks' / f'{source_id}.md'

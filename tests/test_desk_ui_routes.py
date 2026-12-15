@@ -19,11 +19,11 @@ _frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
 if _frontends_dir not in sys.path:
     sys.path.insert(0, _frontends_dir)
 
-pytest.importorskip('deskops.cli.commands.view', reason='this deskops has no `deskops view` (deskops UI01)')
+pytest.importorskip('deskops.surfaces.cli.commands.view', reason='this deskops has no `deskops view` (deskops UI01)')
 
 import deskops  # noqa: E402
-from deskops.bootstrap import SLDBBootstrap  # noqa: E402
-from deskops.lifecycle import write_lifecycle_graph  # noqa: E402
+from deskops.ops.bootstrap import SLDBBootstrap  # noqa: E402
+from deskops.core.lifecycle import write_lifecycle_graph  # noqa: E402
 from deskops.operations import DeskopsOperations  # noqa: E402
 from deskops.ops.desk_seed import seed_desk  # noqa: E402
 from desk import serve as desk_serve  # noqa: E402
@@ -176,7 +176,7 @@ def test_board_comes_from_sldb_serve_and_projects_to_deskops_view(desk_env, serv
     in its own process like the CLI: the process that wrote the store keeps sldb caches that
     give another revision for the same rows), and deskops' projection of it is
     `deskops view board`."""
-    from deskops.cli.commands.view import project
+    from deskops.surfaces.cli.commands.view import project
 
     root, _, _ = desk_env
     instance, base = server
@@ -194,7 +194,7 @@ def test_board_comes_from_sldb_serve_and_projects_to_deskops_view(desk_env, serv
 
 
 def test_advance_with_the_etag_read_before_an_edit_is_409(desk_env, server):
-    from deskops.cli.main import main as deskops_main
+    from deskops.surfaces.cli.main import main as deskops_main
 
     root, _, ids = desk_env
     _, base = server
@@ -284,7 +284,7 @@ def inbox_env(tmp_path, monkeypatch):
 
 
 def _send(root, title, body='Cuerpo de la nota.'):
-    from deskops.cli.main import main as deskops_main
+    from deskops.surfaces.cli.main import main as deskops_main
 
     assert deskops_main(['message', 'send', '--root', str(root), '--title', title, '--kind', 'suggestion', body]) == 0
     return next(p for p in (root / 'desk/inbox').glob('*.md') if p.stem.endswith('-' + title.lower().replace(' ', '-')))

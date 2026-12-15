@@ -55,8 +55,8 @@ python3 -m pytest -q tests/test_desk_ui_routes.py   # rutas contra desks tempora
 python3 -m pytest -q tests/e2e_desk_ui.py           # navegador real (Playwright)
 ```
 
-Ambos se saltan si el deskops importable no trae `deskops.cli.commands.view`. Board y Tarea
-salen de `sldb serve` y se proyectan al contrato con `deskops.cli.commands.view.project` en el
+Ambos se saltan si el deskops importable no trae `deskops.surfaces.cli.commands.view`. Board y Tarea
+salen de `sldb serve` y se proyectan al contrato con `deskops.surfaces.cli.commands.view.project` en el
 mismo proceso; Drawer, Inbox y Agentes los da `deskops view` en proceso (lo que deskops lee
 fuera de su store). Mientras sldb no resuelva una ViewDoc de un store enlazado (H9), un desk
 cuyo store no trackea las ViewDoc responde 502 con `Unknown view: board`; los tests las

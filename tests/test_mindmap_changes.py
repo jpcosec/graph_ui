@@ -21,9 +21,9 @@ import pytest
 import sldb.api as api
 from sldb.api.anchors import record_anchor, write_anchor
 from sldb.code.runtime import available
-from deskops.bootstrap import SLDBBootstrap
+from deskops.ops.bootstrap import SLDBBootstrap
 from deskops.ops.desk_seed import seed_desk
-from deskops.lifecycle import write_lifecycle_graph
+from deskops.core.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
 from mindmap import serve
 

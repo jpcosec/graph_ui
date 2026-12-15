@@ -23,10 +23,10 @@ _frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
 if _frontends_dir not in sys.path:
     sys.path.insert(0, _frontends_dir)
 
-pytest.importorskip('deskops.cli.commands.view', reason='this deskops has no `deskops view` (deskops UI01)')
+pytest.importorskip('deskops.surfaces.cli.commands.view', reason='this deskops has no `deskops view` (deskops UI01)')
 
-from deskops.cli.main import main as deskops_main  # noqa: E402
-from deskops.cli.commands import view as deskops_view  # noqa: E402
+from deskops.surfaces.cli.main import main as deskops_main  # noqa: E402
+from deskops.surfaces.cli.commands import view as deskops_view  # noqa: E402
 from desk import serve as desk_serve  # noqa: E402
 
 OPEN_NOTE_TITLE = 'Nota abierta ViewDoc'

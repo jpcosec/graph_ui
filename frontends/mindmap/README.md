@@ -175,7 +175,7 @@ Formato mínimo:
 ```
 
 Para una clase ya existente, el modelo declara por ejemplo
-`"ref": "deskops.models.board:BoardDoc"` y su `name` debe ser `BoardDoc`.
+`"ref": "deskops.core.models.board:BoardDoc"` y su `name` debe ser `BoardDoc`.
 La compilación es idempotente: un documento existente se actualiza y uno nuevo
 se crea; cambiarle la clase se rechaza para evitar migraciones implícitas.
 No se usa localStorage como fuente de documentos del store — solo Brainstorm

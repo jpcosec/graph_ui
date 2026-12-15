@@ -4,82 +4,82 @@ links:
   path: ../../deskops/.sldb
 models:
 - name: TaskDoc
-  model_ref: deskops.models:TaskDoc
+  model_ref: deskops.core.models:TaskDoc
   origin: deskops
 - name: BoardDoc
-  model_ref: deskops.models:BoardDoc
+  model_ref: deskops.core.models:BoardDoc
   origin: deskops
 - name: PillDoc
-  model_ref: deskops.models:PillDoc
+  model_ref: deskops.core.models:PillDoc
   origin: deskops
 - name: AtomDoc
-  model_ref: deskops.models:AtomDoc
+  model_ref: deskops.core.models:AtomDoc
   origin: deskops
 - name: RitualDoc
-  model_ref: deskops.models:RitualDoc
+  model_ref: deskops.core.models:RitualDoc
   origin: deskops
 - name: InboxNoteDoc
-  model_ref: deskops.models:InboxNoteDoc
+  model_ref: deskops.core.models:InboxNoteDoc
   origin: deskops
 - name: MaterializationContractDoc
-  model_ref: deskops.models:MaterializationContractDoc
+  model_ref: deskops.core.models:MaterializationContractDoc
   origin: deskops
 - name: RoleDoc
-  model_ref: deskops.models:RoleDoc
+  model_ref: deskops.core.models:RoleDoc
   origin: deskops
 - name: StepDoc
-  model_ref: deskops.models:StepDoc
+  model_ref: deskops.core.models:StepDoc
   origin: deskops
 - name: RepositoryDoc
-  model_ref: deskops.models:RepositoryDoc
+  model_ref: deskops.core.models:RepositoryDoc
   origin: deskops
 - name: ProtoAtomDoc
-  model_ref: deskops.models:ProtoAtomDoc
+  model_ref: deskops.core.models:ProtoAtomDoc
   origin: deskops
 - name: CrossroadDoc
-  model_ref: deskops.models:CrossroadDoc
+  model_ref: deskops.core.models:CrossroadDoc
   origin: deskops
 - name: RelationTypeDoc
   model_ref: sldb.models.relation_type_doc:RelationTypeDoc
 - name: RelationDoc
   model_ref: sldb.models.relation_doc:RelationDoc
 - name: RunDoc
-  model_ref: deskops.models:RunDoc
+  model_ref: deskops.core.models:RunDoc
   origin: deskops
 - name: RuntimeProfileDoc
-  model_ref: deskops.models:RuntimeProfileDoc
+  model_ref: deskops.core.models:RuntimeProfileDoc
   origin: deskops
 - name: DeskFAQDoc
-  model_ref: deskops.models:DeskFAQDoc
+  model_ref: deskops.core.models:DeskFAQDoc
   origin: deskops
 - name: ReviewDoc
-  model_ref: deskops.models:ReviewDoc
+  model_ref: deskops.core.models:ReviewDoc
   origin: deskops
 - name: TaskAggregateDoc
-  model_ref: deskops.models:TaskAggregateDoc
+  model_ref: deskops.core.models:TaskAggregateDoc
   origin: deskops
 - name: TaskCodeDoc
-  model_ref: deskops.models:TaskCodeDoc
+  model_ref: deskops.core.models:TaskCodeDoc
   origin: deskops
 - name: TaskDebugDoc
-  model_ref: deskops.models:TaskDebugDoc
+  model_ref: deskops.core.models:TaskDebugDoc
   origin: deskops
 - name: TaskDecisionDoc
-  model_ref: deskops.models:TaskDecisionDoc
+  model_ref: deskops.core.models:TaskDecisionDoc
   origin: deskops
 - name: TaskDocsDoc
-  model_ref: deskops.models:TaskDocsDoc
+  model_ref: deskops.core.models:TaskDocsDoc
   origin: deskops
 - name: TaskExternalDoc
-  model_ref: deskops.models:TaskExternalDoc
+  model_ref: deskops.core.models:TaskExternalDoc
   origin: deskops
 - name: TaskRefactorDoc
-  model_ref: deskops.models:TaskRefactorDoc
+  model_ref: deskops.core.models:TaskRefactorDoc
   origin: deskops
 - name: RuleDoc
   model_ref: sldb.models.rule_doc:RuleDoc
 - name: AtomAdrDoc
-  model_ref: deskops.models:AtomAdrDoc
+  model_ref: deskops.core.models:AtomAdrDoc
 - name: ViewDoc
   model_ref: sldb.models.notation_models:ViewDoc
 predicates:

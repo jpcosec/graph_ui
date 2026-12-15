@@ -5,7 +5,7 @@ Serves the shell (index.html, app.js, styles.css) and the read-only views of
 ``deskops view ... --format json``: ``board`` and ``task`` are the deskops ViewDocs read
 from ``sldb serve`` (``GET /views/<view>`` with ETag, one ``sldb serve`` per desk store,
 started on first use unless ``--sldb-url`` names the default desk's) and projected to the
-deskops contract in process (``deskops.cli.commands.view.project``); ``drawer``,
+deskops contract in process (``deskops.surfaces.cli.commands.view.project``); ``drawer``,
 ``inbox`` and ``agents`` are what deskops reads outside its store, asked to the deskops
 CLI in process, like the actions. If ``sldb serve`` does not answer, the view is a 502
 with its message. The only writes are ``POST /api/desk/advance``, delegated to graph_ui's
@@ -89,7 +89,7 @@ class DeskCatalog:
         desks: list[dict[str, Any]] = []
         default_id = None
         try:
-            from deskops import doc_access
+            from deskops.core import doc_access
             from deskops.operations import DeskopsOperations
 
             ops = DeskopsOperations(self.registry)
@@ -198,7 +198,7 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
 
     def _deskops_json(self, argv: list[str], status: int) -> dict[str, Any]:
         """``deskops <argv>`` run in process through its CLI entry point, its JSON output."""
-        from deskops.cli.main import main as deskops_main
+        from deskops.surfaces.cli.main import main as deskops_main
 
         out, err = io.StringIO(), io.StringIO()
         with self.deskops_lock, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -267,7 +267,7 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
             raise DeskUIError('La nota cambió desde que se leyó. Actualiza antes de actuar.', 409)
         argv = (['message', 'ack', path.stem, '--root', str(root), '--format', 'json'] if action == 'ack'
                 else ['promote', 'inbox-to-drawer-task', path.name, '--root', str(root)])
-        from deskops.cli.main import main as deskops_main
+        from deskops.surfaces.cli.main import main as deskops_main
 
         out, err = io.StringIO(), io.StringIO()
         with self.deskops_lock, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

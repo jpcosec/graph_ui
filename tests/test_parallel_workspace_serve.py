@@ -6,8 +6,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops.bootstrap import SLDBBootstrap
-from deskops.lifecycle import write_lifecycle_graph
+from deskops.ops.bootstrap import SLDBBootstrap
+from deskops.core.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from workspace import serve as ws_serve
