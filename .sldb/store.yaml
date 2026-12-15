@@ -462,6 +462,9 @@ include:
   - views/drawer.md
   - views/inbox.md
   - views/task.md
+- model: TaskCodeDoc
+  paths:
+  - desk/tasks/task-los-tests-de-graph-ui-dejan-store-is-prepared-y-migrate-layout-miran-el-store-por-la-api-publica.md
 graph_backend: networkx
 policy: {}
 seeds:
