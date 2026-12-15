@@ -462,9 +462,6 @@ include:
   - views/drawer.md
   - views/inbox.md
   - views/task.md
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-los-controles-del-shell-y-de-la-notacion-que-sldb-ve-en-templates-htm-llevan-localizador.md
 graph_backend: networkx
 policy: {}
 seeds:

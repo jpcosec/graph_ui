@@ -119,3 +119,4 @@
 {"task_id": "task-graph-ui-mide-de-nuevo-la-cobertura-de-sus-controles-con-los-facts-htm-de-sldb", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-usa-el-cliente-de-sldb-surface-core-en-vez-del-adaptador-local", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-maquina-de-guardado-del-editor-de-grafo-habla-con-sldb-serve-por-changes-propose-apply-undo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-los-controles-del-shell-y-de-la-notacion-que-sldb-ve-en-templates-htm-llevan-localizador", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
