@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-graph-ui-traduce-store-no-encontrado-y-no-preparado-de-sldb-a-503-en-una-sola-funcion.md
   - desk/tasks/task-los-tests-de-captura-rapida-usan-un-store-sintetico-no-el-desk-de-graph-ui.md
 graph_backend: networkx
 policy: {}
