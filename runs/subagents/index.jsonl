@@ -113,3 +113,4 @@
 {"task_id": "task-los-modulos-puros-de-la-notacion-y-el-worker-de-elk-pasan-al-paquete-del-editor-sin-copias", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-toma-el-tema-de-astryx-y-avisa-seleccion-y-foco-hacia-afuera", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-dibuja-anclas-pedidas-por-prop-junto-a-cada-glifo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-el-editor-de-grafo-trae-la-maquina-de-guardado-xstate-de-la-prueba-y-se-monta-con-mount", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
