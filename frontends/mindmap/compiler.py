@@ -119,7 +119,7 @@ def generate_models_module(spec: dict[str, Any], destination: Path) -> list[str]
     if not isinstance(models, list):
         raise CompileError("models debe ser una lista.")
     generated: list[str] = []
-    lines = ["from typing import Any", "", "from pydantic import Field", "", "from sldb import StructuredNLDoc", ""]
+    lines = ["from typing import Any", "", "from pydantic import Field", "", "from sldb.api import StructuredNLDoc", ""]
     for raw in models:
         model = _ensure_object(raw, "Cada model")
         if model.get("ref"):

@@ -113,7 +113,7 @@ def test_an_unimportable_model_is_reported_not_fatal(tmp_path):
     module = tmp_path / "broken_models.py"
     module.write_text(
         "from pydantic import Field\n"
-        "from sldb import StructuredNLDoc\n\n\n"
+        "from sldb.api import StructuredNLDoc\n\n\n"
         "class BrokenDoc(StructuredNLDoc):\n"
         "    __template__ = '# ⸢rev•title⸥'\n"
         "    title: str = Field(description='Broken title.')\n",
