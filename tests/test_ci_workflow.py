@@ -86,3 +86,25 @@ def test_python_jobs_rebuild_the_derived_store_beside_deskops():
         assert build.index("../../deskops") < build.rindex("sldb stores build")
     assert "sldb stores build --check" in _runs(_jobs()["mindmap"])
     assert (ROOT / ".sldb" / "store.yaml").exists()
+
+
+def test_ux_coverage_job_extracts_to_a_temp_store_and_uploads_the_report():
+    """`specir ux coverage` corre en CI sobre un store temporal (nunca el versionado) y
+    deja el md como artefacto. No hay umbral: un porcentaje bajo no rompe el job, por eso
+    ningún paso compara el porcentaje ni pasa --strict."""
+    job = _jobs()["ux-coverage"]
+    runs = _runs(job)
+    joined = "\n".join(runs)
+    # specir (y sldb/deskops) vienen de git main vía requirements-suite, como los demás jobs;
+    # el extra [code] de sldb aporta las gramáticas tree-sitter sin las que extract se salta el TSX.
+    assert ".github/requirements-suite.txt" in joined
+    assert "structuredLanguageDB[code] @ git+https://github.com/jpcosec/sldb@main" in joined
+    assert "mktemp -d" in joined and "sldb stores init" in joined
+    assert "specir ux extract . --store" in joined
+    assert "specir ux coverage" in joined and "--tests tests" in joined and "--format md" in joined
+    assert "--strict" not in joined and "threshold" not in joined.lower()
+    uploads = [s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact")]
+    assert uploads and uploads[0]["with"]["name"] == "ux-coverage"
+    assert "ux-coverage.md" in uploads[0]["with"]["path"] or "UX_COVERAGE_MD" in uploads[0]["with"]["path"]
+    # El humo que corre el mismo comando sobre un repo sintético existe y se recoge en el job pytest.
+    assert (ROOT / "tests" / "test_ux_coverage.py").exists()

@@ -126,3 +126,38 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: e2e
         run: python -m pytest tests/e2e_*.py -q -rs
+
+  ux-coverage:
+    name: specir ux coverage (informativo, no bloquea por porcentaje)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            .github/requirements-suite.txt
+      - name: Install graph_ui and the suite (sldb, deskops y specir desde git main)
+        run: |
+          python -m pip install --src "$RUNNER_TEMP/suite-src" -r .github/requirements-suite.txt -e ".[test]"
+          # Sin el extra `code` de sldb no hay gramáticas tree-sitter y `ux extract` se salta todo el TS/TSX.
+          python -m pip install "structuredLanguageDB[code] @ git+https://github.com/jpcosec/sldb@main"
+      - name: Extraer controles a un store temporal y medir la cobertura e2e
+        run: |
+          UX_TMP="$(mktemp -d)"
+          sldb stores init --path "$UX_TMP/proj"
+          python -m specir.install --store "$UX_TMP/proj/.sldb" > "$UX_TMP/specir-install.log"
+          specir ux extract . --store "$UX_TMP/proj/.sldb" > "$UX_TMP/extract.log"
+          cat "$UX_TMP/extract.log"
+          # Solo informa: `ux coverage` sale 0 aunque el porcentaje sea bajo; no hay umbral.
+          specir ux coverage --store "$UX_TMP/proj/.sldb" --tests tests --format md > "$UX_TMP/ux-coverage.md"
+          cat "$UX_TMP/ux-coverage.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "UX_COVERAGE_MD=$UX_TMP/ux-coverage.md" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ux-coverage
+          path: ${{ env.UX_COVERAGE_MD }}
+          if-no-files-found: ignore
