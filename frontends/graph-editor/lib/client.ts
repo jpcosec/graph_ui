@@ -1,36 +1,44 @@
 /**
  * Cliente de datos del editor de grafo: la única vía por la que lee.
  *
- * Forma compatible con `SldbClient` de sldb (`surface/src/core/client.ts`):
- * las tres formas ya coinciden con `GraphDocument`/`ResolvedNotationView`
- * de su contrato, así que una anfitriona puede pasar su cliente de sldb
- * (con `evaluateView` añadido, que sldb todavía no expone) o el adaptador
- * local de abajo, sin que el editor sepa cuál. Este módulo no importa el
- * paquete de sldb: la interfaz es estructural.
+ * El tipo contrato es el de `@sldb/surface-core` (sldb, `surface/src/core`):
+ * `GraphEditorClient` es el subconjunto `documents`/`notationView`/
+ * `evaluateView` de su `SldbClient`, con los tipos `GraphDocument`,
+ * `ResolvedNotationView` y `EvaluatedView` de ese paquete. Una anfitriona
+ * pasa el `createHttpClient` de surface-core (o el wrapper
+ * `createSldbGraphClient` de `./sldb-client`) sin que el editor sepa cuál.
+ *
+ * Los imports de surface-core son solo de tipos (`import type`): este módulo
+ * se carga también desde Node sin bundler (tests del área),
+ * donde el paquete puede no estar instalado; el cliente runtime se crea en
+ * `./sldb-client`, que sí importa el valor.
+ *
+ * Dependencia: `file:../../../../sldb/surface/packages/surface-core` en
+ * `package.json` — el checkout hermano `sldb` junto a `UIs/graph_ui`, el
+ * mismo layout relativo que ya usa CI para deskops. El paquete apunta a su
+ * `dist/`, que no está versionado en sldb: hay que construirlo una vez con
+ * `npm run build:core` en `sldb/surface` (probado contra sldb `f42382aaf`).
+ * La CI de graph_ui no instala este paquete (solo otras superficies);
+ * un job futuro que lo instale debe checkear sldb al lado y correr ese build.
+ *
+ * `createLocalGraphClient` queda como adaptador legado sobre las rutas
+ * `/api/*` de graph_ui para anfitrionas que aún no tengan surface-core a
+ * mano; la vía nueva es `createSldbGraphClient`.
  */
+import type {EvaluatedView, GraphDocument, ResolvedNotationView, SldbClient} from '@sldb/surface-core';
 
-/** Documento del store, tal como lo devuelve `GET /graph` de sldb. */
-export interface GraphDocument {
-  id: string;
-  model_name: string;
-  payload: Record<string, unknown>;
-}
+/** Tipos del contrato de surface-core, reexportados para las anfitrionas. */
+export type {EvaluatedView, GraphDocument, ResolvedNotationView};
 
-export interface GraphDataClient {
-  /** Catálogo completo de documentos (`SpecDoc`/`ViewDoc` incluidos). */
-  documents(): Promise<GraphDocument[]>;
-  /** Vista de notación resuelta para un spec (`ResolvedNotationView`). */
-  notationView(spec: string): Promise<unknown>;
-  /**
-   * Vista evaluada en crudo para una ref `ViewDoc:`; el lienzo la adapta a
-   * la forma de `notationView` (`viewAsNotation`). Opcional porque el
-   * `SldbClient` de sldb todavía no la ofrece (§5.1 del diseño G-A).
-   */
-  evaluateView?(ref: string): Promise<unknown>;
-}
+/**
+ * Cliente único del editor: el subconjunto de datos de `SldbClient`.
+ * `evaluateView` ya no es opcional: surface-core lo expone
+ * (`GET /views/projection/evaluate`, con `EvaluatedView`).
+ */
+export type GraphEditorClient = Pick<SldbClient, 'documents' | 'notationView' | 'evaluateView'>;
 
-/** Nombre con el que el esqueleto de `GraphEditor` ya exponía esta interfaz. */
-export type GraphEditorClient = GraphDataClient;
+/** Alias histórico del mismo contrato. */
+export type GraphDataClient = GraphEditorClient;
 
 /** Función `request(path, init?)` ya resuelta de graph_ui (`shell/api.js`). */
 export type GraphRequest = (path: string, init?: RequestInit) => Promise<any>;
@@ -56,7 +64,7 @@ function errorMessage(body: unknown, status: number): string {
 export function createLocalGraphClient(
   requestOrBase?: GraphRequest | string,
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
-): GraphDataClient {
+): GraphEditorClient {
   const request: GraphRequest =
     typeof requestOrBase === 'function'
       ? requestOrBase
@@ -73,8 +81,8 @@ export function createLocalGraphClient(
         };
 
   return {
-    documents: async () => (await request('/api/graph')).documents,
-    notationView: (spec) => request(`/api/notation/view?spec=${encodeURIComponent(spec)}`),
-    evaluateView: (ref) => request(`/api/views/evaluate?view=${encodeURIComponent(ref)}`),
+    documents: async () => (await request('/api/graph')).documents as GraphDocument[],
+    notationView: (spec) => request(`/api/notation/view?spec=${encodeURIComponent(spec)}`) as Promise<ResolvedNotationView>,
+    evaluateView: (ref) => request(`/api/views/evaluate?view=${encodeURIComponent(ref)}`) as Promise<EvaluatedView>,
   };
 }

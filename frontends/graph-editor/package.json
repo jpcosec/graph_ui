@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@astryxdesign/theme-neutral": "^0.7.17",
+    "@sldb/surface-core": "file:../../../../sldb/surface/packages/surface-core",
     "@stylexjs/stylex": "^0.19.2",
     "@xyflow/react": "^12.11.5",
     "elkjs": "^0.11.1",

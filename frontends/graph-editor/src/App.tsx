@@ -5,15 +5,26 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Layout} from '@astryxdesign/core/Layout';
 import {Stack} from '@astryxdesign/core/Stack';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
-import {GraphEditor, type GraphEditorClient, type GraphSelection} from '../components/GraphEditor';
+import {GraphEditor, type GraphSelection} from '../components/GraphEditor';
+import {createSldbGraphClient} from '../lib/sldb-client';
 import {themes, defaultThemeSlug} from './astryx-themes';
 import fixture from '../../../tests/fixtures/notation-view-class.json';
 
-const demoClient: GraphEditorClient = {
-  documents: async () => [],
-  notationView: async () => null,
-  evaluateView: async () => null,
+// La demo dibuja con el cliente de @sldb/surface-core: con VITE_SLDB_URL
+// apunta a un `sldb serve` real; sin ella, el mismo cliente HTTP habla con
+// un fetch que sirve el fixture en las rutas de surface-core (/graph,
+// /notations/view, /views/projection/evaluate), sin servidor.
+const sldbUrl = import.meta.env.VITE_SLDB_URL as string | undefined;
+const fixtureFetch = async (input: string, init?: RequestInit) => {
+  const url = String(input);
+  const json = (body: unknown) => new Response(JSON.stringify(body), {status: 200, headers: {'Content-Type': 'application/json'}});
+  if (url.startsWith('/graph'))
+    return json({documents: [{id: fixture.spec, model_name: 'SpecDoc', path: '', payload: {title: fixture.title}}]});
+  if (url.startsWith('/notations/view')) return json(fixture);
+  if (url.startsWith('/views/projection/evaluate')) return json({view: {}, nodes: [], edges: [], layout: {}, spec: {}, gaps: []});
+  return fetch(input, init);
 };
+const demoClient = sldbUrl ? createSldbGraphClient(sldbUrl) : createSldbGraphClient('', fixtureFetch);
 
 export function App() {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
@@ -50,7 +61,8 @@ export function App() {
           <div style={{height: '100%', padding: 8}}>
             <GraphEditor
               client={demoClient}
-              view={fixture}
+              view={sldbUrl ? undefined : fixture}
+              spec={sldbUrl ? fixture.spec : undefined}
               onSelectionChange={setSelection}
               focusRequest={focusRequest}
               anchors={[

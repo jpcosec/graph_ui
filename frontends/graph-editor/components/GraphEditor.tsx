@@ -5,7 +5,7 @@ import type {ComponentType} from 'react';
 import type {GraphEditorClient} from '../lib/client';
 
 /** Cliente único de datos del editor: vive en `lib/client.ts` y se reexporta aquí. */
-export type {GraphEditorClient} from '../lib/client';
+export type {EvaluatedView, GraphDocument, GraphEditorClient, ResolvedNotationView} from '../lib/client';
 
 import {anchorMarkers} from '../lib/anchors';
 import type {GraphAnchorInput} from '../lib/anchors';

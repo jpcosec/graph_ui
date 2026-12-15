@@ -63,11 +63,18 @@ def test_graph_editor_skeleton_props_match_doc_and_demo():
 
 def test_graph_editor_client_interface_and_local_adapter():
     client = (PKG / "lib/client.ts").read_text(encoding="utf-8")
-    for method in ("documents(): Promise<GraphDocument[]>", "notationView(spec: string)", "evaluateView?"):
-        assert method in client, method
+    # El contrato es el de @sldb/surface-core (evaluateView ya no opcional).
+    assert "@sldb/surface-core" in client
+    assert 'Pick<SldbClient, \'documents\' | \'notationView\' | \'evaluateView\'>' in client
+    assert "EvaluatedView" in client and "ResolvedNotationView" in client
     assert "createLocalGraphClient" in client
     for route in ("/api/graph", "/api/notation/view?spec=", "/api/views/evaluate?view="):
         assert route in client, route
+    # El cliente runtime contra sldb vive en lib/sldb-client.ts y usa surface-core.
+    sldb_client = (PKG / "lib/sldb-client.ts").read_text(encoding="utf-8")
+    assert "createHttpClient" in sldb_client and "createSldbGraphClient" in sldb_client
+    data = json.loads((PKG / "package.json").read_text(encoding="utf-8"))
+    assert data["dependencies"]["@sldb/surface-core"].startswith("file:")
     # El esqueleto consume la interfaz de lib/ sin duplicarla ni redefinirla.
     tsx = (PKG / "components" / "GraphEditor.tsx").read_text(encoding="utf-8")
     assert "from '../lib/client'" in tsx
