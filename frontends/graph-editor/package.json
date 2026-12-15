@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Editor de grafo de graph_ui como paquete de integración de Astryx",
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit && astryx integration check --strict",
     "check": "astryx integration check",
     "build": "vite build",
@@ -19,7 +20,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@astryxdesign/theme-neutral": "^0.7.17",
@@ -29,10 +31,12 @@
     "htm": "^3.1.1",
     "lucide": "^0.577.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "xstate": "^5.33.4"
   },
   "files": [
     "components",
+    "lib",
     "astryx.integration.mjs"
   ]
 }

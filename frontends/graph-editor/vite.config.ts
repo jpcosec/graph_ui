@@ -1,4 +1,4 @@
-import {defineConfig} from 'vite';
+import {defineConfig} from 'vitest/config';
 import {fileURLToPath} from 'node:url';
 
 // El lienzo interno (NotationCanvas) vive en mindmap y resuelve sus paquetes
@@ -23,4 +23,6 @@ export default defineConfig({
   },
   // La demo importa el fixture de tests/ (fuera de la raíz del paquete).
   server: {fs: {allow: ['../..']}},
+  // La máquina de guardado se prueba en node, sin navegador.
+  test: {environment: 'node', include: ['tests/**/*.test.ts']},
 });
