@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 import sldb.api as api
-from sldb.core.exceptions import SLDBError
+from sldb.api import SLDBError
 
 MINDMAP = Path(__file__).parents[1] / "frontends" / "mindmap"
 FIXTURE = json.loads((MINDMAP / "fixtures" / "kb-small.json").read_text(encoding="utf-8"))

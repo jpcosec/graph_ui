@@ -25,7 +25,7 @@ class ExplorerMixin:
         found' si no hay directorio de store), que aqui responde 503 con su codigo y el mensaje de
         sldb. El store ya existe (lo comprueban los llamadores)."""
         from sldb.api import read_store
-        from sldb.core.exceptions import SLDBStoreError
+        from sldb.api import SLDBStoreError
         try:
             read_store(self.store_path)
         except SLDBStoreError as exc:

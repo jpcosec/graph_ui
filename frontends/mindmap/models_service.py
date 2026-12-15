@@ -28,7 +28,7 @@ class FieldAddParams:
 
 def detail(store, model: str) -> dict[str, Any]:
     from sldb.api import describe_model
-    from sldb.core.exceptions import SLDBError
+    from sldb.api import SLDBError
 
     try:
         description = describe_model(store.store, model, store.pythonpath)
@@ -39,7 +39,7 @@ def detail(store, model: str) -> dict[str, Any]:
 
 def list_models(store) -> list[dict[str, Any]]:
     from sldb.api import models_catalog
-    from sldb.core.exceptions import SLDBError
+    from sldb.api import SLDBError
 
     try:
         return models_catalog(store.store, store.root)
@@ -49,7 +49,7 @@ def list_models(store) -> list[dict[str, Any]]:
 
 def _draft_response(op, extra: dict[str, Any]) -> dict[str, Any]:
     """Corre una operación que deja un draft y arma la respuesta (misma forma que sldb serve)."""
-    from sldb.core.exceptions import SLDBError
+    from sldb.api import SLDBError
 
     try:
         draft = op()
@@ -60,7 +60,7 @@ def _draft_response(op, extra: dict[str, Any]) -> dict[str, Any]:
 
 def _report_response(op) -> dict[str, Any]:
     """Corre una operación que devuelve un reporte y arma la respuesta (misma forma que sldb serve)."""
-    from sldb.core.exceptions import SLDBError
+    from sldb.api import SLDBError
 
     try:
         report = op()
