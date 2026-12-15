@@ -117,3 +117,4 @@
 {"task_id": "task-el-lienzo-de-la-notacion-vive-en-el-paquete-del-editor-de-grafo-y-mindmap-lo-importa-de-ahi", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-paquete-del-editor-de-grafo-queda-sin-funciones-sobre-ccn-15-en-lizard", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-graph-ui-mide-de-nuevo-la-cobertura-de-sus-controles-con-los-facts-htm-de-sldb", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-el-editor-de-grafo-usa-el-cliente-de-sldb-surface-core-en-vez-del-adaptador-local", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
