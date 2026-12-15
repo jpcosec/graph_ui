@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-el-editor-de-grafo-de-graph-ui-nace-como-paquete-de-integracion-de-astryx-en-react-19-con-su-demo.md
   - desk/tasks/task-el-editor-de-grafo-recibe-sus-datos-por-un-cliente-y-la-vista-de-notacion-acepta-datos-por-props.md
   - desk/tasks/task-los-modulos-puros-de-la-notacion-y-el-worker-de-elk-pasan-al-paquete-del-editor-sin-copias.md
   - desk/tasks/task-el-editor-de-grafo-toma-el-tema-de-astryx-y-avisa-seleccion-y-foco-hacia-afuera.md
