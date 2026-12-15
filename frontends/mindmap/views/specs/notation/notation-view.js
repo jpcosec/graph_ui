@@ -7,6 +7,7 @@ import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE,
 import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from '../../../../graph-editor/lib/notation/notation-draw.mjs';
 import {bestLayout, pathOf, POINT_SHAPES} from '../../../../graph-editor/lib/notation/notation-layout.mjs';
 import {glyphVars, paletteInk, themed, innerVars, containerOutline} from '../../../../graph-editor/lib/notation/notation-style.mjs';
+import {selectionFromFlowNodes, focusCenterFor, focusRequestKey} from '../../../../graph-editor/lib/notation/notation-selection.mjs';
 import {GlyphIcon, ShapeOutline, NotationLegend, useIcons} from './notation-style.js';
 import {exportSvg} from '../../../../graph-editor/lib/notation/notation-svg.mjs';
 import {exportHtml} from '../../../../graph-editor/lib/notation/notation-html.mjs';
@@ -341,7 +342,7 @@ function notationCanvasContent({current, documents, state, scene, laneFit, laneS
     : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light')}
         onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
         onNodesChange=${onNodesChange}
-        minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || 'light'}>
+        minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || undefined}>
         ${ringsExtent?.rings?.length ? html`<${ViewportPortal}><svg className="notation-rings" width=${ringsExtent.width} height=${ringsExtent.height} viewBox=${`0 0 ${ringsExtent.width} ${ringsExtent.height}`} aria-hidden="true">
           ${ringsExtent.rings.filter(ring => ring.radius > 0).map(ring => (ring.sectors && ring.sectors.length > 1)
             ? ring.sectors.map(sector => ringSectorView(ring, sector))
@@ -376,9 +377,13 @@ function notationMainView(props) {
 //   useSource); manda sobre `client.documents()` y sobre el contexto.
 // - `view`: vista resuelta ya cargada (controlado; no se pide al cliente).
 // - `resolveUrl`: cómo abrir un documento enlazado, fuera del contexto.
+// - `onSelectionChange(sel)`: avisa el clic en un glifo ({nodeId, doc, refs} o null).
+// - `focusRequest {nodeId, nonce?}`: centra ese nodo (una vez por nonce).
+// Sin `skin` el lienzo no pasa `colorMode` a React Flow: manda el tema de la
+// anfitriona (GraphEditor/Astryx). Con `skin` (mindmap) todo sigue igual.
 // Fuera de los contextos de mindmap `useSource()` da null: con props el
 // lienzo se basta; sin props ni cliente sigue el camino de siempre.
-export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp}) {
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
   const viewContext = useViewContext();
@@ -412,7 +417,7 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || specProp || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
   const current = resolveSpecId(specIds, [specId]) || controlledView?.spec || (controlledView ? specId : null);
   const [state, setState] = useState({phase: 'idle', view: null, error: null});
-  const {fitView, setViewport, getNodes, getNodesBounds} = useReactFlow();
+  const {fitView, setViewport, getNodes, getNodesBounds, setCenter} = useReactFlow();
   const nodesMeasured = useNodesInitialized();
   const [extent, setExtent] = useState(null);
   // R4: el minimapa es plegable (recordado; arranca plegado) y, si se muestra, «Ver todo» encuadra
@@ -498,6 +503,28 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   // El diagrama de carriles ya trae su margen (LANE.gap, LANE.top): encuadrado, ocupa el lienzo entero.
   const laneScale = scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
   const selected = flowNodes.find(n => n.selected)?.id || null;
+  // Selección y foco hacia afuera (diseño G-A §4 tarea 4): la anfitriona que
+  // monta el lienzo con estas props (GraphEditor) se entera del clic en un
+  // glifo y puede pedir centrar un nodo; mindmap no pasa las props y sigue
+  // igual. Sin la emisión inicial: solo avisa cambios del usuario.
+  const lastSelectionRef = useRef(undefined);
+  useEffect(() => {
+    const sel = selectionFromFlowNodes(flowNodes, state.view?.nodes);
+    const key = sel ? sel.nodeId : null;
+    if (lastSelectionRef.current === undefined) { lastSelectionRef.current = key; return; }
+    if (lastSelectionRef.current === key) return;
+    lastSelectionRef.current = key;
+    onSelectionChange?.(sel);
+  }, [selected, flowNodes, state.view, onSelectionChange]);
+  const appliedFocusRef = useRef(null);
+  const focusKey = focusRequestKey(focusRequest);
+  useEffect(() => {
+    if (!focusRequest?.nodeId || !focusKey || appliedFocusRef.current === focusKey) return;
+    const target = focusCenterFor(flowNodes, focusRequest);
+    if (!target) return; // el layout aún no llegó: se reintenta cuando los nodos estén
+    appliedFocusRef.current = focusKey;
+    setCenter(target.x, target.y, {duration: 250});
+  }, [focusKey, focusRequest, flowNodes, setCenter]);
   const ink = paletteInk(workingDocuments, state.view?.palette);
   const styledNodes = useMemo(() => flowNodes.map(n => ({...n, data: {...n.data, skin: skin || 'light', ink}})), [flowNodes, skin, ink]);
   const [hoveredEdge, setHoveredEdge] = useState(null);

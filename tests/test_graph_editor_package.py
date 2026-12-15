@@ -45,14 +45,14 @@ def test_graph_editor_package_structure_and_versions():
 
 def test_graph_editor_skeleton_props_match_doc_and_demo():
     tsx = (PKG / "components" / "GraphEditor.tsx").read_text(encoding="utf-8")
-    for prop in ("client", "theme", "onSelectionChange", "focusRequest"):
+    # El tema sale de <Theme> de Astryx (tarea 4): el componente no recibe `theme` ni pinta colores.
+    for prop in ("client", "onSelectionChange", "focusRequest"):
         assert re.search(rf"\b{prop}\??\s*:", tsx), prop
-    # Sin literales de color: solo tokens Astryx.
-    assert "var(--color-" in tsx
+    assert not re.search(r"\btheme\??\s*:", tsx)
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(", tsx)
 
     doc = (PKG / "components" / "GraphEditor.doc.mjs").read_text(encoding="utf-8")
-    for prop in ("client", "theme", "onSelectionChange", "focusRequest"):
+    for prop in ("client", "onSelectionChange", "focusRequest"):
         assert f"name: '{prop}'" in doc, prop
 
     app = (PKG / "src" / "App.tsx").read_text(encoding="utf-8")
@@ -103,11 +103,10 @@ def test_pure_notation_modules_live_only_in_the_package_lib():
     assert "new URL(" in elk and "import.meta.url" in elk and "elk-worker" in elk
     assert "new URL('../../../vendor/elk-worker.min.js', import.meta.url)" in view
     assert (ROOT / "frontends/mindmap/vendor/elk-worker.min.js").is_file()
-    # La demo dibuja un spec de fixture con los puros del paquete.
+    # La demo dibuja un spec de fixture a través de GraphEditor (tarea 4).
     app = (PKG / "src" / "App.tsx").read_text(encoding="utf-8")
-    assert "lib/notation/notation-svg.mjs" in app
+    assert "<GraphEditor" in app
     assert "tests/fixtures/notation-view-class.json" in app
-    assert "elkWorkerUrl" in app
 
 
 def test_notation_canvas_accepts_data_by_props_and_is_exported():

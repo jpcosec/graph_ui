@@ -1,7 +1,20 @@
+import '@xyflow/react/dist/style.css';
+import './GraphEditor.css';
+import {ReactFlowProvider} from '@xyflow/react';
+import type {ComponentType} from 'react';
 import type {GraphEditorClient} from '../lib/client';
 
 /** Cliente único de datos del editor: vive en `lib/client.ts` y se reexporta aquí. */
 export type {GraphEditorClient} from '../lib/client';
+
+// El lienzo interno es NotationCanvas (el motor de la vista de notación de
+// mindmap, que acepta sus datos por props desde la tarea de la costura de
+// cliente): dibuja con él sin cambiar nada de mindmap. Sin tipos propios:
+// se consume tal cual por props.
+// @ts-ignore -- módulo .js (htm) de mindmap, sin tipos
+import {NotationCanvas as NotationCanvasImpl} from '../../mindmap/views/specs/notation/notation-view.js';
+
+const NotationCanvas = NotationCanvasImpl as unknown as ComponentType<Record<string, unknown>>;
 
 /** Selección anunciada a la anfitriona. */
 export interface GraphSelection {
@@ -13,43 +26,58 @@ export interface GraphSelection {
 /** Pedido de enfocar un nodo, de la anfitriona al editor. */
 export interface FocusRequest {
   nodeId: string;
-  nonce: number;
+  /** Distingue pedidos repetidos al mismo nodo; opcional. */
+  nonce?: number;
 }
 
 export interface GraphEditorProps {
   /** Cliente único de la API: el editor no hace fetch propio. */
   client: GraphEditorClient;
-  /** Puente claro/oscuro para el esqueleto; el tema manda por <Theme> de la anfitriona. */
-  theme?: 'light' | 'dark';
-  /** Se llama con la selección del usuario, o null al limpiar. */
+  /** Spec inicial a dibujar (`SpecDoc:`/`ViewDoc:`); el lienzo también la resuelve de la vista controlada. */
+  spec?: string;
+  /** Vista resuelta y controlada: dibuja sin pedirla al cliente (tests/demo). */
+  view?: unknown;
+  /** Aísla las claves de localStorage por instancia (spec elegida, minimapa). */
+  storageKey?: string;
+  /** Se llama con la selección del usuario en un glifo, o null al limpiar. */
   onSelectionChange?: (sel: GraphSelection | null) => void;
-  /** Pedido de enfocar un nodo; nonce distingue pedidos repetidos al mismo nodo. */
+  /** Pedido de enfocar un nodo: el lienzo lo centra una vez por nonce. */
   focusRequest?: FocusRequest | null;
 }
 
 /**
- * Editor de grafo de graph_ui (esqueleto): todavía sin dibujar nada.
- * Solo fija la superficie de props y un contenedor tokenizado.
+ * Editor de grafo de graph_ui como paquete de integración de Astryx.
+ *
+ * El tema no es prop: lo da la anfitriona con `<Theme>` de Astryx y este
+ * componente solo consume sus tokens (`GraphEditor.css`, sin temas
+ * propios). Recibe los datos por el cliente único, anuncia la
+ * selección con `onSelectionChange` y centra el nodo de `focusRequest`.
  */
-export function GraphEditor({theme, focusRequest}: GraphEditorProps) {
+export function GraphEditor({
+  client,
+  spec,
+  view,
+  storageKey,
+  onSelectionChange,
+  focusRequest,
+}: GraphEditorProps) {
   return (
     <div
       className="graph-editor"
       data-testid="graph-editor"
-      data-theme={theme}
       data-focus-node={focusRequest?.nodeId}
       data-focus-nonce={focusRequest?.nonce}
-      style={{
-        backgroundColor: 'var(--color-background-card)',
-        color: 'var(--color-text-primary)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md, 6px)',
-        minHeight: 240,
-        height: '100%',
-        padding: 16,
-      }}
     >
-      GraphEditor (esqueleto): sin dibujo todavía.
+      <ReactFlowProvider>
+        <NotationCanvas
+          client={client}
+          initialSpec={spec}
+          view={view}
+          storageKey={storageKey}
+          onSelectionChange={onSelectionChange}
+          focusRequest={focusRequest}
+        />
+      </ReactFlowProvider>
     </div>
   );
 }

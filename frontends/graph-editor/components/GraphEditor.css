@@ -1,0 +1,60 @@
+/* Tema del editor de grafo: lo pone la anfitriona con <Theme> de Astryx
+   (claro y oscuro salen de ahí); el componente solo mapea los tokens que
+   consume el lienzo de notación a los de Astryx. Sin literales de color,
+   sin colorMode ni skins propios. Patrón de la prueba
+   surface/dev/astryx-probe (sldb):components/SldbGraphCanvas.css. */
+.graph-editor {
+  --surface-app: var(--color-background-body);
+  --surface-panel: var(--color-background-card);
+  --surface-panel-veil: var(--color-background-card);
+  --surface-muted: var(--color-background-muted);
+  --ink: var(--color-text-primary);
+  --text: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-secondary);
+  --border: var(--color-border);
+  --border-control: var(--color-border);
+  --border-control-hover: var(--color-border-emphasized);
+  --edge: var(--color-border-emphasized);
+  --accent: var(--color-accent);
+  --primary-soft: var(--color-background-muted);
+  --focus-ring: var(--color-accent);
+  --warning-soft: var(--color-background-muted);
+  --warning-border: var(--color-border-emphasized);
+  --shadow-card: 0 0 0 1px var(--color-border);
+
+  box-sizing: border-box;
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 6px);
+  min-height: 240px;
+  height: 100%;
+  padding: 16px;
+  font-family: inherit;
+}
+
+/* React Flow reads --xy-*-props before its own defaults: point them at Astryx tokens. */
+.graph-editor .react-flow {
+  --xy-background-color-props: var(--color-background-body);
+  --xy-background-pattern-color-props: var(--color-border);
+  --xy-node-background-color: var(--color-background-card);
+  --xy-node-color: var(--color-text-primary);
+  --xy-node-border: 1px solid var(--color-border-emphasized);
+  --xy-node-boxshadow-selected: 0 0 0 1px var(--color-accent);
+  --xy-handle-background-color: var(--color-accent);
+  --xy-handle-border-color: var(--color-background-card);
+  --xy-edge-stroke: var(--color-border-emphasized);
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-controls-button-background-color-props: var(--color-background-surface);
+  --xy-controls-button-background-color-hover-props: var(--color-background-muted);
+  --xy-controls-button-color-props: var(--color-icon-primary);
+  --xy-controls-button-color-hover-props: var(--color-icon-primary);
+  --xy-controls-button-border-color-props: var(--color-border);
+  --xy-minimap-background-color-props: var(--color-background-surface);
+  font-family: inherit;
+}
+.graph-editor .react-flow__node-default {
+  border-radius: var(--radius-md, 6px);
+  font-size: inherit;
+}
