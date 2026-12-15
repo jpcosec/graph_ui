@@ -18,6 +18,10 @@
 .notation-notices{padding:6px 18px;background:var(--warning-soft);border-bottom:1px solid var(--warning-border);color:var(--text);font-size:11.5px}
 .notation-notices p{margin:2px 0}
 .notation-canvas{position:relative;flex:1;min-height:0}
+/* Anillos concéntricos (`style: rings`): círculos detrás de los nodos, en coordenadas del lienzo. */
+.notation-rings{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.notation-rings circle{stroke:var(--text-muted);stroke-width:1}
+.notation-rings text{font-size:12px;font-weight:600;fill:var(--text-muted)
 /* Panel del nodo seleccionado: sus refs/atoms resueltos, cada uno abre su documento (solo navegación). */
 .notation-node-panel{flex:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:8px 18px;background:var(--surface-panel);border-bottom:1px solid var(--border);font-size:12px}
 .notation-node-panel ul{display:flex;gap:12px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
@@ -31,7 +35,7 @@
 .notation-terminal .hollow{fill:var(--surface-app)}
 
 /* Glifos: la clase sale de `shape` del GlyphDoc, nunca del `kind` del elemento. */
-.glyph{position:relative;box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;border:1.5px solid var(--glyph-stroke,var(--ink));background:var(--glyph-fill,var(--surface-panel));color:var(--glyph-ink,var(--text));font-size:12.5px;box-shadow:var(--shadow-card)}
+.glyph{position:relative;box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;border:1.5px solid var(--glyph-stroke,var(--ink));border-style:var(--glyph-stroke-style,solid);background:var(--glyph-fill,var(--surface-panel));color:var(--glyph-ink,var(--text));font-size:12.5px;box-shadow:var(--shadow-card)}
 .glyph.selected{box-shadow:0 0 0 3px var(--focus-ring)}
 .glyph-head,.glyph-compartment{flex:none}
 .glyph-head{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 10px;min-height:28px;text-align:center}

@@ -1,5 +1,5 @@
 import {useState, useEffect, useMemo, useRef} from 'react';
-import {ReactFlow, ReactFlowProvider, Controls, MiniMap, Handle, Position, useReactFlow, useNodesInitialized, applyNodeChanges, BaseEdge, EdgeLabelRenderer, getSmoothStepPath} from '@xyflow/react';
+import {ReactFlow, ReactFlowProvider, Controls, MiniMap, Handle, Position, ViewportPortal, useReactFlow, useNodesInitialized, applyNodeChanges, BaseEdge, EdgeLabelRenderer, getSmoothStepPath} from '@xyflow/react';
 import {html} from '../../../shared/html.js';
 import {useViewContext} from '../../../shell/view-context.js';
 import {useSource} from '../../../source/source.js';
@@ -74,7 +74,7 @@ async function layoutGraph(scene, element) {
     id: n.id, type: 'glyph', parentId: n.parent || undefined, zIndex: n.container ? 0 : 1,
     position: {x: n.x, y: n.y}, style: {width: n.width, height: n.height},
     data: {glyph: n.glyph, container: n.container, lines: n.lines, header: n.header, outside: n.outside, direction: best.direction, width: n.width, height: n.height}}));
-  return {nodes, edges: best.edges, zoom: best.zoom, width: best.width, height: best.height, engine: best.engine || 'elk'};
+  return {nodes, edges: best.edges, zoom: best.zoom, width: best.width, height: best.height, rings: best.rings || null, engine: best.engine || 'elk'};
 }
 
 // Cuerpo del glifo, sin handles: lo usan los nodos de React Flow y las
@@ -90,7 +90,7 @@ function glyphContent({g, point, text, label, compartments, container, header, o
 
 function glyphChrome({g, container, selected, header, size, skin, ink}) {
   // Estilo resuelto por sldb (§13): relleno, trazo, texto e ícono; sin estilo, el de siempre.
-  const vars = {...glyphVars(g.style, skin, ink), ...innerVars(g.shape)};
+  const vars = {...glyphVars({...g.style, stroke_style: g.stroke_style || g.style?.stroke_style}, skin, ink), ...innerVars(g.shape)};
   // Un contenedor con forma de contorno (paquete UML) lo dibuja alrededor de toda su caja, con la pestaña
   // en la cabecera que le reservó el layout (containerOutline); estirar el contorno de 0..100 no sirve ahí.
   const frame = container && header && size ? containerOutline(g.shape, {width: size.width, height: size.height, header}) : null;
@@ -322,7 +322,16 @@ function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, to
       </div>`;
 }
 
-function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange}) {
+// Un sector de un anillo partido (0a/0b): su arco del círculo y su rótulo en el punto medio del arco.
+function ringSectorView(ring, sector) {
+  const p0 = {x: ring.x + ring.radius * Math.cos(sector.startAngle), y: ring.y + ring.radius * Math.sin(sector.startAngle)};
+  const p1 = {x: ring.x + ring.radius * Math.cos(sector.endAngle), y: ring.y + ring.radius * Math.sin(sector.endAngle)};
+  const large = (sector.endAngle - sector.startAngle) > Math.PI ? 1 : 0;
+  const lx = ring.x + ring.radius * Math.cos(sector.midAngle), ly = ring.y + ring.radius * Math.sin(sector.midAngle);
+  const d = `M${p0.x} ${p0.y} A${ring.radius} ${ring.radius} 0 ${large} 1 ${p1.x} ${p1.y}`;
+  return html`<g key=${String(sector.value)} className="nv-ring" data-ring=${sector.value} data-sector=${sector.sector}><path d=${d} fill="none" stroke-dasharray="4 3"/><text x=${lx} y=${ly} text-anchor="middle">${sector.value}</text></g>`;
+}
+function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent}) {
   return !current && documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${documents.error}</p></div>`
     : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
     : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
@@ -333,6 +342,11 @@ function notationCanvasContent({current, documents, state, scene, laneFit, laneS
         onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
         onNodesChange=${onNodesChange}
         minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || 'light'}>
+        ${ringsExtent?.rings?.length ? html`<${ViewportPortal}><svg className="notation-rings" width=${ringsExtent.width} height=${ringsExtent.height} viewBox=${`0 0 ${ringsExtent.width} ${ringsExtent.height}`} aria-hidden="true">
+          ${ringsExtent.rings.filter(ring => ring.radius > 0).map(ring => (ring.sectors && ring.sectors.length > 1)
+            ? ring.sectors.map(sector => ringSectorView(ring, sector))
+            : html`<g key=${String(ring.value)} className="nv-ring" data-ring=${ring.value}><circle cx=${ring.x} cy=${ring.y} r=${ring.radius} fill="none" stroke-dasharray="4 3"/>${ring.label ? html`<text x=${ring.x} y=${ring.y - ring.radius + 16} text-anchor="middle">${ring.label}</text>` : ''}</g>`)}
+        </svg></${ViewportPortal}>` : ''}
         <${Controls} showInteractive=${false}/>
         ${minimap ? html`<${MiniMap} pannable zoomable ariaLabel="Vista general del spec"/>` : ''}
       </${ReactFlow}>`;
@@ -347,7 +361,7 @@ function notationMainView(props) {
       ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
-        ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange})}
+        ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent: extent})}
       </div>
     </div>`;
 }
@@ -417,7 +431,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
     setFlowNodes([]); setFlowEdges([]); setExtent(null);
     if (!scene || scene.kind !== 'graph' || !canvasRef.current) return;
     layoutGraph(scene, canvasRef.current).then(result => {
-      if (!cancelled) { setFlowNodes(result.nodes); setFlowEdges(result.edges); setExtent({width: result.width, height: result.height, engine: result.engine}); }
+      if (!cancelled) { setFlowNodes(result.nodes); setFlowEdges(result.edges); setExtent({width: result.width, height: result.height, rings: result.rings, engine: result.engine}); }
     });
     return () => { cancelled = true; };
   }, [scene]);

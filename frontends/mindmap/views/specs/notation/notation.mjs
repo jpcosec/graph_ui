@@ -294,10 +294,55 @@ function sceneNodesFrom(ordered, laneOf, partitionOf, parentOf, byParent, laneCo
   }).filter(n => !(byParent && laneContainers.has(n.id)));
 }
 
+// Anillos por ejes (contrato de notación: `layout: {kind: graph, style: rings, ring_field: <campo>, ring_order: [...]}`):
+// el anillo de un nodo es el valor de ese campo —ruta con puntos sobre `data`, p. ej.
+// `extensions.anillo`— y el orden declarado va de adentro hacia afuera. Una entrada lista de
+// `ring_order` (o de `layout.rings` ya resuelto por sldb) es un sector de un mismo anillo:
+// el centro partido `[["0a", "0b"], "1", ...]` comparte círculo en dos mitades. Sin
+// `ring_order`, el orden es el de aparición; los valores no declarados siguen en ese orden y
+// los nodos sin el campo cierran como un anillo sin rótulo. Sin rama por notación: solo el dato del layout.
+const dotted = (obj, path) => String(path || '').split('.').reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), obj);
+export const usesRingsLayout = layout => Boolean(layout && (layout.style === 'rings' || layout.kind === 'rings'));
+function declaredGroups(layout) {
+  if (Array.isArray(layout.rings) && layout.rings.length) {
+    return layout.rings.map(g => (g.sectors || g.values || [g.value]).map(s => String(typeof s === 'object' ? s.value : s)));
+  }
+  return (layout.ring_order || layout.ringOrder || []).map(e => (Array.isArray(e) ? e : [e]).map(String));
+}
+function ringsScene(layout, nodes) {
+  const field = layout.ring_field || layout.by || 'ring';
+  const valueOf = n => {
+    const raw = dotted(n.glyph?.data, field) ?? dotted(n.glyph, field) ?? n.glyph?.data?.extensions?.[field];
+    return raw == null || raw === '' ? null : String(raw);
+  };
+  for (const n of nodes) n.ring = valueOf(n);
+  const groups = declaredGroups(layout);
+  const flat = groups.flat();
+  const present = [...new Set(nodes.map(n => n.ring))];
+  const declaredValues = present.filter(v => v != null && flat.includes(v)).sort((a, b) => flat.indexOf(a) - flat.indexOf(b));
+  const undeclared = present.filter(v => v != null && !flat.includes(v));
+  const order = [...declaredValues, ...undeclared];
+  if (present.includes(null)) order.push(null);
+  // Cada valor presente es un grupo (anillo) o un sector de su grupo declarado, en ese orden;
+  // los no declarados son grupos propios tras los declarados y el sin valor cierra.
+  const presentGroups = groups.map(g => g.filter(v => present.includes(v))).filter(g => g.length);
+  for (const v of undeclared) presentGroups.push([v]);
+  if (present.includes(null)) presentGroups.push([null]);
+  const sectorOf = new Map();
+  presentGroups.forEach((values, ring) => values.forEach((value, sector) => sectorOf.set(value, {ring, sector, values})));
+  for (const n of nodes) {
+    const found = sectorOf.get(n.ring);
+    n.ringIndex = found ? found.ring : presentGroups.length;
+    n.sector = found ? found.sector : 0;
+  }
+  return {field, order, groups: presentGroups.map((values, ring) => ({ring, values,
+    sectors: values.map((value, sector) => ({value, sector, ring}))}))};
+}
+
 export function buildScene(view) {
   const notices = [];
   const layout = view.layout || {kind: 'graph'};
-  if (!['graph', 'tree', 'partition-lanes'].includes(layout.kind)) {
+  if (!['graph', 'tree', 'partition-lanes', 'rings'].includes(layout.kind)) {
     notices.push(`El layout «${layout.kind}» de la notación todavía no está soportado: se dibuja como grafo.`);
   }
   const ids = new Set((view.nodes || []).map(n => n.doc));
@@ -309,7 +354,8 @@ export function buildScene(view) {
   cutNestCycles(parentOf, notices);
   const {ordered, lanes, laneOf, partitionOf, byParent, laneContainers} = partitionScene(view, layout, parentOf, edges);
   const nodes = sceneNodesFrom(ordered, laneOf, partitionOf, parentOf, byParent, laneContainers);
-  return {nodes, edges, notices, lanes, direction: layout.direction || 'TB', diagramType: view.diagram_type || ''};
+  const rings = usesRingsLayout(layout) ? ringsScene(layout, nodes) : null;
+  return {nodes, edges, notices, lanes: rings ? [] : lanes, rings, direction: layout.direction || 'TB', diagramType: view.diagram_type || ''};
 }
 // Profundidad de anidado: React Flow exige que un padre aparezca antes que sus hijos.
 export function byDepth(nodes) {

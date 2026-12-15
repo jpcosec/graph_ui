@@ -101,10 +101,14 @@ function drawBoxNode(ctx) {
   return body;
 }
 
+export const strokeStyleOf = g => g.stroke_style || g.style?.stroke_style || 'solid';
 function drawNode(n, box, c, skin, inks) {
   const g = n.glyph, look = glyphLook(g, c, skin, inks);
   const {x, y, width: w, height: h} = box;
-  const base = {fill: look.fill, stroke: look.stroke, 'stroke-width': 1.4};
+  // Contorno del glifo (`stroke_style` de sldb): punteado = trazo discontinuo, abierto = sin contorno.
+  const strokeStyle = strokeStyleOf(g);
+  const base = {fill: look.fill, stroke: strokeStyle === 'open' ? 'none' : look.stroke, 'stroke-width': 1.4,
+    ...(strokeStyle === 'dashed' ? {'stroke-dasharray': '6 4'} : {})};
   const lines = n.lines && n.lines.length ? n.lines : [g.label];
   const cx = x + w / 2;
   const ctx = {n, g, look, base, lines, x, y, w, h, cx, c};
@@ -116,7 +120,7 @@ function drawNode(n, box, c, skin, inks) {
   else if (n.container) body = drawContainerNode(ctx);
   else body = drawBoxNode(ctx);
   if (POINT_SHAPES.includes(g.shape) && n.outside) body += textLines(n.outside.lines, x + n.outside.x + n.outside.width / 2, y + n.outside.y + 12, {fill: c.ink, size: 12});
-  return el('g', {class: 'nv-node' + (n.container ? ' is-container' : ''), 'data-id': n.id, 'data-x': r(x), 'data-y': r(y), 'data-w': r(w), 'data-h': r(h), 'data-shape': g.shape}, body);
+  return el('g', {class: 'nv-node' + (n.container ? ' is-container' : ''), 'data-id': n.id, 'data-x': r(x), 'data-y': r(y), 'data-w': r(w), 'data-h': r(h), 'data-shape': g.shape, 'data-stroke-style': strokeStyle, 'data-ring': n.ring ?? undefined, 'data-sector': n.sector ?? undefined}, body);
 }
 const labelBox = (b, c, extra = {}) => (b && b.lines ? el('g', {class: 'nv-label', 'data-x': r(b.x), 'data-y': r(b.y), ...extra},
   el('rect', {x: r(b.x), y: r(b.y), width: r(b.width), height: r(b.height), fill: c.fill, opacity: .85})
@@ -135,7 +139,21 @@ function graphBody(layout, c, skin, inks, used) {
     return el('g', {class: 'nv-edge', 'data-edge': e.id, 'data-source': e.source, 'data-target': e.target, 'data-link': e.link}, path
       + labelBox(e.labelBox, c) + labelBox(e.sourceLabelBox && {...e.sourceLabelBox, lines: [e.sourceLabel]}, c) + labelBox(e.targetLabelBox && {...e.targetLabelBox, lines: [e.targetLabel]}, c));
   }).join('');
-  return {body: nodes + edges, width: layout.width, height: layout.height};
+  const ringArc = (ring, sector) => {
+    const p0 = {x: ring.x + ring.radius * Math.cos(sector.startAngle), y: ring.y + ring.radius * Math.sin(sector.startAngle)};
+    const p1 = {x: ring.x + ring.radius * Math.cos(sector.endAngle), y: ring.y + ring.radius * Math.sin(sector.endAngle)};
+    const large = (sector.endAngle - sector.startAngle) > Math.PI ? 1 : 0;
+    const lx = ring.x + ring.radius * Math.cos(sector.midAngle), ly = ring.y + ring.radius * Math.sin(sector.midAngle);
+    return el('g', {class: 'nv-ring', 'data-ring': sector.value, 'data-sector': sector.sector},
+      el('path', {d: `M${r(p0.x)} ${r(p0.y)} A${r(ring.radius)} ${r(ring.radius)} 0 ${large} 1 ${r(p1.x)} ${r(p1.y)}`, fill: 'none', stroke: c.stroke, 'stroke-width': 1, 'stroke-dasharray': '4 3'})
+      + el('text', {x: r(lx), y: r(ly), 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: c.muted}, esc(sector.value)));
+  };
+  const rings = (layout.rings || []).filter(ring => ring.radius > 0).map(ring =>
+    (ring.sectors && ring.sectors.length > 1) ? ring.sectors.map(sector => ringArc(ring, sector)).join('')
+    : el('g', {class: 'nv-ring', 'data-ring': ring.value},
+      el('circle', {cx: r(ring.x), cy: r(ring.y), r: r(ring.radius), fill: 'none', stroke: c.stroke, 'stroke-width': 1, 'stroke-dasharray': '4 3'})
+      + (ring.label ? el('text', {x: r(ring.x), y: r(ring.y - ring.radius + 16), 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: c.muted}, esc(ring.label)) : ''))).join('');
+  return {body: rings + nodes + edges, width: layout.width, height: layout.height};
 }
 
 // ---- Carriles de secuencia ----

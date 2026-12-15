@@ -100,6 +100,9 @@ export function glyphVars(style, skin = 'light', inks = null) {
   const fill = themed(style?.fill, skin), stroke = themed(style?.stroke, skin);
   if (fill) vars['--glyph-fill'] = fill;
   if (stroke) vars['--glyph-stroke'] = stroke;
+  // `stroke_style` de sldb (sólido por omisión): punteado o abierto (sin contorno).
+  if (style?.stroke_style === 'dashed') vars['--glyph-stroke-style'] = 'dashed';
+  if (style?.stroke_style === 'open') vars['--glyph-stroke-style'] = 'none';
   const ink = fill && readableInk(fill, inks);
   if (ink) vars['--glyph-ink'] = ink;
   return vars;

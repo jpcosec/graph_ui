@@ -11,6 +11,7 @@ import {compartmentLine} from './notation.mjs';
 import {shapeBox, clipToContour} from './notation-style.mjs';
 import {swimlaneLayout} from './notation-swimlanes.mjs';
 import {deploymentLayout} from './notation-deployment.mjs';
+import {ringsLayout} from './notation-rings.mjs';
 
 // Todo el texto del diagrama a 12.5 px: con el zoom de «Ver todo» por encima de 0.8 se lee a ≥10 px.
 export const FONT = {label: 12.5, small: 12.5, edge: 12.5, line: 1.3};
@@ -592,6 +593,8 @@ async function turnedRescue(elk, scene, best, triedByDirection, {measure, canvas
 }
 
 export async function bestLayout(elk, scene, {measure = approximateMeasure, canvas = {width: 1200, height: 900}, candidates = LAYOUT_CANDIDATES} = {}) {
+  // Anillos por ejes declarados por la notación (`style: rings`): layout radial propio, no ELK.
+  if (usesRings(scene)) return placeEndLabels(clipEnds(Object.assign(bestRings(scene, {measure, canvas}), {engine: 'rings'})), {measure});
   // Activity con particiones (§14) y sin anidado: carriles UML propios, no ELK.
   if (usesSwimlanes(scene)) return placeEndLabels(clipEnds(Object.assign(bestSwimlanes(scene, {measure, canvas}), {engine: 'swimlanes'})), {measure});
   // R10: lo conectado va por ELK; los sueltos, en su grilla (un despliegue tiene su propio empaque).
@@ -610,6 +613,21 @@ export async function bestLayout(elk, scene, {measure = approximateMeasure, canv
   return best && placeEndLabels(clipEnds(best), {measure});
 }
 export const usesSwimlanes = scene => Boolean(scene.lanes?.length) && scene.nodes.every(n => !n.parent && !n.container);
+export const usesRings = scene => Boolean(scene.rings?.order?.length);
+
+// El ancho de corte de los rótulos que mejor cabe, como con ELK y con los carriles.
+export function bestRings(scene, {measure = approximateMeasure, canvas}) {
+  let best = null;
+  for (const wrapWidth of [130, 170, 240]) {
+    const layout = ringsLayout(scene, {measure, wrapWidth});
+    layout.zoom = fitZoom(layout, canvas);
+    layout.issues = layoutIssues(layout);
+    layout.candidate = {wrapWidth, rings: true};
+    layout.direction = scene.direction || 'TB';
+    if (betterScored(layout, best)) best = layout;
+  }
+  return best;
+}
 
 // El ancho de corte de los rótulos que mejor cabe, como con ELK: menos problemas gana; a igualdad, más zoom.
 export function bestSwimlanes(scene, {measure = approximateMeasure, canvas}) {
