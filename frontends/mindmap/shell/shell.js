@@ -19,13 +19,13 @@ import {WorkersPanel} from './workers-panel.js';
 // themselves, registered in ./registry.js. Which view is active is driven by
 // the URL, owned by ./router.js: /{facet}/{view.id}.
 function ProjectionSelect({kb}) {
-  return kb.projections.available.length ? html`<select className="projection-select" aria-label="Proyección" title="Proyección activa" value=${kb.projections.activeName} onChange=${e=>kb.projections.setActiveName(e.target.value)}><option value="">Todo</option>${kb.projections.available.map(d=>html`<option key=${d.id} value=${d.payload.name}>${d.payload.name}</option>`)}</select>` : '';
+  return kb.projections.available.length ? html`<select data-testid="shell-projection-select" className="projection-select" aria-label="Proyección" title="Proyección activa" value=${kb.projections.activeName} onChange=${e=>kb.projections.setActiveName(e.target.value)}><option value="">Todo</option>${kb.projections.available.map(d=>html`<option key=${d.id} value=${d.payload.name}>${d.payload.name}</option>`)}</select>` : '';
 }
 function SaveControls({primary,saving,dirty,ready,onSave}) {
-  return primary ? html`<span className=${'save-state'+(dirty?' unsaved':'')}>${saving?'Guardando…':dirty?'● Cambios sin guardar':'✓ Sin cambios pendientes'}</span><button className="primary" onClick=${onSave} disabled=${!dirty||saving||!ready}>${saving?'Guardando…':'Guardar en SLDB'}</button>` : '';
+  return primary ? html`<span className=${'save-state'+(dirty?' unsaved':'')}>${saving?'Guardando…':dirty?'● Cambios sin guardar':'✓ Sin cambios pendientes'}</span><button data-testid="shell-save" className="primary" onClick=${onSave} disabled=${!dirty||saving||!ready}>${saving?'Guardando…':'Guardar en SLDB'}</button>` : '';
 }
 function ErrorBanner({error,dirty,onReload,onClose}) {
-  return error ? html`<div className="error-banner" role="alert"><span>${error}</span><button onClick=${()=>{if(!dirty||confirm('Descartar los cambios sin guardar y recargar SLDB?'))onReload();}}>Recargar SLDB</button><button aria-label="Cerrar error" onClick=${onClose}>×</button></div>` : '';
+  return error ? html`<div className="error-banner" role="alert"><span>${error}</span><button data-testid="shell-error-reload" onClick=${()=>{if(!dirty||confirm('Descartar los cambios sin guardar y recargar SLDB?'))onReload();}}>Recargar SLDB</button><button data-testid="shell-error-close" aria-label="Cerrar error" onClick=${onClose}>×</button></div>` : '';
 }
 function ShellDialogs({conflicts,current,documents,models,request,onDialogClose,onReload,onKeep,onResolveReload}) {
   if(conflicts) return html`<${ConflictDialog} conflicts=${conflicts} documents=${documents} onClose=${onKeep} onReload=${onResolveReload}/>`;
@@ -34,7 +34,7 @@ function ShellDialogs({conflicts,current,documents,models,request,onDialogClose,
   return '';
 }
 function ViewTabs({views,viewId,routeFor,navigate}) {
-  return views.map(v=>html`<a key=${v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`);
+  return views.map(v=>html`<a key=${v.id} data-testid=${'shell-view-tab-' + v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`);
 }
 export function Shell() {
   const kb=useSource();
@@ -64,7 +64,7 @@ export function Shell() {
 
   const View=activeView.component;
   return html`<main className="editor" data-saving=${saving} data-view=${viewId}>
-    <header className="topbar"><a href="/" className="brand"><span>◈</span> KB <strong>Mindmap</strong></a><span className="document-name">Explorar · organizar · editar</span><div className="mode-switch" role="tablist" aria-label="Vistas"><${ViewTabs} views=${VIEWS} viewId=${viewId} routeFor=${routeFor} navigate=${navigate}/></div><${ProjectionSelect} kb=${kb}/><button type="button" className="skin-toggle icon-button" title="Cambiar tema" aria-label="Cambiar tema" onClick=${cycleSkin}>◐</button><${SaveControls} primary=${activeView.shell.primary} saving=${saving} dirty=${documents.dirty} ready=${ready} onSave=${documents.save}/></header>
+    <header className="topbar"><a href="/" data-testid="shell-brand" className="brand"><span>◈</span> KB <strong>Mindmap</strong></a><span className="document-name">Explorar · organizar · editar</span><div className="mode-switch" role="tablist" aria-label="Vistas"><${ViewTabs} views=${VIEWS} viewId=${viewId} routeFor=${routeFor} navigate=${navigate}/></div><${ProjectionSelect} kb=${kb}/><button type="button" data-testid="shell-skin-toggle" className="skin-toggle icon-button" title="Cambiar tema" aria-label="Cambiar tema" onClick=${cycleSkin}>◐</button><${SaveControls} primary=${activeView.shell.primary} saving=${saving} dirty=${documents.dirty} ready=${ready} onSave=${documents.save}/></header>
     <${ErrorBanner} error=${documents.error} dirty=${documents.dirty} onReload=${kb.reload} onClose=${()=>documents.setError('')}/>
     <div className="editor-body"><div className="view-outlet"><${View} key=${viewId} skin=${skin} onModalChange=${setViewModalOpen} navigate=${navigate}/></div><${WorkersPanel} viewId=${viewId} defaultCollapsed=${activeView.shell.workers==='collapsed'}/></div>
     <${ShellDialogs} conflicts=${documents.conflicts} current=${dialogs.current} documents=${documents.working.documents} models=${kb.models.models} request=${request} onDialogClose=${dialogs.close} onReload=${kb.reload} onKeep=${()=>documents.resolveConflicts('keep')} onResolveReload=${()=>documents.resolveConflicts('reload')}/>

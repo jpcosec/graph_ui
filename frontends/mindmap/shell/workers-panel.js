@@ -77,7 +77,7 @@ export function WorkersPanel({viewId = 'default', defaultCollapsed = false}) {
 
   if (collapsed) {
     return html`<aside className="workers-panel is-collapsed" aria-label="Workers vivos">
-      <button type="button" className="workers-toggle" aria-expanded="false" aria-label="Mostrar workers" title="Mostrar workers" onClick=${toggle}>
+      <button type="button" data-testid="shell-workers-toggle" className="workers-toggle" aria-expanded="false" aria-label="Mostrar workers" title="Mostrar workers" onClick=${toggle}>
         <span aria-hidden="true">‹</span><span className="workers-toggle-label">Workers</span></button>
     </aside>`;
   }
@@ -96,7 +96,7 @@ export function WorkersPanel({viewId = 'default', defaultCollapsed = false}) {
 
   return html`<aside className="workers-panel" aria-label="Workers vivos">
     <header className="workers-panel-head"><span>Workers</span>
-      <button type="button" className="workers-collapse icon-button" aria-expanded="true" aria-label="Plegar workers" title="Plegar workers" onClick=${toggle}>›</button></header>
+      <button type="button" data-testid="shell-workers-collapse" className="workers-collapse icon-button" aria-expanded="true" aria-label="Plegar workers" title="Plegar workers" onClick=${toggle}>›</button></header>
     <div className="workers-body">${body}</div>
   </aside>`;
 }

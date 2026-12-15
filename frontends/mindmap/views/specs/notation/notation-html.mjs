@@ -49,9 +49,9 @@ export function exportHtml(svg, {title = null, spec = null} = {}) {
     + `<title>${esc(name)}</title>\n<style>\n${CSS}\n</style>\n</head>\n<body>\n`
     + `<header><h1>${esc(name)}</h1>${spec ? `<span class="spec">${esc(spec)}</span>` : ''}`
     + '<nav class="toolbar" aria-label="Zoom">'
-    + '<button type="button" data-action="out" aria-label="Alejar">−</button>'
-    + '<button type="button" data-action="in" aria-label="Acercar">+</button>'
-    + '<button type="button" data-action="reset">Restablecer</button></nav></header>\n'
+    + '<button type="button" data-testid="notation-zoom-out" data-action="out" aria-label="Alejar">−</button>'
+    + '<button type="button" data-testid="notation-zoom-in" data-action="in" aria-label="Acercar">+</button>'
+    + '<button type="button" data-testid="notation-zoom-reset" data-action="reset">Restablecer</button></nav></header>\n'
     + `<main id="viewport"><div id="stage">${svg}</div></main>\n`
     + `<script>\n${SCRIPT}\n</script>\n</body>\n</html>\n`;
 }

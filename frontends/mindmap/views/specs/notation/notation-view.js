@@ -244,7 +244,7 @@ function NodeLinksPanel({node, resolveUrl}) {
   const href = ref => resolveUrl ? resolveUrl(documentHref(ref)) : documentHref(ref);
   return html`<aside className="notation-node-panel" aria-label="Documentos del nodo seleccionado" data-node=${node.doc || ''}>
     <strong>${node.label || node.title || node.doc}</strong>
-    ${links.length ? html`<ul>${links.map(l => html`<li key=${l.ref}><a href=${href(l.ref)} data-ref=${l.ref} data-kind=${l.kind}>${l.label}</a> <small>${l.kind === 'atom' ? 'atom' : 'ref'}</small></li>`)}</ul>`
+    ${links.length ? html`<ul>${links.map(l => html`<li key=${l.ref}><a href=${href(l.ref)} data-testid=${'notation-node-link-' + l.ref.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()} data-ref=${l.ref} data-kind=${l.kind}>${l.label}</a> <small>${l.kind === 'atom' ? 'atom' : 'ref'}</small></li>`)}</ul>`
       : html`<p>Sin refs ni atoms.</p>`}
   </aside>`;
 }
@@ -302,7 +302,7 @@ async function exportNotation(fmt, {view, exporting, setExporting, setExportErro
 function notationCatalogView({catalog, current, view, skin, ink, choose}) {
   return html`<nav className="notation-catalog" aria-label="Specs del store">
       ${catalog.map(group => html`<section key=${group.category}><h3>${group.category}</h3><ul>
-        ${group.specs.map(s => html`<li key=${s.id}><button type="button" className=${s.id === current ? 'active' : ''} aria-current=${s.id === current ? 'true' : undefined}
+        ${group.specs.map(s => html`<li key=${s.id}><button type="button" data-testid=${'notation-spec-' + s.id.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()} className=${s.id === current ? 'active' : ''} aria-current=${s.id === current ? 'true' : undefined}
           title=${s.summary || s.title} data-spec=${s.id} data-kind=${s.kind} onClick=${() => choose(s.id)}><strong>${s.nav}</strong><small>${s.kind === 'view' ? 'vista' : s.diagramType}${s.notation ? '' : ' · sin notación'}</small></button></li>`)}
       </ul></section>`)}
       ${view?.legend ? html`<${NotationLegend} legend=${view.legend} nodes=${view.nodes || []} skin=${skin || 'light'} ink=${ink} notation=${view.notation}/>` : ''}
@@ -313,12 +313,12 @@ function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, to
   return html`<div className="notation-bar" role="toolbar" aria-label="Herramientas de la vista">
         <strong>${view ? view.title : current || 'Specs'}</strong>
         ${view ? html`<span className="notation-meta">${String(view.notation).replace(/^NotationDoc:/, '')} · ${view.nodes.length} elementos · ${view.links.length} relaciones</span>` : ''}
-        ${scene?.kind === 'lanes' ? html`<button type="button" aria-pressed=${laneFit ? 'true' : 'false'} onClick=${() => setLaneFit(true)}>⛶ Ver todo</button>
-          <button type="button" className="notation-actual-size" aria-pressed=${laneFit ? 'false' : 'true'} onClick=${() => setLaneFit(false)}>100 %</button>` : ''}
-        ${!scene || scene.kind === 'graph' ? html`<button type="button" onClick=${() => fitAll()}>⛶ Ver todo</button>
-          <button type="button" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
-        ${view ? html`<button type="button" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
-          <button type="button" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
+        ${scene?.kind === 'lanes' ? html`<button type="button" data-testid="notation-lanes-fit-view" aria-pressed=${laneFit ? 'true' : 'false'} onClick=${() => setLaneFit(true)}>⛶ Ver todo</button>
+          <button type="button" data-testid="notation-actual-size" className="notation-actual-size" aria-pressed=${laneFit ? 'false' : 'true'} onClick=${() => setLaneFit(false)}>100 %</button>` : ''}
+        ${!scene || scene.kind === 'graph' ? html`<button type="button" data-testid="notation-fit-view" onClick=${() => fitAll()}>⛶ Ver todo</button>
+          <button type="button" data-testid="notation-minimap-toggle" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
+        ${view ? html`<button type="button" data-testid="notation-export-html" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
+          <button type="button" data-testid="notation-export-svg" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
       </div>`;
 }
 
