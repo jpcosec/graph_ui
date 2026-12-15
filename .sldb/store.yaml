@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-graph-ui-instala-specir-en-su-store-y-mide-la-cobertura-de-sus-controles-con-specir-ux-coverage-en-c.md
   - desk/tasks/task-los-controles-del-shell-y-de-la-vista-de-notacion-de-graph-ui-llevan-localizador-estable.md
 graph_backend: networkx
 policy: {}
