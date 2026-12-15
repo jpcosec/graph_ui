@@ -467,6 +467,7 @@ include:
   - desk/tasks/task-el-editor-de-grafo-usa-el-cliente-de-sldb-surface-core-en-vez-del-adaptador-local.md
   - desk/tasks/task-la-maquina-de-guardado-del-editor-de-grafo-habla-con-sldb-serve-por-changes-propose-apply-undo.md
   - desk/tasks/task-graph-ui-mide-de-nuevo-la-cobertura-de-sus-controles-con-los-facts-htm-de-sldb.md
+  - desk/tasks/task-los-controles-del-shell-y-de-la-notacion-que-sldb-ve-en-templates-htm-llevan-localizador.md
 graph_backend: networkx
 policy: {}
 seeds:
