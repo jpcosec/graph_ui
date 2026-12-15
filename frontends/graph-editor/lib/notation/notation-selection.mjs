@@ -7,20 +7,31 @@
 // La selección anunciada: el nodo elegido y los documentos que enlaza
 // (refs/atoms de la vista resuelta), o null si no hay ninguno elegido.
 // `nodeId` es el id del nodo de flujo; en este lienzo coincide con `doc`.
-export function selectionFromFlowNodes(flowNodes, viewNodes) {
-  const chosen = (flowNodes || []).find(n => n.selected);
-  if (!chosen) return null;
-  const node = (viewNodes || []).find(n => n.doc === chosen.id) || null;
+function addUniqueRef(refs, seen, ref) {
+  if (typeof ref !== 'string' || !ref || seen.has(ref)) return;
+  seen.add(ref); refs.push(ref);
+}
+
+function atomRefOf(a) {
+  if (typeof a === 'string' && !a.includes(':')) return `AtomDoc:${a}`;
+  return a?.ref || a?.id || a?.doc || a;
+}
+
+function selectionRefsFor(node) {
   const refs = [];
   const seen = new Set();
   for (const r of node?.refs || []) {
     if (!seen.has(r)) { seen.add(r); refs.push(r); }
   }
-  for (const a of node?.atom_refs || node?.atoms || []) {
-    const ref = typeof a === 'string' && !a.includes(':') ? `AtomDoc:${a}` : (a?.ref || a?.id || a?.doc || a);
-    if (typeof ref === 'string' && ref && !seen.has(ref)) { seen.add(ref); refs.push(ref); }
-  }
-  return {nodeId: chosen.id, doc: node?.doc || chosen.id, refs};
+  for (const a of node?.atom_refs || node?.atoms || []) addUniqueRef(refs, seen, atomRefOf(a));
+  return refs;
+}
+
+export function selectionFromFlowNodes(flowNodes, viewNodes) {
+  const chosen = (flowNodes || []).find(n => n.selected);
+  if (!chosen) return null;
+  const node = (viewNodes || []).find(n => n.doc === chosen.id) || null;
+  return {nodeId: chosen.id, doc: node?.doc || chosen.id, refs: selectionRefsFor(node)};
 }
 
 // Centro absoluto del nodo pedido (sumando los padres), para centrarlo

@@ -342,25 +342,40 @@ function ringSectorView(ring, sector) {
   const d = `M${p0.x} ${p0.y} A${ring.radius} ${ring.radius} 0 ${large} 1 ${p1.x} ${p1.y}`;
   return html`<g key=${String(sector.value)} className="nv-ring" data-ring=${sector.value} data-sector=${sector.sector}><path d=${d} fill="none" stroke-dasharray="4 3"/><text x=${lx} y=${ly} text-anchor="middle">${sector.value}</text></g>`;
 }
-function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent, anchors}) {
-  return !current && documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${documents.error}</p></div>`
-    : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
-    : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
-    : state.phase === 'loading' || !scene ? html`<div className="state"><p>Resolviendo la notación…</p></div>`
-    : scene.kind === 'lanes' ? html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`
-    : scene.kind === 'grid' ? html`<div className="notation-scroll"><${GridDiagram} scene=${scene}/></div>`
-    : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light', anchors)}
+function ringView(ring) {
+  if (ring.sectors && ring.sectors.length > 1) return ring.sectors.map(sector => ringSectorView(ring, sector));
+  return html`<g key=${String(ring.value)} className="nv-ring" data-ring=${ring.value}><circle cx=${ring.x} cy=${ring.y} r=${ring.radius} fill="none" stroke-dasharray="4 3"/>${ring.label ? html`<text x=${ring.x} y=${ring.y - ring.radius + 16} text-anchor="middle">${ring.label}</text>` : ''}</g>`;
+}
+function ringsOverlay(ringsExtent) {
+  if (!ringsExtent?.rings?.length) return '';
+  return html`<${ViewportPortal}><svg className="notation-rings" width=${ringsExtent.width} height=${ringsExtent.height} viewBox=${`0 0 ${ringsExtent.width} ${ringsExtent.height}`} aria-hidden="true">
+          ${ringsExtent.rings.filter(ring => ring.radius > 0).map(ringView)}
+        </svg></${ViewportPortal}>`;
+}
+function graphCanvasView({styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent, anchors}) {
+  return html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light', anchors)}
         onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
         onNodesChange=${onNodesChange}
         minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || undefined}>
-        ${ringsExtent?.rings?.length ? html`<${ViewportPortal}><svg className="notation-rings" width=${ringsExtent.width} height=${ringsExtent.height} viewBox=${`0 0 ${ringsExtent.width} ${ringsExtent.height}`} aria-hidden="true">
-          ${ringsExtent.rings.filter(ring => ring.radius > 0).map(ring => (ring.sectors && ring.sectors.length > 1)
-            ? ring.sectors.map(sector => ringSectorView(ring, sector))
-            : html`<g key=${String(ring.value)} className="nv-ring" data-ring=${ring.value}><circle cx=${ring.x} cy=${ring.y} r=${ring.radius} fill="none" stroke-dasharray="4 3"/>${ring.label ? html`<text x=${ring.x} y=${ring.y - ring.radius + 16} text-anchor="middle">${ring.label}</text>` : ''}</g>`)}
-        </svg></${ViewportPortal}>` : ''}
+        ${ringsOverlay(ringsExtent)}
         <${Controls} showInteractive=${false}/>
         ${minimap ? html`<${MiniMap} pannable zoomable ariaLabel="Vista general del spec"/>` : ''}
       </${ReactFlow}>`;
+}
+function canvasStateView({current, documents, state, scene}) {
+  if (!current && documents.status === 'error') return html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${documents.error}</p></div>`;
+  if (!current) return html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`;
+  if (state.phase === 'error') return html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`;
+  if (state.phase === 'loading' || !scene) return html`<div className="state"><p>Resolviendo la notación…</p></div>`;
+  return null;
+}
+function notationCanvasContent(props) {
+  const stateView = canvasStateView(props);
+  if (stateView) return stateView;
+  const {scene, laneFit, laneScale} = props;
+  if (scene.kind === 'lanes') return html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`;
+  if (scene.kind === 'grid') return html`<div className="notation-scroll"><${GridDiagram} scene=${scene}/></div>`;
+  return graphCanvasView(props);
 }
 
 function notationMainView(props) {
@@ -396,13 +411,26 @@ function notationMainView(props) {
 //   para nodos/aristas; se dibujan como markers junto al glifo o la arista.
 // Sin `skin` el lienzo no pasa `colorMode` a React Flow: manda el tema de la
 // anfitriona (GraphEditor/Astryx). Con `skin` todo sigue igual.
-export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors}) {
-  const prefix = storageKey || 'kb';
-  const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
-  const resolveUrl = resolveUrlProp;
+function errorMessageOf(error, fallback) {
+  return error?.body?.error || error?.message || fallback;
+}
+function documentsFromProps(documentsProp) {
   const facetDocuments = !Array.isArray(documentsProp) && documentsProp?.working ? documentsProp : null;
   const propDocuments = Array.isArray(documentsProp) ? documentsProp : facetDocuments?.working?.documents;
-  const hasPropDocuments = propDocuments != null;
+  return {facetDocuments, propDocuments, hasPropDocuments: propDocuments != null};
+}
+function documentsStateFor({facetDocuments, propDocuments, clientDocuments, clientDocumentsError}) {
+  if (facetDocuments) return facetDocuments;
+  const status = clientDocumentsError ? 'error' : (propDocuments || clientDocuments ? 'ready' : 'loading');
+  return {status, error: clientDocumentsError || ''};
+}
+function storedItem(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function currentSpecFor(specIds, specId, controlledView) {
+  return resolveSpecId(specIds, [specId]) || controlledView?.spec || (controlledView ? specId : null);
+}
+function useClientDocuments(client, hasPropDocuments) {
   const [clientDocuments, setClientDocuments] = useState(null);
   const [clientDocumentsError, setClientDocumentsError] = useState(null);
   useEffect(() => {
@@ -410,27 +438,99 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
     let cancelled = false;
     client.documents()
       .then(docs => { if (!cancelled) { setClientDocuments(docs || []); setClientDocumentsError(null); } })
-      .catch(error => { if (!cancelled) setClientDocumentsError(error?.body?.error || error?.message || 'No se pudo leer el store'); });
+      .catch(error => { if (!cancelled) setClientDocumentsError(errorMessageOf(error, 'No se pudo leer el store')); });
     return () => { cancelled = true; };
   }, [client, hasPropDocuments]);
+  return {clientDocuments, clientDocumentsError};
+}
+function clientViewPromise(client, current) {
+  return isViewRef(current) && client.evaluateView
+    ? client.evaluateView(current).then(result => viewAsNotation(result, current))
+    : client.notationView(current);
+}
+function requestViewPromise(request, current) {
+  return isViewRef(current)
+    ? request('/api/views/evaluate?view=' + encodeURIComponent(current)).then(result => viewAsNotation(result, current))
+    : request('/api/notation/view?spec=' + encodeURIComponent(current));
+}
+// Un ViewDoc se evalúa en el servidor y se adapta a la forma del spec; el dibujo es el mismo.
+// Con cliente por props la ruta sale de él (evaluateView crudo -> viewAsNotation);
+// sin cliente, el `request('/api/*')` que pasa la anfitriona por prop.
+function viewPromiseFor({client, request, current}) {
+  if (client) return clientViewPromise(client, current);
+  if (request) return requestViewPromise(request, current);
+  return Promise.reject(new Error('El lienzo necesita un `client` o un `request` de la anfitriona'));
+}
+function useLoadedViewState(current, client, request, controlledView) {
+  const [state, setState] = useState({phase: 'idle', view: null, error: null});
+  useEffect(() => {
+    if (!current) return undefined;
+    if (controlledView) { setState({phase: 'ok', view: controlledView, error: null}); return undefined; }
+    let cancelled = false;
+    setState({phase: 'loading', view: null, error: null});
+    viewPromiseFor({client, request, current})
+      .then(view => { if (!cancelled) setState({phase: 'ok', view, error: null}); })
+      .catch(error => { if (!cancelled) setState({phase: 'error', view: null, error: errorMessageOf(error, 'No se pudo resolver el spec')}); });
+    return () => { cancelled = true; };
+  }, [current, client, controlledView]);
+  return state;
+}
+function useSelectionEmission(flowNodes, state, selected, onSelectionChange) {
+  const lastSelectionRef = useRef(undefined);
+  useEffect(() => {
+    const sel = selectionFromFlowNodes(flowNodes, state.view?.nodes);
+    const key = sel ? sel.nodeId : null;
+    if (lastSelectionRef.current === undefined) { lastSelectionRef.current = key; return; }
+    if (lastSelectionRef.current === key) return;
+    lastSelectionRef.current = key;
+    onSelectionChange?.(sel);
+  }, [selected, flowNodes, state.view, onSelectionChange]);
+}
+function useFocusRequest(flowNodes, focusRequest, setCenter) {
+  const appliedFocusRef = useRef(null);
+  const focusKey = focusRequestKey(focusRequest);
+  useEffect(() => {
+    if (!focusRequest?.nodeId || !focusKey || appliedFocusRef.current === focusKey) return;
+    const target = focusCenterFor(flowNodes, focusRequest);
+    if (!target) return; // el layout aún no llegó: se reintenta cuando los nodos estén
+    appliedFocusRef.current = focusKey;
+    setCenter(target.x, target.y, {duration: 250});
+  }, [focusKey, focusRequest, flowNodes, setCenter]);
+}
+function styledFlowNodesFor(flowNodes, anchors, skin, ink) {
+  return flowNodes.map(n => {
+    const marks = anchorMarksForNode(anchors, n.id);
+    const glyph = marks.length ? {...n.data.glyph, markers: [...(n.data.glyph?.markers || []), ...marks]} : n.data.glyph;
+    return {...n, data: {...n.data, glyph, skin: skin || 'light', ink}};
+  });
+}
+function laneScaleFor(scene, laneFit, canvasSize) {
+  return scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
+}
+
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors}) {
+  const prefix = storageKey || 'kb';
+  const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
+  const resolveUrl = resolveUrlProp;
+  const {facetDocuments, propDocuments, hasPropDocuments} = documentsFromProps(documentsProp);
+  const {clientDocuments, clientDocumentsError} = useClientDocuments(client, hasPropDocuments);
   const workingDocuments = propDocuments ?? clientDocuments ?? [];
-  const documents = facetDocuments
-    || {status: clientDocumentsError ? 'error' : (propDocuments || clientDocuments ? 'ready' : 'loading'), error: clientDocumentsError || ''};
+  const documents = documentsStateFor({facetDocuments, propDocuments, clientDocuments, clientDocumentsError});
   const catalog = useMemo(() => specCatalog(workingDocuments), [workingDocuments]);
   const specIds = catalog.flatMap(g => g.specs.map(s => s.id));
   // La dirección manda: /specs/notation?spec=<id> abre esa spec (enlazable en
   // una nota, exportable en lote). Sin parámetro —o embebida, donde la URL es
   // de la anfitriona— manda initialSpec (quien monta la vista, p. ej.
   // embed/notation.js) y luego lo último elegido en este navegador.
-  const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || specProp || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
-  const current = resolveSpecId(specIds, [specId]) || controlledView?.spec || (controlledView ? specId : null);
-  const [state, setState] = useState({phase: 'idle', view: null, error: null});
+  const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || specProp || storedItem(STORAGE_KEY));
+  const current = currentSpecFor(specIds, specId, controlledView);
+  const state = useLoadedViewState(current, client, request, controlledView);
   const {fitView, setViewport, getNodes, getNodesBounds, setCenter} = useReactFlow();
   const nodesMeasured = useNodesInitialized();
   const [extent, setExtent] = useState(null);
   // R4: el minimapa es plegable (recordado; arranca plegado) y, si se muestra, «Ver todo» encuadra
   // el diagrama fuera de su esquina para que no tape nodos.
-  const [minimap, setMinimap] = useState(() => { try { return localStorage.getItem(MINIMAP_KEY) === '1'; } catch { return false; } });
+  const [minimap, setMinimap] = useState(() => storedItem(MINIMAP_KEY) === '1');
   const toggleMinimap = () => setMinimap(on => { try { localStorage.setItem(MINIMAP_KEY, on ? '0' : '1'); } catch {} return !on; });
   // «Ver todo» encuadra la caja entera del layout de ELK, rutas de aristas incluidas (fitView solo
   // mira los nodos y dejaba aristas fuera del lienzo).
@@ -445,29 +545,6 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
     const drawn = drawnBounds(el, measured);
     return setViewport(fitViewportFor({extent, minimap, width, height, drawn}), {duration});
   };
-
-  useEffect(() => {
-    if (!current) return undefined;
-    if (controlledView) { setState({phase: 'ok', view: controlledView, error: null}); return undefined; }
-    let cancelled = false;
-    setState({phase: 'loading', view: null, error: null});
-    // Un ViewDoc se evalúa en el servidor y se adapta a la forma del spec; el dibujo es el mismo.
-    // Con cliente por props la ruta sale de él (evaluateView crudo -> viewAsNotation);
-    // sin cliente, el `request('/api/*')` que pasa la anfitriona por prop.
-    const loadView = client
-      ? (isViewRef(current) && client.evaluateView
-          ? client.evaluateView(current).then(result => viewAsNotation(result, current))
-          : client.notationView(current))
-      : request
-        ? (isViewRef(current)
-            ? request('/api/views/evaluate?view=' + encodeURIComponent(current)).then(result => viewAsNotation(result, current))
-            : request('/api/notation/view?spec=' + encodeURIComponent(current)))
-        : Promise.reject(new Error('El lienzo necesita un `client` o un `request` de la anfitriona'));
-    loadView
-      .then(view => { if (!cancelled) setState({phase: 'ok', view, error: null}); })
-      .catch(error => { if (!cancelled) setState({phase: 'error', view: null, error: error?.body?.error || error?.message || 'No se pudo resolver el spec'}); });
-    return () => { cancelled = true; };
-  }, [current, client, controlledView]);
 
   // R11: las secuencias se encuadran por escala (no viven en React Flow): «Ver todo» al abrir y a pedido.
   // Se miden con la fuente real (rótulos en peso normal) y su ancho de corte depende del lienzo.
@@ -511,36 +588,16 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
     return () => observer.disconnect();
   }, []);
   // El diagrama de carriles ya trae su margen (LANE.gap, LANE.top): encuadrado, ocupa el lienzo entero.
-  const laneScale = scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
+  const laneScale = laneScaleFor(scene, laneFit, canvasSize);
   const selected = flowNodes.find(n => n.selected)?.id || null;
   // Selección y foco hacia afuera (diseño G-A §4 tarea 4): la anfitriona que
   // monta el lienzo con estas props (GraphEditor) se entera del clic en un
   // glifo y puede pedir centrar un nodo; quien no pasa las props sigue
   // igual. Sin la emisión inicial: solo avisa cambios del usuario.
-  const lastSelectionRef = useRef(undefined);
-  useEffect(() => {
-    const sel = selectionFromFlowNodes(flowNodes, state.view?.nodes);
-    const key = sel ? sel.nodeId : null;
-    if (lastSelectionRef.current === undefined) { lastSelectionRef.current = key; return; }
-    if (lastSelectionRef.current === key) return;
-    lastSelectionRef.current = key;
-    onSelectionChange?.(sel);
-  }, [selected, flowNodes, state.view, onSelectionChange]);
-  const appliedFocusRef = useRef(null);
-  const focusKey = focusRequestKey(focusRequest);
-  useEffect(() => {
-    if (!focusRequest?.nodeId || !focusKey || appliedFocusRef.current === focusKey) return;
-    const target = focusCenterFor(flowNodes, focusRequest);
-    if (!target) return; // el layout aún no llegó: se reintenta cuando los nodos estén
-    appliedFocusRef.current = focusKey;
-    setCenter(target.x, target.y, {duration: 250});
-  }, [focusKey, focusRequest, flowNodes, setCenter]);
+  useSelectionEmission(flowNodes, state, selected, onSelectionChange);
+  useFocusRequest(flowNodes, focusRequest, setCenter);
   const ink = paletteInk(workingDocuments, state.view?.palette);
-  const styledNodes = useMemo(() => flowNodes.map(n => {
-    const marks = anchorMarksForNode(anchors, n.id);
-    const glyph = marks.length ? {...n.data.glyph, markers: [...(n.data.glyph?.markers || []), ...marks]} : n.data.glyph;
-    return {...n, data: {...n.data, glyph, skin: skin || 'light', ink}};
-  }), [flowNodes, skin, ink, anchors]);
+  const styledNodes = useMemo(() => styledFlowNodesFor(flowNodes, anchors, skin, ink), [flowNodes, skin, ink, anchors]);
   const [hoveredEdge, setHoveredEdge] = useState(null);
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState(null);
