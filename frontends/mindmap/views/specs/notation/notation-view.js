@@ -366,19 +366,51 @@ function notationMainView(props) {
     </div>`;
 }
 
-function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
+// Lienzo interno exportado: acepta sus datos por props y, sin ellas, cae a
+// los contextos de mindmap exactamente como hasta ahora (sin cambios para
+// quien monta la vista). Props de datos:
+// - `client`: {documents(), notationView(spec), evaluateView?(ref)} (lib/client.ts
+//   de graph-editor); si viene, el catálogo y la vista salen de ahí y no hay
+//   fetch propio a /api/*.
+// - `documents`: arreglo de documentos del store (o la faceta documents de
+//   useSource); manda sobre `client.documents()` y sobre el contexto.
+// - `view`: vista resuelta ya cargada (controlado; no se pide al cliente).
+// - `resolveUrl`: cómo abrir un documento enlazado, fuera del contexto.
+// Fuera de los contextos de mindmap `useSource()` da null: con props el
+// lienzo se basta; sin props ni cliente sigue el camino de siempre.
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
-  const {request, resolveUrl} = useViewContext();
+  const viewContext = useViewContext();
+  const {request} = viewContext;
+  const resolveUrl = resolveUrlProp || viewContext.resolveUrl;
   const kb = useSource();
-  const catalog = useMemo(() => specCatalog(kb.documents.working.documents), [kb.documents.working.documents]);
+  const facetDocuments = !Array.isArray(documentsProp) && documentsProp?.working ? documentsProp : null;
+  const propDocuments = Array.isArray(documentsProp) ? documentsProp : facetDocuments?.working?.documents;
+  const hasPropDocuments = propDocuments != null;
+  const [clientDocuments, setClientDocuments] = useState(null);
+  const [clientDocumentsError, setClientDocumentsError] = useState(null);
+  useEffect(() => {
+    if (!client || hasPropDocuments) return undefined;
+    let cancelled = false;
+    client.documents()
+      .then(docs => { if (!cancelled) { setClientDocuments(docs || []); setClientDocumentsError(null); } })
+      .catch(error => { if (!cancelled) setClientDocumentsError(error?.body?.error || error?.message || 'No se pudo leer el store'); });
+    return () => { cancelled = true; };
+  }, [client, hasPropDocuments]);
+  const workingDocuments = propDocuments ?? clientDocuments ?? kb?.documents?.working?.documents ?? [];
+  const documents = facetDocuments
+    || (propDocuments || clientDocuments || clientDocumentsError || client
+      ? {status: clientDocumentsError ? 'error' : (propDocuments || clientDocuments ? 'ready' : 'loading'), error: clientDocumentsError || ''}
+      : (kb?.documents || {status: 'loading', error: ''}));
+  const catalog = useMemo(() => specCatalog(workingDocuments), [workingDocuments]);
   const specIds = catalog.flatMap(g => g.specs.map(s => s.id));
   // La dirección manda: /specs/notation?spec=<id> abre esa spec (enlazable en
   // una nota, exportable en lote). Sin parámetro —o embebida, donde la URL es
   // de la anfitriona— manda initialSpec (quien monta la vista, p. ej.
   // embed/notation.js) y luego lo último elegido en este navegador.
-  const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
-  const current = resolveSpecId(specIds, [specId]);
+  const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || specProp || (function () { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })());
+  const current = resolveSpecId(specIds, [specId]) || controlledView?.spec || (controlledView ? specId : null);
   const [state, setState] = useState({phase: 'idle', view: null, error: null});
   const {fitView, setViewport, getNodes, getNodesBounds} = useReactFlow();
   const nodesMeasured = useNodesInitialized();
@@ -402,17 +434,25 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   };
 
   useEffect(() => {
-    if (!current) return;
+    if (!current) return undefined;
+    if (controlledView) { setState({phase: 'ok', view: controlledView, error: null}); return undefined; }
     let cancelled = false;
     setState({phase: 'loading', view: null, error: null});
     // Un ViewDoc se evalúa en el servidor y se adapta a la forma del spec; el dibujo es el mismo.
-    (isViewRef(current)
-      ? request('/api/views/evaluate?view=' + encodeURIComponent(current)).then(result => viewAsNotation(result, current))
-      : request('/api/notation/view?spec=' + encodeURIComponent(current)))
+    // Con cliente por props la ruta sale de él (evaluateView crudo -> viewAsNotation);
+    // sin cliente, el request('/api/*') de siempre vía el contexto de la anfitriona.
+    const loadView = client
+      ? (isViewRef(current) && client.evaluateView
+          ? client.evaluateView(current).then(result => viewAsNotation(result, current))
+          : client.notationView(current))
+      : (isViewRef(current)
+          ? request('/api/views/evaluate?view=' + encodeURIComponent(current)).then(result => viewAsNotation(result, current))
+          : request('/api/notation/view?spec=' + encodeURIComponent(current)));
+    loadView
       .then(view => { if (!cancelled) setState({phase: 'ok', view, error: null}); })
       .catch(error => { if (!cancelled) setState({phase: 'error', view: null, error: error?.body?.error || error?.message || 'No se pudo resolver el spec'}); });
     return () => { cancelled = true; };
-  }, [current]);
+  }, [current, client, controlledView]);
 
   // R11: las secuencias se encuadran por escala (no viven en React Flow): «Ver todo» al abrir y a pedido.
   // Se miden con la fuente real (rótulos en peso normal) y su ancho de corte depende del lienzo.
@@ -458,7 +498,7 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   // El diagrama de carriles ya trae su margen (LANE.gap, LANE.top): encuadrado, ocupa el lienzo entero.
   const laneScale = scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
   const selected = flowNodes.find(n => n.selected)?.id || null;
-  const ink = paletteInk(kb.documents.working.documents, state.view?.palette);
+  const ink = paletteInk(workingDocuments, state.view?.palette);
   const styledNodes = useMemo(() => flowNodes.map(n => ({...n, data: {...n.data, skin: skin || 'light', ink}})), [flowNodes, skin, ink]);
   const [hoveredEdge, setHoveredEdge] = useState(null);
   const [exporting, setExporting] = useState(null);
@@ -486,11 +526,11 @@ function NotationCanvas({skin, initialSpec, storageKey = 'kb'}) {
   const view = state.view;
   // Exportar (G-B2): el cliente genera con el mismo layout y la misma medida que la vista
   // (canvasMeasure sobre este lienzo) y descarga el archivo; el HTML es autocontenido (notation-html.mjs).
-  const exportMode = fmt => exportNotation(fmt, {view, exporting, setExporting, setExportError, canvasRef, scene, current, skin, documents: kb.documents.working.documents});
+  const exportMode = fmt => exportNotation(fmt, {view, exporting, setExporting, setExportError, canvasRef, scene, current, skin, documents: workingDocuments});
   return html`<div className="notation" aria-label="Vista de notación">
     ${notationCatalogView({catalog, current, view: state.view, skin, ink, choose})}
     ${notationMainView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, exportError, selected, resolveUrl,
-      canvasRef, extent, documents: kb.documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin,
+      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin,
       onNodesChange: changes => setFlowNodes(ns => applyNodeChanges(changes, ns))})}
   </div>`;
 }

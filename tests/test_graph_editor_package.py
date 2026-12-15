@@ -19,6 +19,7 @@ def test_graph_editor_package_structure_and_versions():
         "src/App.tsx",
         "components/GraphEditor.tsx",
         "components/GraphEditor.doc.mjs",
+        "lib/client.ts",
     ]:
         assert (PKG / rel).is_file(), rel
 
@@ -58,3 +59,36 @@ def test_graph_editor_skeleton_props_match_doc_and_demo():
     assert "<Theme" in app
     assert "<GraphEditor" in app
     assert "onSelectionChange" in app
+
+
+def test_graph_editor_client_interface_and_local_adapter():
+    client = (PKG / "lib/client.ts").read_text(encoding="utf-8")
+    for method in ("documents(): Promise<GraphDocument[]>", "notationView(spec: string)", "evaluateView?"):
+        assert method in client, method
+    assert "createLocalGraphClient" in client
+    for route in ("/api/graph", "/api/notation/view?spec=", "/api/views/evaluate?view="):
+        assert route in client, route
+    # El esqueleto consume la interfaz de lib/ sin duplicarla ni redefinirla.
+    tsx = (PKG / "components" / "GraphEditor.tsx").read_text(encoding="utf-8")
+    assert "from '../lib/client'" in tsx
+    assert not re.search(r"export interface GraphEditorClient", tsx)
+
+
+def test_notation_canvas_accepts_data_by_props_and_is_exported():
+    view = ROOT / "frontends/mindmap/views/specs/notation/notation-view.js"
+    text = view.read_text(encoding="utf-8")
+    assert "export function NotationCanvas(" in text
+    signature = text.split("export function NotationCanvas(", 1)[1].split(")", 1)[0]
+    for prop in ("client", "documents: documentsProp", "controlledView", "resolveUrl: resolveUrlProp"):
+        if prop in ("controlledView",):
+            assert "view: controlledView" in signature
+        else:
+            assert prop in signature, prop
+    # Con cliente no hay fetch propio a /api/*: la vista sale del cliente.
+    assert "client.notationView(current)" in text
+    assert "client.evaluateView(current)" in text
+    assert "client.documents()" in text
+    # Sin props, mindmap sigue igual: el fallback es el request del contexto.
+    assert "request('/api/notation/view?spec='" in text
+    assert "request('/api/views/evaluate?view='" in text
+    assert "export const notationView =" in text

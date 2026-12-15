@@ -11,7 +11,7 @@ export default {
   props: [
     {
       name: 'client',
-      type: '{ documents(): Promise<{ id: string; model_name: string; payload: Record<string, unknown> }[]>; notationView(spec: string): Promise<unknown>; evaluateView(ref: string): Promise<unknown> }',
+      type: '{ documents(): Promise<{ id: string; model_name: string; payload: Record<string, unknown> }[]>; notationView(spec: string): Promise<unknown>; evaluateView?(ref: string): Promise<unknown> }',
       description: 'Cliente único de la API: el editor no hace fetch propio.',
       required: true,
     },

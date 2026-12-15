@@ -1,9 +1,7 @@
-/** Cliente único de datos del editor: única vía por la que lee/escribe (tarea siguiente). */
-export interface GraphEditorClient {
-  documents(): Promise<{id: string; model_name: string; payload: Record<string, unknown>}[]>;
-  notationView(spec: string): Promise<unknown>;
-  evaluateView(ref: string): Promise<unknown>;
-}
+import type {GraphEditorClient} from '../lib/client';
+
+/** Cliente único de datos del editor: vive en `lib/client.ts` y se reexporta aquí. */
+export type {GraphEditorClient} from '../lib/client';
 
 /** Selección anunciada a la anfitriona. */
 export interface GraphSelection {
