@@ -462,6 +462,11 @@ include:
   - views/drawer.md
   - views/inbox.md
   - views/task.md
+- model: TaskCodeDoc
+  paths:
+  - desk/tasks/task-el-editor-de-grafo-usa-el-cliente-de-sldb-surface-core-en-vez-del-adaptador-local.md
+  - desk/tasks/task-la-maquina-de-guardado-del-editor-de-grafo-habla-con-sldb-serve-por-changes-propose-apply-undo.md
+  - desk/tasks/task-graph-ui-mide-de-nuevo-la-cobertura-de-sus-controles-con-los-facts-htm-de-sldb.md
 graph_backend: networkx
 policy: {}
 seeds:
