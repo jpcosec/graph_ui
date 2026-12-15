@@ -110,3 +110,4 @@
 {"task_id": "task-los-controles-del-shell-y-de-la-vista-de-notacion-de-graph-ui-llevan-localizador-estable", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-de-graph-ui-nace-como-paquete-de-integracion-de-astryx-en-react-19-con-su-demo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-recibe-sus-datos-por-un-cliente-y-la-vista-de-notacion-acepta-datos-por-props", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-los-modulos-puros-de-la-notacion-y-el-worker-de-elk-pasan-al-paquete-del-editor-sin-copias", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
