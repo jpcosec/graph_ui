@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-el-editor-de-grafo-recibe-sus-datos-por-un-cliente-y-la-vista-de-notacion-acepta-datos-por-props.md
   - desk/tasks/task-los-modulos-puros-de-la-notacion-y-el-worker-de-elk-pasan-al-paquete-del-editor-sin-copias.md
   - desk/tasks/task-el-editor-de-grafo-toma-el-tema-de-astryx-y-avisa-seleccion-y-foco-hacia-afuera.md
   - desk/tasks/task-el-editor-de-grafo-trae-la-maquina-de-guardado-xstate-de-la-prueba-y-se-monta-con-mount.md
