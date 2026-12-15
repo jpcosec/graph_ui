@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-la-ui-de-deskops-en-astryx-sirve-el-board-con-filtros-por-tags-owner-y-host-desde-serve-py.md
   - desk/tasks/task-la-ui-de-deskops-en-astryx-muestra-tarea-drawer-inbox-fases-y-revision-con-datos-reales.md
   - desk/tasks/task-frontends-desk-queda-sin-el-shell-vanilla-una-vez-que-la-ui-astryx-cubre-sus-pantallas.md
   - desk/tasks/task-la-ui-astryx-de-deskops-recupera-lo-que-tenia-el-shell-vanilla.md

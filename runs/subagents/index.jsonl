@@ -121,3 +121,4 @@
 {"task_id": "task-la-maquina-de-guardado-del-editor-de-grafo-habla-con-sldb-serve-por-changes-propose-apply-undo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-los-controles-del-shell-y-de-la-notacion-que-sldb-ve-en-templates-htm-llevan-localizador", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-ci-de-graph-ui-construye-surface-core-de-sldb-para-el-paquete-del-editor-de-grafo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-la-ui-de-deskops-en-astryx-sirve-el-board-con-filtros-por-tags-owner-y-host-desde-serve-py", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
