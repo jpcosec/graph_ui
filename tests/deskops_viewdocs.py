@@ -10,7 +10,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from sldb import api
-from sldb.core.exceptions import SLDBModelError, SLDBStoreError
+from sldb.api import SLDBModelError, SLDBStoreError
 from sldb.models.notation.view_doc import ViewDoc
 
 
