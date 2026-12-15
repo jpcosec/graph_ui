@@ -465,6 +465,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-los-tests-de-graph-ui-dejan-store-is-prepared-y-migrate-layout-miran-el-store-por-la-api-publica.md
+  - desk/tasks/task-graph-ui-traduce-store-no-encontrado-y-no-preparado-de-sldb-a-503-en-una-sola-funcion.md
 graph_backend: networkx
 policy: {}
 seeds:
