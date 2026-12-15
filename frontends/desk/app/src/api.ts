@@ -1,13 +1,18 @@
 // Cliente mínimo de las vistas de deskops que sirve graph_ui/frontends/desk/serve.py.
 import {useEffect, useState} from 'react';
 
-export type Gate = {relation_type: string; target: string; holds: boolean; condition?: string; findings?: {code: string; what?: string}[]};
-export type Evidence = {gate: string; state: 'holds' | 'pending' | 'failing'};
+export type Gate = {relation_type: string; target: string; holds: boolean; condition?: string; findings?: {code: string; what?: string; level?: string; subject?: string}[]};
+export type Evidence = {gate: string; state: 'holds' | 'pending' | 'failing'; evidence?: string[]; findings?: {path?: string; message: string}[]};
+export type Closeout = {ok: boolean; declared: string[]; found?: string[]; evidence: Evidence[]; alerts?: {message: string}[]};
+export type Pill = {id: string; title: string; source: string; what?: string; when?: string; how_not?: string};
+export type Atom = {id: string; title: string; question?: string; answer?: string};
+export type ViewError = {reference: string; cause: string; task?: string};
+export type NextView = {ritual?: string; phase?: string; next_actions: string[]; advance_when: string[]};
 export type Card = {
   id: string; title: string; status: string; current_node: string; task_type: string; path: string;
   gates: Gate[]; gates_holding: number; gates_total: number;
-  closeout: {ok: boolean; declared: string[]; evidence: Evidence[]};
-  pills: {id: string; title: string; source: string}[]; atoms: {id: string; title: string}[];
+  closeout: Closeout;
+  pills: Pill[]; atoms: Atom[];
   tags?: string[]; owner?: string | null; host?: string | null;
 };
 export type Board = {
@@ -23,7 +28,11 @@ export type TaskDetail = Card & {
   on_board?: boolean; inherits_from?: string[]; from_drawer?: string;
 };
 /** Sobre de GET /api/view/task: la tarjeta/detalle más la revision (ETag) que guarda advance. */
-export type TaskView = {task: TaskDetail; revision: string; next?: unknown; errors?: unknown[]};
+export type TaskView = {task: TaskDetail; revision: string; next?: NextView; errors?: ViewError[]};
+/** Respuesta de GET /api/desks: el registro de desks y cuál es el de `--root`. */
+export type Desks = {desks: {id: string; path: string; default?: boolean}[]; default: string | null; registry?: string; errors: ViewError[]};
+/** Respuesta de GET /api/config: bases externas (Workbench e Inspect) configurables por entorno. */
+export type UiConfig = {workbench_url: string; inspect_url: string};
 export type Note = {
   id: string; kind: string; title: string; sender: string; date: string; status: string; acknowledged: boolean; body: string;
   revision?: string; target?: string | null; path?: string; acknowledged_by?: string | null; acknowledged_at?: string | null;
@@ -55,6 +64,10 @@ export async function postJson(path: string, body: unknown): Promise<{status: nu
 }
 
 export function useView<T>(path: string | null): Loaded<T> {
+  return useApi<T>(path === null ? null : `/api/view/${path}`);
+}
+
+export function useApi<T>(path: string | null): Loaded<T> {
   const [nonce, setNonce] = useState(0);
   const reload = () => setNonce(n => n + 1);
   const [state, setState] = useState<Loaded<T>>({loading: path !== null, reload});
@@ -62,7 +75,7 @@ export function useView<T>(path: string | null): Loaded<T> {
     if (path === null) return;
     let alive = true;
     setState(s => ({...s, loading: true, reload}));
-    fetch(`/api/view/${path}`)
+    fetch(path)
       .then(async r => {
         const body = await r.json();
         if (!alive) return;

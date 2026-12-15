@@ -10,21 +10,24 @@ import {Button} from '@astryxdesign/core/Button';
 import {Divider} from '@astryxdesign/core/Divider';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {postJson, useView, type Note} from '../api';
-import {canAck, canPromote, formatActionError, inboxBody} from '../actions';
-import {ActionStatus, Loading, Page, Prose} from './shared';
+import {canAck, canPromote, filterNotes, formatActionError, inboxBody, inboxConfirmBody, noteRoute, postPath, viewSuffix, type InboxFilter} from '../actions';
+import {ActionStatus, ConfirmDialog, Loading, Page, Prose} from './shared';
+import type {ScreenProps} from './Board';
 
 type Status = {kind: 'pending' | 'ok' | 'error'; message: string} | null;
 type Action = 'ack' | 'promote';
 
-export function InboxView() {
-  const state = useView<{notes: Note[]; count: number; open: number}>('inbox');
-  const [onlyOpen, setOnlyOpen] = useState(true);
+export function InboxView({desk, refreshKey, onWritten}: ScreenProps & {onWritten?: () => void}) {
+  const state = useView<{notes: Note[]; count: number; open: number}>(viewSuffix('inbox', {desk, refresh: refreshKey}));
+  const [filter, setFilter] = useState<InboxFilter>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
+  const [confirming, setConfirming] = useState<Action | null>(null);
 
   const act = async (action: Action, note: Note) => {
+    setConfirming(null);
     setStatus({kind: 'pending', message: action === 'ack' ? 'Reconociendo…' : 'Pasando al drawer…'});
-    const {status: code, body} = await postJson(`/api/inbox/${action}`, inboxBody(note.id, note.revision ?? ''));
+    const {status: code, body} = await postJson(postPath(`/api/inbox/${action}`, desk), inboxBody(note.id, note.revision ?? ''));
     if (code === 200) {
       const output = (body as {output?: string} | null)?.output ?? '';
       setStatus({
@@ -32,6 +35,7 @@ export function InboxView() {
         message: action === 'ack' ? 'Nota reconocida con deskops message ack.' : `Pasada al drawer con deskops promote inbox-to-drawer-task. ${output}`.trim(),
       });
       state.reload();
+      onWritten?.();
       return;
     }
     setStatus({kind: 'error', message: formatActionError(code, body)});
@@ -42,14 +46,15 @@ export function InboxView() {
       title="Inbox"
       hint="Inbox Table · notas entrantes de otros repos"
       actions={
-        <SegmentedControl value={onlyOpen ? 'open' : 'all'} onChange={(v: string) => setOnlyOpen(v === 'open')} label="Notas">
-          <SegmentedControlItem value="open" label="Abiertas" />
+        <SegmentedControl value={filter} onChange={(v: string) => setFilter(v as InboxFilter)} label="Notas">
           <SegmentedControlItem value="all" label="Todas" />
+          <SegmentedControlItem value="open" label="Sin reconocer" />
+          <SegmentedControlItem value="acked" label="Reconocidas" />
         </SegmentedControl>
       }>
       <Loading state={state}>
         {inbox => {
-          const notes = inbox.notes.filter(n => !onlyOpen || !n.acknowledged);
+          const notes = filterNotes(inbox.notes, filter);
           const note = inbox.notes.find(n => n.id === selected);
           return (
             <VStack gap={4}>
@@ -62,7 +67,7 @@ export function InboxView() {
                       <VStack gap={1}>
                         <HStack gap={2}>
                           <Badge label={n.kind} variant="neutral" />
-                          <Text size="sm" color="secondary">{n.sender} · {n.date?.slice(0, 10)}</Text>
+                          <Text size="sm" color="secondary">{noteRoute(n)} · {n.date?.slice(0, 10)}</Text>
                         </HStack>
                         <Text weight="semibold">{n.title}</Text>
                         <HStack gap={2}>
@@ -77,7 +82,7 @@ export function InboxView() {
                   {note ? (
                     <VStack gap={3}>
                       <Heading level={3}>{note.title}</Heading>
-                      <Text color="secondary" size="sm">{note.sender} → {note.kind} · {note.status}</Text>
+                      <Text color="secondary" size="sm">{noteRoute(note)} · {note.kind} · {note.status}</Text>
                       <Divider />
                       <Prose text={note.body} />
                       {note.acknowledged && (
@@ -89,13 +94,13 @@ export function InboxView() {
                         <Button
                           label="Pasar al drawer"
                           isDisabled={!canPromote(note) || status?.kind === 'pending'}
-                          onClick={() => void act('promote', note)}
+                          onClick={() => setConfirming('promote')}
                         />
                         <Button
                           label="Reconocer"
                           variant="secondary"
                           isDisabled={!canAck(note) || status?.kind === 'pending'}
-                          onClick={() => void act('ack', note)}
+                          onClick={() => setConfirming('ack')}
                         />
                       </HStack>
                     </VStack>
@@ -104,6 +109,16 @@ export function InboxView() {
                   )}
                 </Card>
               </HStack>
+              {note && confirming && (
+                <ConfirmDialog
+                  open
+                  title={confirming === 'ack' ? 'Reconocer mensaje' : 'Pasar al drawer'}
+                  body={inboxConfirmBody(confirming, note)}
+                  okLabel={confirming === 'ack' ? 'Reconocer' : 'Pasar al drawer'}
+                  onCancel={() => setConfirming(null)}
+                  onOk={() => void act(confirming, note)}
+                />
+              )}
             </VStack>
           );
         }}

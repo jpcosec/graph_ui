@@ -4,11 +4,12 @@ import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
 import {useView, type TaskView} from '../api';
-import {receiptLine} from '../actions';
+import {receiptLine, viewSuffix} from '../actions';
+import type {ScreenProps} from './Board';
 import {Loading, Page} from './shared';
 
-export function RevisionView({taskId}: {taskId: string | null}) {
-  const state = useView<TaskView>(taskId ? `task?id=${encodeURIComponent(taskId)}` : null);
+export function RevisionView({taskId, desk, refreshKey}: {taskId: string | null} & ScreenProps) {
+  const state = useView<TaskView>(taskId ? viewSuffix('task', {desk, id: taskId, refresh: refreshKey}) : null);
   return (
     <Page title="Revisión" hint="Recibos de revisión de la tarea seleccionada (ReviewDoc)">
       {!taskId ? (

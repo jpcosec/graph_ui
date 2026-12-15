@@ -4,10 +4,12 @@ import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
 import {useView, type Board} from '../api';
+import {viewSuffix} from '../actions';
+import type {ScreenProps} from './Board';
 import {List, Loading, Page, Slot} from './shared';
 
-export function FasesView() {
-  const state = useView<Board>('board');
+export function FasesView({desk, refreshKey}: ScreenProps) {
+  const state = useView<Board>(viewSuffix('board', {desk, refresh: refreshKey}));
   return (
     <Page title="Fases" hint="Project Status Dashboard · avance del Board y de sus fases">
       <Loading state={state}>

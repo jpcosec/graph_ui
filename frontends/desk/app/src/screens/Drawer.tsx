@@ -7,11 +7,12 @@ import {Text} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {useView, type DrawerItem} from '../api';
-import {drawerTitle} from '../actions';
+import {drawerTitle, viewSuffix} from '../actions';
+import type {ScreenProps} from './Board';
 import {Loading, Page, Prose} from './shared';
 
-export function DrawerView() {
-  const state = useView<{tasks: DrawerItem[]; count: number}>('drawer');
+export function DrawerView({desk, refreshKey}: ScreenProps) {
+  const state = useView<{tasks: DrawerItem[]; count: number}>(viewSuffix('drawer', {desk, refresh: refreshKey}));
   const [selected, setSelected] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
 

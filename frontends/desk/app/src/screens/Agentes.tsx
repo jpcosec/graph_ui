@@ -7,11 +7,12 @@ import {Text} from '@astryxdesign/core/Text';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {useView, type Agents} from '../api';
-import {shortCommit} from '../actions';
+import {shortCommit, viewSuffix} from '../actions';
+import type {ScreenProps} from './Board';
 import {Loading, Page, Section} from './shared';
 
-export function AgentesView({open}: {open?: (id: string) => void}) {
-  const state = useView<Agents>('agents');
+export function AgentesView({open, desk, refreshKey}: {open?: (id: string) => void} & ScreenProps) {
+  const state = useView<Agents>(viewSuffix('agents', {desk, refresh: refreshKey}));
   return (
     <Page title="Agentes" hint="Workers vivos en Herdr (toda la máquina) y las últimas corridas del índice runs/subagents/index.jsonl">
       <Loading state={state}>

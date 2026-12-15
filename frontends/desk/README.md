@@ -48,10 +48,10 @@ Escucha solo en `127.0.0.1` (puerto por defecto 8091).
 
 | Pantalla | Fuente | Acciones |
 |---|---|---|
-| Board | ViewDoc `board` de deskops vía `GET /views/board` de `sldb serve` | Filtrar por tags, owner y host; Abrir lleva a Tarea |
-| Tarea | ViewDoc `task` vía `GET /views/task?id=` de `sldb serve` | Avanzar (`POST /api/desk/advance`, guarda con la revisión/ETag de la vista) |
+| Board | ViewDoc `board` de deskops vía `GET /views/board` de `sldb serve` | Filtrar por tags, owner y host; Inspeccionar abre el inspector (gates con findings, píldoras, átomos, evidencia, Avanzar con confirmación); Abrir lleva a Tarea |
+| Tarea | ViewDoc `task` vía `GET /views/task?id=` de `sldb serve` | Avanzar (`POST /api/desk/advance`, guarda con la revisión/ETag de la vista) con confirmación previa; frontmatter, herencia y dependencias navegables, átomos, referencias y enlaces a Workbench e Inspect |
 | Drawer | `deskops view drawer` | Copiar el comando `deskops add task --from-drawer`; no hay botón que escriba |
-| Inbox | `deskops view inbox` | Reconocer (`deskops message ack`) y Pasar al drawer (`deskops promote inbox-to-drawer-task`), con guarda de revisión de la nota |
+| Inbox | `deskops view inbox` | Filtros Todas/Sin reconocer/Reconocidas y ruta `sender → target`; Reconocer (`deskops message ack`) y Pasar al drawer (`deskops promote inbox-to-drawer-task`), con confirmación previa y guarda de revisión de la nota |
 | Fases | ViewDoc `board` (`counts` + `phases`) | ninguna |
 | Revisión | `task.receipts` de la tarea seleccionada | ninguna |
 | Agentes | `deskops view agents` | Abrir la tarea de una corrida que está en el Board; si Herdr no responde se muestra la causa |
@@ -95,19 +95,11 @@ escrituras reales por HTTP) y en los tests de Vitest de `app/`.
 
 ## Brecha conocida frente al shell vanilla retirado
 
-Si algo de esto hace falta, hay que agregarlo a la app Astryx (la API del
-servidor ya lo sirve donde se indica):
-
-- Selector de desks: `GET /api/desks` y `?desk=` en las vistas existen, pero la
-  app todavía no expone el selector; usa el desk de `--root`.
-- Enlaces a Workbench (`#/workbench?doc=TaskDoc:<id>&lens=fierros`) e
-  Inspeccionar (`?id=TaskDoc:<id>`): `GET /api/config` sigue sirviendo las
-  bases, pero la app aún no los enlaza.
-- Inspector de tarea en el Board (gates con findings, píldoras, átomos y
-  Avanzar desde ahí); en la app, Avanzar vive en Tarea.
-- Confirmación previa antes de Avanzar / Reconocer / Pasar al drawer.
-- Filtro «Reconocidas» del Inbox (la app tiene Abiertas/Todas) y la ruta
-  `sender → target` completa de cada nota.
-- En Tarea: herencia (`inherits_from`), átomos, referencias, frontmatter y
-  dependencias navegables como enlace.
-- Botón de refresco manual y contadores en la navegación.
+Sin brechas conocidas: la app Astryx ya expone el selector de desks
+(`GET /api/desks` y `?desk=`), los enlaces a Workbench e Inspect
+(`GET /api/config`), el inspector de tarea en el Board, la confirmación previa
+antes de Avanzar/Reconocer/Pasar al drawer, el filtro «Reconocidas» del Inbox
+con la ruta `sender → target`, la herencia/átomos/referencias/frontmatter y las
+dependencias navegables en Tarea, y el refresco manual con contadores en la
+navegación. La lógica pura de todo eso vive en `app/src/actions.ts` (y el filtro
+del Board en `app/src/filter.ts`) y se prueba con Vitest (`app/tests/`).
