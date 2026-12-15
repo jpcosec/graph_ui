@@ -1,0 +1,60 @@
+"""El paquete frontends/graph-editor (Astryx/React 19) nace con su esqueleto versionado."""
+
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PKG = ROOT / "frontends" / "graph-editor"
+
+
+def test_graph_editor_package_structure_and_versions():
+    for rel in [
+        "package.json",
+        "astryx.integration.mjs",
+        "vite.config.ts",
+        "tsconfig.json",
+        "index.html",
+        "src/main.tsx",
+        "src/App.tsx",
+        "components/GraphEditor.tsx",
+        "components/GraphEditor.doc.mjs",
+    ]:
+        assert (PKG / rel).is_file(), rel
+
+    data = json.loads((PKG / "package.json").read_text(encoding="utf-8"))
+    assert data["name"] == "@graph-ui/graph-editor"
+    assert data["type"] == "module"
+    assert data["exports"] == {
+        "./components/GraphEditor": "./components/GraphEditor.tsx"
+    }
+    assert "astryx integration check --strict" in data["scripts"]["typecheck"]
+    deps = {**data["dependencies"], **data["devDependencies"]}
+    # Versiones de la prueba surface/dev/astryx-probe de sldb.
+    assert deps["react"] == "^19.3.1"
+    assert deps["@astryxdesign/core"] == "^0.7.17"
+    assert deps["@astryxdesign/cli"] == "^0.7.17"
+    assert deps["@astryxdesign/theme-neutral"] == "^0.7.17"
+    assert deps["vite"] == "^8.3.8"
+
+    gitignore = (PKG / ".gitignore").read_text(encoding="utf-8")
+    assert "node_modules" in gitignore
+    assert "dist" in gitignore
+
+
+def test_graph_editor_skeleton_props_match_doc_and_demo():
+    tsx = (PKG / "components" / "GraphEditor.tsx").read_text(encoding="utf-8")
+    for prop in ("client", "theme", "onSelectionChange", "focusRequest"):
+        assert re.search(rf"\b{prop}\??\s*:", tsx), prop
+    # Sin literales de color: solo tokens Astryx.
+    assert "var(--color-" in tsx
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(", tsx)
+
+    doc = (PKG / "components" / "GraphEditor.doc.mjs").read_text(encoding="utf-8")
+    for prop in ("client", "theme", "onSelectionChange", "focusRequest"):
+        assert f"name: '{prop}'" in doc, prop
+
+    app = (PKG / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert "<Theme" in app
+    assert "<GraphEditor" in app
+    assert "onSelectionChange" in app
