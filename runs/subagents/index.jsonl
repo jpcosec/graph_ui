@@ -115,3 +115,4 @@
 {"task_id": "task-el-editor-de-grafo-dibuja-anclas-pedidas-por-prop-junto-a-cada-glifo", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-editor-de-grafo-trae-la-maquina-de-guardado-xstate-de-la-prueba-y-se-monta-con-mount", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-el-lienzo-de-la-notacion-vive-en-el-paquete-del-editor-de-grafo-y-mindmap-lo-importa-de-ahi", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-el-paquete-del-editor-de-grafo-queda-sin-funciones-sobre-ccn-15-en-lizard", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}

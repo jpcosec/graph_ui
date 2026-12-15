@@ -462,9 +462,6 @@ include:
   - views/drawer.md
   - views/inbox.md
   - views/task.md
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-el-paquete-del-editor-de-grafo-queda-sin-funciones-sobre-ccn-15-en-lizard.md
 graph_backend: networkx
 policy: {}
 seeds:
