@@ -34,7 +34,7 @@ function ShellDialogs({conflicts,current,documents,models,request,onDialogClose,
   return '';
 }
 function ViewTabs({views,viewId,routeFor,navigate}) {
-  return views.map(v=>html`<a key=${v.id} data-testid=${'shell-view-tab-' + v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`);
+  return views.map(v=>html`<a key=${v.id} data-testid="shell-view-tab" data-view=${v.id} role="tab" href=${routeFor(v)} aria-selected=${viewId===v.id} className=${viewId===v.id?'active':''} onClick=${e=>{e.preventDefault();navigate(v);}}>${v.label}</a>`);
 }
 export function Shell() {
   const kb=useSource();
