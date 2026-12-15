@@ -498,14 +498,14 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
     persistence.save traduce el 'store not prepared' de sldb.api.read_store a 503
     store_no_preparado y no cambia ningún archivo de .sldb ni de .sldb_cache."""
     import hashlib
-    from sldb.api import open_store, store_is_prepared, unprepare_store
+    from sldb.api import SLDBStoreError, open_store, read_store, unprepare_store
 
     monkeypatch.setenv("GRAPH_UI_BACKEND", "local")
     store = tmp_path / ".sldb"
     _compile_fixture(store)
     env = _Server(store)
     try:
-        assert store_is_prepared(store)
+        read_store(store)  # preparado por la API pública: no lanza
         status, graph = _request(env.port, "/api/graph")
         assert status == 200 and graph["documents"], graph
         doc = graph["documents"][0]
@@ -515,7 +515,8 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
                 "view": graph["view"], "viewRevision": graph["revision"]}
 
         unprepare_store(store)
-        assert not store_is_prepared(store)
+        with pytest.raises(SLDBStoreError, match='not prepared'):
+            read_store(store)
 
         def tree_state() -> dict:
             return {str(p): (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
@@ -527,8 +528,9 @@ def test_save_on_a_store_unprepared_after_start_is_503_and_writes_nothing(tmp_pa
         assert data["ok"] is False and data["estado"] == "store_no_preparado", data
         assert "store not prepared" in data["error"] and data["completed"] == [], data
         assert tree_state() == before, "POST /api/save cambió archivos del store"
-        assert not store_is_prepared(store)  # nada lo preparó
+        with pytest.raises(SLDBStoreError, match='not prepared'):
+            read_store(store)  # nada lo preparó
     finally:
         env.stop()
     open_store(store)  # control: la apertura que sí prepara reconstruye el mismo store
-    assert store_is_prepared(store)
+    read_store(store)  # y la lectura pública ya no lanza: quedó preparado

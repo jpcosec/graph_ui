@@ -80,12 +80,13 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     de sldb.api.read_store a SaveError 503 'store_no_preparado' antes de escribir nada en .sldb,
     .sldb_cache ni el archivo de vista."""
     import hashlib
-    from sldb.api import store_is_prepared, unprepare_store
+    from sldb.api import SLDBStoreError, read_store, unprepare_store
 
     sldb_dir = Path(store.store)
-    assert store_is_prepared(sldb_dir)
+    read_store(sldb_dir)  # preparado por la API pública: no lanza
     unprepare_store(sldb_dir)
-    assert not store_is_prepared(sldb_dir)
+    with pytest.raises(SLDBStoreError, match='not prepared'):
+        read_store(sldb_dir)
 
     def tree_state():
         return {str(p): (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
@@ -97,4 +98,5 @@ def test_save_on_a_store_unprepared_after_open_is_503_store_no_preparado_and_wri
     assert error.value.status == 503 and error.value.estado == 'store_no_preparado'
     assert 'store not prepared' in str(error.value)
     assert tree_state() == before
-    assert not store_is_prepared(sldb_dir)
+    with pytest.raises(SLDBStoreError, match='not prepared'):
+        read_store(sldb_dir)  # nada lo preparó

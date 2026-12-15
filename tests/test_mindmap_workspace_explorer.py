@@ -754,7 +754,7 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
     """Un store sin preparar (des-preparado por sldb.api.unprepare_store) no se prepara en un
     GET: /api/workspace/nodes y /api/workspace/explorer responden 503 con el texto de sldb y ningun
     archivo bajo .sldb cambia de sha256 ni de mtime."""
-    from sldb.api import open_store, store_is_prepared, unprepare_store
+    from sldb.api import SLDBStoreError, open_store, read_store, unprepare_store
 
     monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     monkeypatch.delenv('WORKSPACE_EXPLORER_ROOTS', raising=False)
@@ -765,10 +765,11 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
     store = root / '.sldb'
     srv = Srv(root)
     try:
-        assert store_is_prepared(store)
+        read_store(store)  # preparado por la API pública: no lanza
         assert get(srv.url, '/api/workspace/nodes')[0] == 200  # preparado: el listado funciona
         unprepare_store(store)
-        assert not store_is_prepared(store)
+        with pytest.raises(SLDBStoreError, match='not prepared'):
+            read_store(store)
 
         def store_state() -> dict:
             return {str(p.relative_to(store)): (sha(p.read_bytes()), p.stat().st_mtime_ns)
@@ -781,12 +782,13 @@ def test_listing_get_on_unprepared_store_is_503_and_writes_nothing(tmp_path, mon
             assert data['ok'] is False and data['estado'] == 'store_no_preparado', data
             assert 'store not prepared' in data['error'], data
             assert store_state() == before, f'GET {url} cambio archivos bajo .sldb'
-        assert not store_is_prepared(store)  # nada lo preparo
+        with pytest.raises(SLDBStoreError, match='not prepared'):
+            read_store(store)  # nada lo preparó
     finally:
         srv.close()
     # control: la apertura que si prepara (open_store) reconstruye el mismo store
     open_store(store)
-    assert store_is_prepared(store)
+    read_store(store)  # y la lectura pública ya no lanza: quedó preparado
 
 
 def test_real_process_listing_get_writes_nothing_and_sees_other_process_changes(env, tmp_path):

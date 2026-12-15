@@ -202,9 +202,10 @@ def test_a_view_another_process_saves_is_seen_by_the_next_read_of_this_one(tmp_p
 def _unprepare(store: Path) -> None:
     """Deja el store sin preparar por la puerta pública de sldb.api, como
     tests/test_mindmap_workspace_explorer.py::test_listing_get_on_unprepared_store_is_503_and_writes_nothing."""
-    from sldb.api import store_is_prepared, unprepare_store
+    from sldb.api import SLDBStoreError, read_store, unprepare_store
     unprepare_store(store)
-    assert not store_is_prepared(store)
+    with pytest.raises(SLDBStoreError, match='not prepared'):
+        read_store(store)
 
 
 def _tree_state(*roots: Path) -> dict:
@@ -219,7 +220,7 @@ def test_views_get_on_an_unprepared_store_is_503_and_writes_nothing(tmp_path, mo
     sobre un store preparado que después queda no canónico, GET /api/views y la evaluación de una
     vista responden 503 store_no_preparado con el texto de sldb y no cambia ningún archivo de .sldb
     (ni de .sldb_cache, donde escribiría la migración)."""
-    from sldb.api import open_store, store_is_prepared
+    from sldb.api import SLDBStoreError, open_store, read_store
 
     store = _store(tmp_path, ["component-exception-hierarchy.yml"])
     monkeypatch.setenv("GRAPH_UI_BACKEND", "local")
@@ -227,7 +228,7 @@ def test_views_get_on_an_unprepared_store_is_503_and_writes_nothing(tmp_path, mo
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
-        assert store_is_prepared(store)
+        read_store(store)  # preparado por la API pública: no lanza
         assert _call(f"{url}/api/views/evaluate", {"view": INHERITS})[0] == 200  # preparado: evalúa
         _unprepare(store)
         cache = store.parent / ".sldb_cache"
@@ -240,9 +241,10 @@ def test_views_get_on_an_unprepared_store_is_503_and_writes_nothing(tmp_path, mo
             assert data["ok"] is False and data["estado"] == "store_no_preparado", data
             assert "store not prepared" in data["error"], data
             assert _tree_state(store, cache) == before, f"{method} {route} cambió archivos del store"
-        assert not store_is_prepared(store)  # nada lo preparó
+        with pytest.raises(SLDBStoreError, match='not prepared'):
+            read_store(store)  # nada lo preparó
     finally:
         httpd.shutdown()
         httpd.server_close()
     open_store(store)  # control: la apertura que sí prepara reconstruye el mismo store
-    assert store_is_prepared(store)
+    read_store(store)  # y la lectura pública ya no lanza: quedó preparado

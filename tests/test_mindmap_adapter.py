@@ -142,14 +142,14 @@ def test_graph_ui_takes_pythonpath_from_the_cli_and_the_environment(tmp_path):
 
 def test_a_prepared_store_is_recognized_without_yaml_index(tmp_path):
     """Desde sldb 17e729e5c el índice derivado no es un YAML en disco: un store
-    preparado por ``init_store``/la compilación está preparado (lo que mira
-    ``store_is_prepared``) sin ningún índice YAML en ``core/``, y aun así mindmap
-    debe reconocerlo como store en todos lados (``is_sldb_store``) y planificar
-    contra él como existente."""
-    from sldb.api import store_is_prepared
+    preparado por ``init_store``/la compilación está preparado (la lectura
+    pública ``sldb.api.read_store`` no lanza) sin ningún índice YAML en
+    ``core/``, y aun así mindmap debe reconocerlo como store en todos lados
+    (``is_sldb_store``) y planificar contra él como existente."""
+    from sldb.api import read_store
     store = tmp_path / ".sldb"
     _compile(store, tmp_path)
-    assert store_is_prepared(store)
+    read_store(store)  # preparado por la API pública: no lanza 'store not prepared'
     assert not list((store / "core").glob("*.yaml"))
     assert adapter_mod.is_sldb_store(store)
     assert not adapter_mod.is_sldb_store(tmp_path)
