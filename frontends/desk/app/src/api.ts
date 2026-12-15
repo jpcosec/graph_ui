@@ -1,7 +1,7 @@
 // Cliente mínimo de las vistas de deskops que sirve graph_ui/frontends/desk/serve.py.
 import {useEffect, useState} from 'react';
 
-export type Gate = {relation_type: string; target: string; holds: boolean; findings?: {code: string; what?: string}[]};
+export type Gate = {relation_type: string; target: string; holds: boolean; condition?: string; findings?: {code: string; what?: string}[]};
 export type Evidence = {gate: string; state: 'holds' | 'pending' | 'failing'};
 export type Card = {
   id: string; title: string; status: string; current_node: string; task_type: string; path: string;
@@ -20,29 +20,51 @@ export type Receipt = {id: string; kind: string; verdict: string; anchor_state: 
 export type TaskDetail = Card & {
   why: string; goal: string; scope: string; implementation_path: string; validation: string[]; done_when: string;
   references: string[]; files: string[]; depends_on: string[]; history: string[]; receipts: Receipt[];
+  on_board?: boolean; inherits_from?: string[]; from_drawer?: string;
 };
-export type Note = {id: string; kind: string; title: string; sender: string; date: string; status: string; acknowledged: boolean; body: string};
+/** Sobre de GET /api/view/task: la tarjeta/detalle más la revision (ETag) que guarda advance. */
+export type TaskView = {task: TaskDetail; revision: string; next?: unknown; errors?: unknown[]};
+export type Note = {
+  id: string; kind: string; title: string; sender: string; date: string; status: string; acknowledged: boolean; body: string;
+  revision?: string; target?: string | null; path?: string; acknowledged_by?: string | null; acknowledged_at?: string | null;
+};
 export type DrawerItem = {id: string; markdown: string; path?: string; title?: string};
 
-export type Loaded<T> = {data?: T; error?: string; loading: boolean};
+export type Loaded<T> = {data?: T; error?: string; loading: boolean; reload: () => void};
+
+/** POST JSON a serve.py; devuelve estado y cuerpo sin lanzar (el error de deskops va en body.error). */
+export async function postJson(path: string, body: unknown): Promise<{status: number; body: unknown}> {
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    });
+    return {status: response.status, body: await response.json().catch(() => null)};
+  } catch (e) {
+    return {status: 0, body: {error: String(e)}};
+  }
+}
 
 export function useView<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({loading: path !== null});
+  const [nonce, setNonce] = useState(0);
+  const reload = () => setNonce(n => n + 1);
+  const [state, setState] = useState<Loaded<T>>({loading: path !== null, reload});
   useEffect(() => {
     if (path === null) return;
     let alive = true;
-    setState({loading: true});
+    setState(s => ({...s, loading: true, reload}));
     fetch(`/api/view/${path}`)
       .then(async r => {
         const body = await r.json();
         if (!alive) return;
-        if (!r.ok || body.ok === false) setState({loading: false, error: String(body.error?.message ?? body.error ?? r.status)});
-        else setState({loading: false, data: body as T});
+        if (!r.ok || body.ok === false) setState(s => ({...s, loading: false, error: String(body.error?.message ?? body.error ?? r.status)}));
+        else setState(s => ({...s, loading: false, data: body as T}));
       })
-      .catch(e => alive && setState({loading: false, error: String(e)}));
+      .catch(e => alive && setState(s => ({...s, loading: false, error: String(e)})));
     return () => {
       alive = false;
     };
-  }, [path]);
-  return state;
+  }, [path, nonce]);
+  return {...state, reload};
 }

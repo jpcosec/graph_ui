@@ -420,3 +420,50 @@ def test_board_over_http_carries_tags_owner_host_for_the_filter(tmp_path, monkey
     # El criterio del FilterBar (owner:<n> / host:<m> sobre tags) separa las tarjetas.
     assert [t for t, c in cards.items() if 'owner:x' in (c.get('tags') or [])] == ['De equis']
     assert [t for t, c in cards.items() if 'host:server' in (c.get('tags') or [])] == ['De ygriega']
+
+
+def test_screens_views_receipts_advance_and_inbox_ack_promote_on_synthetic_desk(inbox_env):
+    """Las pantallas Astryx (Tarea/Drawer/Inbox/Fases/Revisión) leen /api/view/* reales:
+    sobre un desk sintético (init + tarea con recibos + notas en el inbox) las vistas
+    responden, task trae receipts con su contrato exacto, y advance/ack/promote —las
+    escrituras que la UI habilita— funcionan con su guarda de revision."""
+    root, base = inbox_env
+    # Board (también alimenta Fases: counts + phases) y Drawer responden.
+    status, board = _request(f'{base}/api/view/board')
+    assert status == 200, board
+    card = next(card for column in board['columns'] for card in column['tasks'])
+    status, drawer = _request(f'{base}/api/view/drawer')
+    assert status == 200 and drawer['count'] == len(drawer['tasks'])
+    # Tarea/Revisión: receipts con exactamente id/kind/verdict/anchor_state/created_at.
+    status, view = _request(f'{base}/api/view/task?id={card["id"]}')
+    assert status == 200, view
+    assert view['revision']
+    receipts = view['task']['receipts']
+    assert receipts, 'la tarea sintética debe traer recibos de activación'
+    for receipt in receipts:
+        assert set(receipt) == {'id', 'kind', 'verdict', 'anchor_state', 'created_at'}
+    assert [r['created_at'] for r in receipts] == sorted(r['created_at'] for r in receipts)
+    # Avanzar con la revision de la vista (la guarda que usa el botón Avanzar).
+    status, stale = _request(f'{base}/api/desk/advance', 'POST', {'id': card['id'], 'revision': 'vieja'})
+    assert status == 409 and 'cambió' in stale['error']
+    status, advanced = _request(f'{base}/api/desk/advance', 'POST', {'id': card['id'], 'revision': view['revision']})
+    assert status == 200, advanced
+    assert advanced['task']['current_node'] == 'ritual-testing'
+    # Inbox: ack con la revision de la nota; el error de deskops se muestra tal cual.
+    path = _send(root, 'Nota de las pantallas')
+    note = _note(base, path.stem)
+    assert note['revision']
+    status, wrong = _request(f'{base}/api/inbox/ack', 'POST', {'note': path.stem, 'revision': 'vieja'})
+    assert status == 409 and 'cambió' in wrong['error']
+    assert _note(base, path.stem)['acknowledged'] is False
+    status, acked = _request(f'{base}/api/inbox/ack', 'POST', {'note': path.stem, 'revision': note['revision']})
+    assert status == 200 and acked['ok'] is True and acked['action'] == 'ack'
+    assert _note(base, path.stem)['acknowledged'] is True
+    # Promote (Pasar al drawer) mueve otra nota y la vista drawer la muestra.
+    path2 = _send(root, 'Idea de las pantallas')
+    note2 = _note(base, path2.stem)
+    status, promoted = _request(f'{base}/api/inbox/promote', 'POST', {'note': path2.stem, 'revision': note2['revision']})
+    assert status == 200, promoted
+    status, drawer_after = _request(f'{base}/api/view/drawer')
+    assert status == 200
+    assert any(entry['id'] == 'task-idea-de-las-pantallas' for entry in drawer_after['tasks'])
