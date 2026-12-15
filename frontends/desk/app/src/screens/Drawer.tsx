@@ -13,6 +13,16 @@ import {Loading, Page, Prose} from './shared';
 export function DrawerView() {
   const state = useView<{tasks: DrawerItem[]; count: number}>('drawer');
   const [selected, setSelected] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  const copyCommand = async (command: string) => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopyStatus('Copiado.');
+    } catch (e) {
+      setCopyStatus(`No se pudo copiar (${String(e)}); selecciona el texto y cópialo a mano.`);
+    }
+  };
   return (
     <Page title="Drawer" hint="Tree Table · trabajo diferido; una tarea se escribe con deskops add task --from-drawer">
       <Loading state={state}>
@@ -29,6 +39,18 @@ export function DrawerView() {
               <Card padding={4} width="50%">
                 {item ? (
                   <VStack gap={3}>
+                    <Text weight="semibold">{drawerTitle(item)}</Text>
+                    {item.path && <Text size="sm" color="secondary" style={{fontFamily: 'monospace'}}>{item.path}</Text>}
+                    {item.command && (
+                      <VStack gap={1}>
+                        <Text size="sm" color="secondary">Pasar al desk: autorar la tarea con este comando (no hay botón que escriba).</Text>
+                        <Text size="sm" style={{fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-all'}}>{item.command}</Text>
+                        <HStack gap={2} vAlign="center">
+                          <Button size="sm" label="Copiar comando" variant="secondary" onClick={() => void copyCommand(item.command ?? '')} />
+                          {copyStatus && <Text size="sm" color="secondary">{copyStatus}</Text>}
+                        </HStack>
+                      </VStack>
+                    )}
                     <Prose text={item.markdown.replace(/^---[\s\S]*?---\n/, '')} />
                   </VStack>
                 ) : (

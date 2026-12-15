@@ -57,6 +57,11 @@ export function receiptLine(receipt: Receipt): string {
   return `receipt ${receipt.id} ${receipt.kind} ${receipt.verdict} ${receipt.anchor_state} ${receipt.created_at}`;
 }
 
+/** El commit de una corrida como lo muestra Agentes: 12 caracteres o '—' sin commit. */
+export function shortCommit(commit?: string | null): string {
+  return commit ? commit.slice(0, 12) : '—';
+}
+
 /** Título visible de un elemento del drawer: heading del markdown, o su title, o su id. */
 export function drawerTitle(item: DrawerItem): string {
   const heading = item.markdown.split('\n').find(line => line.startsWith('# '));

@@ -235,17 +235,19 @@ def test_server_binds_loopback_only(server):
     assert instance.server_address[0] == '127.0.0.1'
 
 
-def test_shell_files_are_served_and_have_no_external_urls(server):
+def test_vanilla_shell_files_are_gone_and_not_served(server, tmp_path, monkeypatch):
+    """El shell vanilla (index.html/app.js/styles.css en frontends/desk) ya no existe:
+    ni en disco ni servido; lo único estático es app/dist."""
     _, base = server
-    for name in ('index.html', 'app.js', 'styles.css'):
-        text = (DESK_DIR / name).read_text(encoding='utf-8')
-        urls = re.findall(r'https?://[^\s\'"`)]+', text)
-        # Loopback only; the SVG namespace URI is an identifier, not a fetch.
-        allowed = r'https?://(127\.0\.0\.1|localhost)[:/]|http://www\.w3\.org/2000/svg$'
-        assert all(re.match(allowed, url) for url in urls), (name, urls)
-        assert '@import' not in text and 'cdn' not in text.lower()
-        with urlopen(f'{base}/{name}', timeout=10) as resp:
-            assert resp.status == 200
+    for name in ('index.html', 'app.js', 'board.js', 'task.js', 'drawer.js',
+                 'inbox.js', 'agents.js', 'main.js', 'styles.css'):
+        assert not (DESK_DIR / name).exists(), name
+    dist = tmp_path / 'dist'
+    dist.mkdir()
+    (dist / 'index.html').write_text('<!doctype html><div id="root">dist astryx</div>\n', encoding='utf-8')
+    monkeypatch.setattr(desk_serve, 'DIST_DIR', dist)
+    for name in ('app.js', 'board.js', 'task.js', 'drawer.js', 'inbox.js', 'agents.js', 'main.js', 'styles.css'):
+        assert _get_text(f'{base}/{name}')[0] == 404, name
     status, _ = _request(f'{base}/serve.py')
     assert status == 404
 
@@ -262,9 +264,11 @@ def test_ui_config_serves_env_bases_with_current_defaults(server, monkeypatch):
     status, data = _request(f'{base}/api/config')
     assert status == 200
     assert data == {'workbench_url': 'http://127.0.0.1:9999/wb/', 'inspect_url': 'http://127.0.0.1:8888/inspect/'}
-    for name in ('app.js', 'index.html'):
-        text = (DESK_DIR / name).read_text(encoding='utf-8')
-        assert '127.0.0.1:5174' not in text and '127.0.0.1:8090' not in text, name
+    # Ningún archivo servido lleva las bases horneadas: el único HTML es el
+    # de app/dist (fuente en app/index.html, sin URLs externas).
+    app_index = (DESK_DIR / 'app' / 'index.html').read_text(encoding='utf-8')
+    assert '127.0.0.1:5174' not in app_index and '127.0.0.1:8090' not in app_index
+    assert not re.search(r'https?://(?!127\.0\.0\.1|localhost)', app_index)
 
 
 # ---------------------------------------------------------------- inbox actions (UI05)
@@ -373,12 +377,14 @@ def test_serve_py_serves_app_dist_in_root_and_assets(server, tmp_path, monkeypat
     assert _get_text(f'{base}/%2e%2e/serve.py')[0] == 404
 
 
-def test_serve_py_without_dist_falls_back_to_the_vanilla_shell(server, tmp_path, monkeypatch):
+def test_serve_py_without_dist_errors_with_how_to_build_the_app(server, tmp_path, monkeypatch):
     _, base = server
     monkeypatch.setattr(desk_serve, 'DIST_DIR', tmp_path / 'no-existe')
-    status, text, _ = _get_text(f'{base}/')
-    assert status == 200 and text == (DESK_DIR / 'index.html').read_text(encoding='utf-8')
-    assert _get_text(f'{base}/app.js')[0] == 200
+    status, data = _request(f'{base}/')
+    assert status == 503
+    assert 'npm run build' in data['error'] and 'frontends/desk/app' in data['error']
+    status, data = _request(f'{base}/assets/index-abc.js')
+    assert status == 503 and 'npm run build' in data['error']
 
 
 def test_board_over_http_carries_tags_owner_host_for_the_filter(tmp_path, monkeypatch):

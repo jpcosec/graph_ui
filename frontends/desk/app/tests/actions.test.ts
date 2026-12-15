@@ -10,6 +10,7 @@ import {
   holdingGate,
   inboxBody,
   receiptLine,
+  shortCommit,
   type AdvanceTask,
 } from '../src/actions';
 import type {Note, Receipt} from '../src/api';
@@ -60,6 +61,15 @@ describe('inbox (POST /api/inbox/ack|promote)', () => {
     expect(canPromote(note())).toBe(true);
     expect(canPromote(note({acknowledged: true}))).toBe(true);
     expect(canPromote(note({revision: undefined}))).toBe(false);
+  });
+});
+
+describe('agentes (corridas)', () => {
+  it('shortCommit recorta a 12 caracteres y sin commit muestra —', () => {
+    expect(shortCommit('abcdef0123456789')).toBe('abcdef012345');
+    expect(shortCommit(null)).toBe('—');
+    expect(shortCommit(undefined)).toBe('—');
+    expect(shortCommit('')).toBe('—');
   });
 });
 

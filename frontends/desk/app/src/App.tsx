@@ -18,6 +18,7 @@ import {
   ChartBarIcon,
   CheckBadgeIcon,
   RectangleStackIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import {themes, defaultThemeSlug} from './astryx-themes';
 import {BoardView} from './screens/Board';
@@ -26,8 +27,9 @@ import {DrawerView} from './screens/Drawer';
 import {InboxView} from './screens/Inbox';
 import {FasesView} from './screens/Fases';
 import {RevisionView} from './screens/Revision';
+import {AgentesView} from './screens/Agentes';
 
-type View = 'board' | 'tarea' | 'drawer' | 'inbox' | 'fases' | 'revision';
+type View = 'board' | 'tarea' | 'drawer' | 'inbox' | 'fases' | 'revision' | 'agentes';
 
 const NAV: {key: View; label: string; icon: typeof Squares2X2Icon}[] = [
   {key: 'board', label: 'Board', icon: Squares2X2Icon},
@@ -36,6 +38,7 @@ const NAV: {key: View; label: string; icon: typeof Squares2X2Icon}[] = [
   {key: 'inbox', label: 'Inbox', icon: InboxIcon},
   {key: 'fases', label: 'Fases', icon: ChartBarIcon},
   {key: 'revision', label: 'Revisión', icon: CheckBadgeIcon},
+  {key: 'agentes', label: 'Agentes', icon: UserGroupIcon},
 ];
 
 export function App() {
@@ -54,6 +57,7 @@ export function App() {
       case 'inbox': return <InboxView />;
       case 'fases': return <FasesView />;
       case 'revision': return <RevisionView taskId={taskId} />;
+      case 'agentes': return <AgentesView open={open} />;
     }
   }, [view, taskId]);
 

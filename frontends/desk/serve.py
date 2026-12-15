@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """deskops UI server: the work surface of the factory, on 127.0.0.1 only.
 
-Serves the shell (index.html, app.js, styles.css) and the read-only views of
+Serves the Astryx app compiled into ``app/dist`` (see ``DIST_MISSING_ERROR``
+if it is not built yet) and the read-only views of
 ``deskops view ... --format json``: ``board`` and ``task`` are the deskops ViewDocs read
 from ``sldb serve`` (``GET /views/<view>`` with ETag, one ``sldb serve`` per desk store,
 started on first use unless ``--sldb-url`` names the default desk's) and projected to the
@@ -41,9 +42,13 @@ DEFAULT_PORT = 8091
 HOST = '127.0.0.1'
 VIEWS = ('board', 'task', 'drawer', 'inbox', 'agents')
 SLDB_VIEWS = ('board', 'task')
-STATIC_SUFFIXES = {'.html', '.js', '.css'}
 DIST_DIR = DESK_DIR / 'app' / 'dist'
-DIST_SUFFIXES = STATIC_SUFFIXES | {'.svg', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.json', '.map', '.woff', '.woff2', '.ttf', '.txt'}
+DIST_SUFFIXES = {'.html', '.js', '.css', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.json', '.map', '.woff', '.woff2', '.ttf', '.txt'}
+DIST_MISSING_ERROR = (
+    f'La app Astryx no está compilada: falta {DIST_DIR}/index.html. '
+    'Constrúyela con: cd frontends/desk/app && npm ci && npm run build '
+    '(o levanta el dev server con npm run dev, que usa el proxy a este puerto).'
+)
 INBOX_ACTIONS = {'/api/inbox/ack': 'ack', '/api/inbox/promote': 'promote'}
 MAX_BODY = 8192
 DEFAULT_WORKBENCH_URL = 'http://127.0.0.1:5174/'
@@ -71,8 +76,9 @@ def ui_config() -> dict[str, str]:
 def _dist_file(name: str) -> Path | None:
     """El archivo de ``app/dist`` para ``name`` (la maqueta Astryx compilada), o None.
 
-    Si ``dist`` no existe (o no trae ese archivo) el llamador cae al shell vanilla.
-    Solo se sirven sufijos de asset conocidos y nunca fuera de ``DIST_DIR``.
+    Si ``dist`` no existe, el llamador responde ``DIST_MISSING_ERROR`` (ya no
+    hay shell vanilla de respaldo). Solo se sirven sufijos de asset conocidos
+    y nunca fuera de ``DIST_DIR``.
     """
     if Path(name).suffix not in DIST_SUFFIXES:
         return None
@@ -151,7 +157,7 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
     server_version = 'deskops-ui'
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(DESK_DIR), **kwargs)
+        super().__init__(*args, directory=str(DIST_DIR), **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         if os.environ.get('DESK_UI_LOG'):
@@ -186,10 +192,9 @@ class DeskUIHandler(SimpleHTTPRequestHandler):
                 self.directory = str(dist_file.parent)
                 self.path = '/' + dist_file.name
                 return super().do_GET()
-            if '/' in name or Path(name).suffix not in STATIC_SUFFIXES or not (DESK_DIR / name).is_file():
-                return self.json_response({'ok': False, 'error': f'No existe {route}.'}, 404)
-            self.path = '/' + name
-            return super().do_GET()
+            if not (DIST_DIR / 'index.html').is_file():
+                return self.json_response({'ok': False, 'error': DIST_MISSING_ERROR}, 503)
+            return self.json_response({'ok': False, 'error': f'No existe {route}.'}, 404)
         try:
             if route == '/api/config':
                 return self.json_response(ui_config())

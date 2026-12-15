@@ -28,7 +28,15 @@ export type Note = {
   id: string; kind: string; title: string; sender: string; date: string; status: string; acknowledged: boolean; body: string;
   revision?: string; target?: string | null; path?: string; acknowledged_by?: string | null; acknowledged_at?: string | null;
 };
-export type DrawerItem = {id: string; markdown: string; path?: string; title?: string};
+export type DrawerItem = {id: string; markdown: string; path?: string; title?: string; status?: string | null; excerpt?: string[]; command?: string};
+export type Worker = {pane: string; kind: string; name: string; status: string; cwd: string; title: string};
+export type Run = {task_id: string; mode?: string | null; run_dir?: string | null; commit?: string | null; run_id?: string | null; on_board?: boolean};
+/** Sobre de GET /api/view/agents: workers vivos de Herdr (null si Herdr no responde) y corridas del índice. */
+export type Agents = {
+  workers: Worker[] | null; workers_error?: string | null; live_workers: number | null;
+  runs: Run[]; runs_total: number; runs_limit: number;
+  errors: {reference: string; cause: string}[];
+};
 
 export type Loaded<T> = {data?: T; error?: string; loading: boolean; reload: () => void};
 
