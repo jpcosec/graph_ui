@@ -340,3 +340,83 @@ def test_inbox_actions_validate_request(inbox_env):
                          headers={'Origin': 'http://evil.example'})
     assert status == 403
     assert _note(base, path.stem)['acknowledged'] is False
+
+
+def _get_text(url):
+    try:
+        resp = urlopen(url, timeout=10)
+    except HTTPError as exc:
+        resp = exc
+    with resp:
+        return resp.status, resp.read().decode('utf-8', 'replace'), resp.headers.get_content_type()
+
+
+def test_serve_py_serves_app_dist_in_root_and_assets(server, tmp_path, monkeypatch):
+    """Con ``app/dist`` presente, ``/`` y los assets son los de la maqueta Astryx compilada."""
+    _, base = server
+    dist = tmp_path / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text('<!doctype html><div id="root">dist astryx</div>\n', encoding='utf-8')
+    (dist / 'assets' / 'index-abc.js').write_text('console.log("dist");\n', encoding='utf-8')
+    (dist / 'assets' / 'index-abc.css').write_text('body{}\n', encoding='utf-8')
+    monkeypatch.setattr(desk_serve, 'DIST_DIR', dist)
+
+    status, text, kind = _get_text(f'{base}/')
+    assert status == 200 and 'dist astryx' in text and kind == 'text/html'
+    status, text, kind = _get_text(f'{base}/assets/index-abc.js')
+    assert status == 200 and 'console.log("dist")' in text
+    status, text, kind = _get_text(f'{base}/assets/index-abc.css')
+    assert status == 200 and kind == 'text/css'
+    # Nada fuera de dist, ni el propio serve.py, ni un asset ausente.
+    assert _get_text(f'{base}/serve.py')[0] == 404
+    assert _get_text(f'{base}/assets/nope.js')[0] == 404
+    assert _get_text(f'{base}/%2e%2e/serve.py')[0] == 404
+
+
+def test_serve_py_without_dist_falls_back_to_the_vanilla_shell(server, tmp_path, monkeypatch):
+    _, base = server
+    monkeypatch.setattr(desk_serve, 'DIST_DIR', tmp_path / 'no-existe')
+    status, text, _ = _get_text(f'{base}/')
+    assert status == 200 and text == (DESK_DIR / 'index.html').read_text(encoding='utf-8')
+    assert _get_text(f'{base}/app.js')[0] == 200
+
+
+def test_board_over_http_carries_tags_owner_host_for_the_filter(tmp_path, monkeypatch):
+    """Desk sintético (init + tareas owner:x / owner:y): el board real que sirve
+    serve.py trae tags, owner y host por tarjeta, listos para el FilterBar."""
+    monkeypatch.delenv('DESKOPS_ROOT', raising=False)
+    root = tmp_path / 'repo'
+    root.mkdir()
+    _git(root, 'init', '-q')
+    _git(root, 'config', 'user.name', 'test')
+    _git(root, 'config', 'user.email', 'test@example.com')
+    assert SLDBBootstrap().init_local_store(root) == 0
+    seed_desk(root)
+    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
+    ops = DeskopsOperations(root)
+    specs = [('De equis', ['owner:x', 'host:local']), ('De ygriega', ['owner:y', 'host:server'])]
+    for title, tags in specs:
+        task_id = ops.create_task_bundle({
+            'title': title, 'goal': f'Objetivo de {title}', 'scope': 's', 'implementation_path': 'i',
+            'validation': ['pytest'], 'done_when': 'd', 'task_type': 'code', 'tags': tags,
+        }).task_id
+        accept_activation_receipts(root, task_id)
+    install_views(root)
+
+    instance = desk_serve.make_server(0, root, herdr=MISSING_HERDR)
+    thread = threading.Thread(target=instance.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, board = _request(f'http://127.0.0.1:{instance.server_port}/api/view/board')
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join()
+    assert status == 200, board
+    cards = {card['title']: card for column in board['columns'] for card in column['tasks']}
+    assert cards['De equis']['owner'] == 'x' and cards['De equis']['host'] == 'local'
+    assert 'owner:x' in cards['De equis']['tags']
+    assert cards['De ygriega']['owner'] == 'y' and cards['De ygriega']['host'] == 'server'
+    # El criterio del FilterBar (owner:<n> / host:<m> sobre tags) separa las tarjetas.
+    assert [t for t, c in cards.items() if 'owner:x' in (c.get('tags') or [])] == ['De equis']
+    assert [t for t, c in cards.items() if 'host:server' in (c.get('tags') or [])] == ['De ygriega']
