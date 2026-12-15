@@ -9,6 +9,8 @@ import importlib.util
 import re
 from pathlib import Path
 
+import pytest
+
 MINDMAP = Path(__file__).parents[1] / "frontends" / "mindmap"
 
 _spec = importlib.util.spec_from_file_location("sldb_adapter", MINDMAP / "sldb_adapter.py")
@@ -16,7 +18,22 @@ adapter_mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(adapter_mod)
 SldbAdapter = adapter_mod.SldbAdapter
 
-DEV_STORE = Path(__file__).parents[1] / ".sldb"
+
+@pytest.fixture
+def store(tmp_path):
+    """Store sintético en ``tmp_path``: deskops como paquete de sldb, sin leer el ``.sldb`` del repo.
+
+    ``seeds=[]`` como en ``e2e_mindmap_document_dialog._aislar_de_stores_reales``: las ViewDocs
+    sembradas no hacen falta para comprobar la captura rápida.
+    """
+    from deskops.core.models.registry import package_declaration
+    from sldb.api import init_store, install_package
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    store_path = init_store(path=root).store_path
+    install_package(store_path, package_declaration().model_copy(update={"seeds": []}))
+    return store_path
 
 
 def slugify(value):
@@ -50,11 +67,8 @@ def quick_payload(descriptor, title, doc_id):
     return payload
 
 
-def test_quick_capture_payload_passes_sldb_roundtrip():
-    if not DEV_STORE.exists():
-        import pytest
-        pytest.skip("no dev store available")
-    adapter = SldbAdapter(DEV_STORE)
+def test_quick_capture_payload_passes_sldb_roundtrip(store):
+    adapter = SldbAdapter(store)
     mismatches = []
     for descriptor in adapter.schema():
         # Mismo id que arma quickId en el frontend: el prefijo que el adaptador publica.
@@ -70,22 +84,16 @@ def test_quick_capture_payload_passes_sldb_roundtrip():
     assert not mismatches, f"quick_capture no refleja el round-trip real: {mismatches}"
 
 
-def test_models_with_validators_beyond_the_title_are_not_offered():
+def test_models_with_validators_beyond_the_title_are_not_offered(store):
     """CrossroadDoc exige path con patrón y content no vacío: no cabe en una captura."""
-    if not DEV_STORE.exists():
-        import pytest
-        pytest.skip("no dev store available")
-    flags = {d["id"]: d["quick_capture"] for d in SldbAdapter(DEV_STORE).schema()}
+    flags = {d["id"]: d["quick_capture"] for d in SldbAdapter(store).schema()}
     assert flags["CrossroadDoc"] is False
     assert flags["AtomDoc"] is True
 
 
-def test_atom_quick_capture_builds_an_atomdoc():
+def test_atom_quick_capture_builds_an_atomdoc(store):
     """deskops (CC38) exige ids ``atom-<slug>`` en el propio AtomDoc: la captura los genera."""
-    if not DEV_STORE.exists():
-        import pytest
-        pytest.skip("no dev store available")
-    adapter = SldbAdapter(DEV_STORE)
+    adapter = SldbAdapter(store)
     descriptor = next(d for d in adapter.schema() if d["id"] == "AtomDoc")
     assert descriptor["id_prefix"] == "atom-"
     payload = adapter_mod.quick_payload(descriptor["fields"], descriptor["id_prefix"])
