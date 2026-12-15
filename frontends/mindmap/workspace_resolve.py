@@ -82,7 +82,7 @@ class ResolveMixin:
         """Documento que los índices no listan: lo busca en el índice de aristas y rescata el
         frontmatter de los candidatos fijos, cada uno tras las guardias de ruta."""
         try:
-            from sldb.api.edges.edge_reading import load_edge_index
+            from sldb.api import load_edge_index
             idx = load_edge_index(self.store_path, include_linked=False)
             resolved_target = self._fallback_target(ident, idx)
             if resolved_target:
@@ -144,7 +144,7 @@ class ResolveMixin:
     def _load_index(self) -> tuple[Any, str | None]:
         """Índice de aristas sin reconstruir (load_edge_index, include_linked=False)."""
         try:
-            from sldb.api.edges.edge_reading import load_edge_index
+            from sldb.api import load_edge_index
             return load_edge_index(self.store_path, include_linked=False), None
         except Exception as exc:
             return None, str(exc)

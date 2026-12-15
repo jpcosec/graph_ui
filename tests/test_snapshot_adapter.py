@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
-from sldb.api.graph import Edge, GraphSnapshot, KnowledgeNode, SystemIdentity
+from sldb.api import GraphSnapshot
+from sldb.api import Edge, KnowledgeNode, SystemIdentity
 
 from adapters.snapshot_adapter import snapshot_to_ui_graph
 from contracts.graph_data import GraphData

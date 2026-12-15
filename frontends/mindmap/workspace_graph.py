@@ -100,7 +100,7 @@ class GraphMixin:
 
     @staticmethod
     def _content_hash(doc: Any) -> tuple[Any, str | None]:
-        from sldb.api.documents.document_serialization import doc_version
+        from sldb.api import doc_version
         try:
             return doc_version(doc), None
         except Exception as exc:
@@ -366,7 +366,7 @@ class GraphMixin:
             entries = [e for e in self._indexed() if e['model'] == 'CodeAnchorDoc']
             if not entries:
                 return {'ok': True, 'anchors': [], 'coverage': [], 'error': None}
-            from sldb.api.anchors import anchors_covering
+            from sldb.api import anchors_covering
 
             covering: dict[str, str] = {}
             for item in anchors_covering(self.store_path, canon_id):

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from sldb.api.graph import GraphSnapshot, KnowledgeNode
+from sldb.api import GraphSnapshot
+from sldb.api import KnowledgeNode
 
 from contracts.graph_data import GraphData, UIEdge, UINode
 

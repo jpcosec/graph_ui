@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 import sldb.api as api
-from sldb.api.anchors import record_anchor, write_anchor
+from sldb.api import record_anchor, write_anchor
 from sldb.code.runtime import available
 from mindmap import serve
 
@@ -92,7 +92,7 @@ def test_anchors_projection_uses_only_the_public_sldb_api():
     ]
     offenders = [m for m in mods if any(m == b or m.startswith(b) for b in banned)]
     assert not offenders, (offenders, mods)
-    assert 'sldb.api.anchors' in mods
+    assert 'sldb.api' in mods
 
 
 def http_get(server, path):

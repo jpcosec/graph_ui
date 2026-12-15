@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 from sldb.api import rebuild_edges
-from sldb.api.graph import RelationFilter, StructuredQuery, query_snapshot, snapshot_load, snapshot_save
+from sldb.api import snapshot_load
+from sldb.api import RelationFilter, StructuredQuery, query_snapshot, snapshot_save
 
 from adapters.snapshot_adapter import snapshot_to_ui_graph
 

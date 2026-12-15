@@ -21,7 +21,7 @@ from deskops.core.lifecycle import write_lifecycle_graph
 from deskops.operations import DeskopsOperations
 from deskops.ops.desk_seed import seed_desk
 from mindmap import serve
-from sldb.api.records.extract import extract_sections
+from sldb.api import extract_sections
 
 _frontends_dir = str(Path(__file__).resolve().parent.parent / 'frontends')
 
@@ -52,8 +52,7 @@ id: ⸢rev•id⸥
 PREPARE_SCRIPT = '''
 import sys
 from pathlib import Path
-from sldb.api.model_registry.add_model import add_model
-from sldb.api.documents.create_document import create_document
+from sldb.api import add_model, create_document
 root, models = Path(sys.argv[1]), sys.argv[2]
 add_model(root / '.sldb', 'ws132_bitacora:Bitacora', pythonpath=models)
 create_document(root / '.sldb', 'Bitacora', 'bitacoras/b1.md',

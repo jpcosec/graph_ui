@@ -233,7 +233,7 @@ class SldbAdapter:
         # Local-only (imports diferidos): el modo remote ya sirve /document vía
         # proxy HTTP y no debe cargar esto.
         from sldb.api import build_document_ir_json
-        from sldb.api.records.resolve import resolve_runtime_doc
+        from sldb.api import resolve_runtime_doc
 
         with self.lock:
             try:
@@ -262,7 +262,8 @@ class SldbAdapter:
         ``where``, solo dibuja lo que devuelve.
         Errores: spec inexistente → 404; datos de notación incoherentes → 422.
         """
-        from sldb.api.notations import ViewError, resolve_view
+        from sldb.api import resolve_view
+        from sldb.api import ViewError
 
         ref = spec_ref if ":" in spec_ref else f"SpecDoc:{spec_ref}"
         with self.lock:
@@ -371,7 +372,7 @@ class SldbAdapter:
         if not is_sldb_store(self.store):            # sldb movió la creación de store: `_create_store` en
             # `cli.commands.store_init` dejó de existir el 2026-09-20; la puerta
             # es `sldb.api.stores.init_store` (recibe la raíz del proyecto).
-            from sldb.api.stores.init_store import init_store
+            from sldb.api import init_store
             init_store(self.root)
 
     def refresh_for_concurrent_sessions(self) -> None:
@@ -430,14 +431,14 @@ def runtime_documents(store: str | Path, pythonpath: str | None = None) -> list[
 
 def where_holds(expression: str, payload: dict[str, Any]) -> bool:
     """Si un predicado ``--where`` de sldb vale sobre ``payload`` (lanza si no parsea)."""
-    from sldb.api.where import where_matches
+    from sldb.api import where_matches
 
     return where_matches(expression, payload)
 
 
 def relation_edges(store: str | Path, relation_types: list[str], direction: str) -> list[tuple[str, str, str, str]]:
     """(nodo, source, target, relación) de cada arista que deja pasar el RelationFilter."""
-    from sldb.api.graph import RelationFilter, StructuredQuery, execute_query
+    from sldb.api import RelationFilter, StructuredQuery, execute_query
 
     query = StructuredQuery(relations=[RelationFilter(relation_types=relation_types, direction=direction)])
     return [(n.id, e.source, e.target, e.relation)
@@ -448,7 +449,8 @@ def notation_documents(store: str | Path, notation: str, doc_refs: list[str], py
     """La notación de una vista aplicada a sus documentos (``Model:name``), con el único intérprete
     del contrato: ``sldb.api.notations.resolve_documents`` (glifo, forma y estilo de cada nodo,
     links y leyenda). Notación incoherente: ValueError."""
-    from sldb.api.notations import ViewError, resolve_documents
+    from sldb.api import resolve_documents
+    from sldb.api import ViewError
 
     try:
         return resolve_documents(Path(store), notation, doc_refs, pythonpath=pythonpath)

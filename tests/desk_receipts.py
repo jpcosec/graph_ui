@@ -23,7 +23,7 @@ DEFAULT_KINDS = ('preflight',)
 
 def _tracked_task(root, task_id):
     """``(model, task_type)`` of a tracked task: the store's model and the file's ``task_type``."""
-    from sldb.api.stores.doc_status import doc_status
+    from sldb.api import doc_status
     from sldb.runtime.validation import extract_model_data
 
     from deskops.core.models import TaskDoc

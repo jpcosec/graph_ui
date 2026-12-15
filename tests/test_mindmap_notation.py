@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from sldb.api.notations import resolve_view
+from sldb.api import resolve_view
 
 from notation_sync import sync_specs
 
@@ -124,7 +124,7 @@ def _sync_external(store_path, spec_path, notation_path):
     """Sincroniza como otro proceso (``sldb notations sync`` de otra sesión):
     hijo con ``sldb.api``, jamás la caché de este proceso."""
     code = (
-        "from sldb.api.notations import sync_spec;"
+        "from sldb.api import sync_spec;"
         "import sys; sync_spec(sys.argv[1], sys.argv[2], notation=sys.argv[3])"
     )
     subprocess.run([sys.executable, "-c", code, str(store_path), str(spec_path), str(notation_path)],

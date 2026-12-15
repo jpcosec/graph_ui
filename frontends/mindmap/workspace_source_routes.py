@@ -191,7 +191,7 @@ class SourceMixin:
 
     def _tracked_status(self, rel_or_ref: str):
         """doc_status del store para 'local:'+ref. None si la consulta falla (no rastreado)."""
-        from sldb.api.stores.doc_status import doc_status
+        from sldb.api import doc_status
         try:
             return doc_status(self.store_path, 'local:' + rel_or_ref)
         except Exception:
@@ -328,7 +328,7 @@ class SourceMixin:
     @staticmethod
     def _sections_from_text(text: str) -> list[dict[str, Any]]:
         """Secciones de un Markdown no modelado con extract_sections de sldb, sobre la misma lectura."""
-        from sldb.api.records.extract import extract_sections
+        from sldb.api import extract_sections
         return [
             {'title': s.title, 'slug': s.slug, 'level': s.level, 'path': s.path,
              'line_start': s.line_start, 'line_end': s.line_end}

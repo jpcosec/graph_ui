@@ -116,7 +116,7 @@ class ChangesMixin:
     def _changes_filter_ident(self, changes, ident):
         covering: set[str] = set()
         try:
-            from sldb.api.anchors import anchors_covering
+            from sldb.api import anchors_covering
 
             covering = {item['doc'] for item in anchors_covering(self.store_path, ident)}
         except Exception:
@@ -131,7 +131,7 @@ class ChangesMixin:
         sin abrirla. Una ref mal formada la resuelve ``anchor_status`` como
         ``invalid`` sin leer ninguna fuente.
         """
-        from sldb.api.anchors import anchor_status
+        from sldb.api import anchor_status
 
         def unavailable(detail: str) -> dict[str, Any]:
             return {'document': name, 'ref': ref, 'state': 'unavailable', 'level': 'error',

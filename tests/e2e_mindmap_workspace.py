@@ -875,8 +875,7 @@ id: ⸢rev•id⸥
 PREPARE_BAD = '''
 import sys
 from pathlib import Path
-from sldb.api.model_registry.add_model import add_model
-from sldb.api.documents.create_document import create_document
+from sldb.api import add_model, create_document
 root, models = Path(sys.argv[1]), sys.argv[2]
 add_model(root / '.sldb', 'ws132_bitacora:Bitacora', pythonpath=models)
 create_document(root / '.sldb', 'Bitacora', 'bitacoras/b1.md',

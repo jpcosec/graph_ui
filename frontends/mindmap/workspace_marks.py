@@ -95,7 +95,7 @@ class MarksMixin:
         anchor_name = (name or '').strip() or None
         target = self._anchor_target(rel, body, self._mark_target_name(block, rel, anchor_name))
         written = self._write_mark_anchor(target, block, claim, anchor_name)
-        from sldb.api.anchors import anchor_status
+        from sldb.api import anchor_status
         report = anchor_status({**block, 'claim': claim.strip()}, data, written.name)
         try:
             anchor_rel = target.relative_to(self.repo_root).as_posix()
@@ -137,7 +137,7 @@ class MarksMixin:
         return re.sub(r'[^A-Za-z0-9_-]+', '-', _ref_tail or rel).strip('-') or 'ancla'
 
     def _write_mark_anchor(self, target, block, claim, anchor_name):
-        from sldb.api.anchors import write_anchor
+        from sldb.api import write_anchor
         import contextlib
         adapter = getattr(self.editor_store, 'adapter', None) if self.editor_store else None
         lock = getattr(adapter, 'lock', None) if adapter is not None else None

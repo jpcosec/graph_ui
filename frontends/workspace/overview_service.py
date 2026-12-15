@@ -58,7 +58,7 @@ class OverviewMixin:
         if not self.store_path or not self.store_path.exists():
             return 0, []
         try:
-            from sldb.api.edges.edge_reading import load_edge_index
+            from sldb.api import load_edge_index
             idx = load_edge_index(self.store_path, include_linked=False)
             return len(getattr(idx, 'edges', []) or []), [str(p) for p in (getattr(idx, 'problems', []) or [])]
         except Exception as exc:
