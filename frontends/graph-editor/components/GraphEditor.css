@@ -58,3 +58,44 @@
   border-radius: var(--radius-md, 6px);
   font-size: inherit;
 }
+
+/* Anclas por prop: la misma marca junto al glifo que los markers de la
+   vista (notation.css), con el estado en la forma. Solo tokens Astryx. */
+.graph-editor .glyph-marker {
+  position: absolute;
+  top: -26px;
+  left: -26px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.graph-editor .glyph-marker::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 11px;
+  width: 14px;
+  height: 1.5px;
+  background: var(--ink);
+  transform: rotate(45deg);
+  transform-origin: left;
+}
+.graph-editor .glyph-marker.marker-anchor {
+  background: var(--color-accent);
+}
+.graph-editor .glyph-marker.marker-anchor-changed {
+  background: var(--color-background-card);
+  border: 2px solid var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--color-background-card), inset 0 0 0 6px var(--color-accent);
+}
+.graph-editor .glyph-marker.marker-anchor-lost {
+  background: var(--color-background-card);
+  border: 2px dashed var(--color-border-emphasized);
+}
+.graph-editor .notation-anchor-marker {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}

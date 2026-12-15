@@ -7,6 +7,12 @@ import type {GraphEditorClient} from '../lib/client';
 /** Cliente único de datos del editor: vive en `lib/client.ts` y se reexporta aquí. */
 export type {GraphEditorClient} from '../lib/client';
 
+import {anchorMarkers} from '../lib/anchors';
+import type {GraphAnchorInput} from '../lib/anchors';
+
+/** Anclas pedidas por prop: viven en `lib/anchors.ts` y se reexportan aquí. */
+export type {AnchorStatus, GraphAnchorInput} from '../lib/anchors';
+
 // El lienzo interno es NotationCanvas (el motor de la vista de notación de
 // mindmap, que acepta sus datos por props desde la tarea de la costura de
 // cliente): dibuja con él sin cambiar nada de mindmap. Sin tipos propios:
@@ -43,6 +49,13 @@ export interface GraphEditorProps {
   onSelectionChange?: (sel: GraphSelection | null) => void;
   /** Pedido de enfocar un nodo: el lienzo lo centra una vez por nonce. */
   focusRequest?: FocusRequest | null;
+  /**
+   * Anclas de grafo a marcar junto a su glifo (contrato punto 5), sin tocar
+   * el contenido: refs `'<ruta del doc>#node/<id>'` o `'#edge/<id>'`, cada
+   * una con estado opcional intact/changed/lost. Las que no se entienden
+   * no se dibujan. No salen en el SVG exportado.
+   */
+  anchors?: GraphAnchorInput[];
 }
 
 /**
@@ -60,13 +73,16 @@ export function GraphEditor({
   storageKey,
   onSelectionChange,
   focusRequest,
+  anchors,
 }: GraphEditorProps) {
+  const anchorMarks = anchorMarkers(anchors);
   return (
     <div
       className="graph-editor"
       data-testid="graph-editor"
       data-focus-node={focusRequest?.nodeId}
       data-focus-nonce={focusRequest?.nonce}
+      data-anchor-count={anchorMarks.length || undefined}
     >
       <ReactFlowProvider>
         <NotationCanvas
@@ -76,6 +92,7 @@ export function GraphEditor({
           storageKey={storageKey}
           onSelectionChange={onSelectionChange}
           focusRequest={focusRequest}
+          anchors={anchorMarks.length ? anchorMarks : undefined}
         />
       </ReactFlowProvider>
     </div>

@@ -6,7 +6,7 @@ export default {
   import: '@graph-ui/graph-editor/components/GraphEditor',
   usage: {
     description:
-      'Editor de grafo de graph_ui como paquete de integración de Astryx. Recibe el cliente único de la API, anuncia la selección y acepta un pedido de enfocar un nodo. El tema lo pone la anfitriona con <Theme> de Astryx.',
+      'Editor de grafo de graph_ui como paquete de integración de Astryx. Recibe el cliente único de la API, anuncia la selección y acepta un pedido de enfocar un nodo. El tema lo pone la anfitriona con <Theme> de Astryx. Las anclas pedidas por prop se marcan junto a su glifo sin tocar el contenido ni el SVG exportado.',
   },
   props: [
     {
@@ -34,6 +34,11 @@ export default {
       name: 'onSelectionChange',
       type: '(sel: { nodeId: string; doc: string; refs: string[] } | null) => void',
       description: 'Se llama con la selección del usuario en un glifo, o null al limpiar.',
+    },
+    {
+      name: 'anchors',
+      type: '(string | { ref: string; status?: "intact" | "changed" | "lost" })[]',
+      description: "Anclas de grafo a marcar junto a su glifo sin tocar el contenido: refs '<ruta del doc>#node/<id>' o '#edge/<id>', cada una con estado opcional.",
     },
     {
       name: 'focusRequest',

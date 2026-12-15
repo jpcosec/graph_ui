@@ -117,7 +117,7 @@ function Glyph({glyph: g, container, selected, children, style, lines, outside, 
       data-fill=${chrome.fill} data-stroke=${chrome.stroke} data-icon=${chrome.icon}>
     ${glyphFrameView({frame: chrome.frame, g})}
     ${children}
-    ${(g.markers || []).map(m => html`<span key=${m.id} className=${'glyph-marker marker-' + m.shape} title=${m.id} data-marker=${m.id}></span>`)}
+    ${(g.markers || []).map(m => html`<span key=${m.id} className=${'glyph-marker marker-' + m.shape} title=${m.id} data-marker=${m.id} data-anchor=${m.anchorRef || m.ref || undefined} data-anchor-status=${m.anchorStatus || m.status || undefined}></span>`)}
     ${glyphContent({g, point, text, label, compartments, container, header, outside, icons})}
   </div>`;
 }
@@ -205,6 +205,15 @@ function endLabel(text, x, y, position, end, box, edge) {
 
 // La arista sigue el recorrido ortogonal de ELK y su rótulo va en la caja que ELK le reservó (G5);
 // sin recorrido (no debería pasar) cae a un escalón entre los puertos.
+// Anclas pedidas por prop (contrato punto 5): marcas ya parseadas por la
+// anfitriona (`lib/anchors.ts` de graph-editor vía GraphEditor), con la
+// misma forma que un marker de la vista. Una de nodo cuelga de su glifo; una
+// de arista va junto a su rótulo, sobre el mismo recorrido ya dibujado.
+// Nada de esto entra a `sceneFor` ni al exportador: es superficie.
+const anchorMarksForNode = (anchors, nodeId) => (anchors || []).filter(a => a.kind === 'node'
+  && (a.targetId === nodeId || a.doc === nodeId));
+const anchorMarksForEdge = (anchors, edge) => (anchors || []).filter(a => a.kind === 'edge'
+  && (a.targetId === edge.id || a.doc === edge.id || a.targetId === edge.link || a.doc === edge.link));
 function NotationEdge({id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, markerStart, data}) {
   const routed = data?.points && data.points.length > 1;
   const [fallback] = routed ? [null] : getSmoothStepPath({sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition});
@@ -215,6 +224,8 @@ function NotationEdge({id, source, target, sourceX, sourceY, targetX, targetY, s
       ${data?.labelBox ? html`<div className=${'notation-edge-label nodrag nopan' + (data.hovered ? ' is-hovered' : '')} data-edge=${id}
           onMouseEnter=${() => data.onHover?.(id)} onMouseLeave=${() => data.onHover?.(null)}
           style=${{transform: `translate(${data.labelBox.x}px, ${data.labelBox.y}px)`, width: data.labelBox.width + 'px'}}>${lineList(data.labelBox.lines)}</div>` : ''}
+      ${(data?.anchorMarkers || []).map((m, i) => { const at = data?.labelBox || {x: (ends[0].x + ends[1].x) / 2, y: (ends[0].y + ends[1].y) / 2};
+        return html`<div key=${m.id} className="notation-anchor-marker" data-anchor=${m.ref} style=${{transform: `translate(${at.x + i * 18}px, ${at.y}px)`}}><span className=${'glyph-marker marker-' + m.shape} title=${m.id} data-marker=${m.id} data-anchor=${m.ref} data-anchor-status=${m.status || undefined}></span></div>`; })}
       ${endLabel(data?.sourceLabel, ends[0].x, ends[0].y, sourcePosition, 'source', data?.sourceLabelBox, id)}
       ${endLabel(data?.targetLabel, ends[1].x, ends[1].y, targetPosition, 'target', data?.targetLabelBox, id)}
     </${EdgeLabelRenderer}>`;
@@ -223,13 +234,14 @@ const edgeTypes = {notation: NotationEdge};
 
 // R7: pasar el mouse por una arista o por su rótulo la resalta y atenúa las demás, para seguir una
 // línea dentro de un haz de paralelas (p. ej. varias «Service Connect»). Sin hover, manda la selección.
-function edgesOf(edges, selected, hovered, setHovered, skin = 'light') {
+function edgesOf(edges, selected, hovered, setHovered, skin = 'light', anchors) {
   return edges.map(e => {
     const focus = hovered || null;
     const active = focus ? e.id === focus : selected && (e.source === selected || e.target === selected);
     const dimmed = focus ? e.id !== focus : selected && !active;
     return {id: e.id, source: e.source, target: e.target, type: 'notation',
       data: {relation: e.relation, link: e.link, sourceLabelBox: e.sourceLabelBox, targetLabelBox: e.targetLabelBox, sourceLabel: e.sourceLabel, targetLabel: e.targetLabel, points: e.points, labelBox: e.labelBox,
+        anchorMarkers: anchorMarksForEdge(anchors, e),
         hovered: focus === e.id, onHover: setHovered}, className: 'notation-edge' + (focus === e.id ? ' is-hovered' : ''),
       markerEnd: e.targetEnd ? 'nv-' + e.targetEnd : undefined, markerStart: e.sourceEnd ? 'nv-' + e.sourceEnd : undefined,
       style: {stroke: focus === e.id ? 'var(--accent)' : themed(e.color, skin) || 'var(--edge)', strokeWidth: focus === e.id ? 2.8 : active ? 2.2 : 1.4, strokeDasharray: e.dash, opacity: dimmed ? .2 : 1}};
@@ -332,14 +344,14 @@ function ringSectorView(ring, sector) {
   const d = `M${p0.x} ${p0.y} A${ring.radius} ${ring.radius} 0 ${large} 1 ${p1.x} ${p1.y}`;
   return html`<g key=${String(sector.value)} className="nv-ring" data-ring=${sector.value} data-sector=${sector.sector}><path d=${d} fill="none" stroke-dasharray="4 3"/><text x=${lx} y=${ly} text-anchor="middle">${sector.value}</text></g>`;
 }
-function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent}) {
+function notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent, anchors}) {
   return !current && documents.status === 'error' ? html`<div className="state" role="alert"><h2>No se pudo leer el store</h2><p>${documents.error}</p></div>`
     : !current ? html`<div className="state"><h2>Este store no tiene specs</h2><p>Sincroniza uno con <code>sldb notations sync --spec spec.yml --notation notacion.yml --store .sldb</code> (sldb ya no trae notaciones builtin: hay que pasar una).</p></div>`
     : state.phase === 'error' ? html`<div className="state" role="alert"><h2>No se pudo dibujar ${current}</h2><p>${state.error}</p></div>`
     : state.phase === 'loading' || !scene ? html`<div className="state"><p>Resolviendo la notación…</p></div>`
     : scene.kind === 'lanes' ? html`<div className=${'notation-scroll' + (laneFit ? ' is-fit' : '')}><${LanesDiagram} scene=${scene} scale=${laneScale}/></div>`
     : scene.kind === 'grid' ? html`<div className="notation-scroll"><${GridDiagram} scene=${scene}/></div>`
-    : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light')}
+    : html`<${ReactFlow} nodes=${styledNodes} edges=${edgesOf(flowEdges, selected, hoveredEdge, setHoveredEdge, skin || 'light', anchors)}
         onEdgeMouseEnter=${(_, edge) => setHoveredEdge(edge.id)} onEdgeMouseLeave=${() => setHoveredEdge(null)} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
         onNodesChange=${onNodesChange}
         minZoom=${.08} maxZoom=${2} nodesConnectable=${false} deleteKeyCode=${null} colorMode=${skin || undefined}>
@@ -354,7 +366,7 @@ function notationCanvasContent({current, documents, state, scene, laneFit, laneS
 }
 
 function notationMainView(props) {
-  const {view, exportError, scene, selected, resolveUrl, canvasRef, extent, current, documents, state, laneFit, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange} = props;
+  const {view, exportError, scene, selected, resolveUrl, canvasRef, extent, current, documents, state, laneFit, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, anchors} = props;
   return html`<div className="notation-main">
       ${notationBarView(props)}
       ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
@@ -362,7 +374,7 @@ function notationMainView(props) {
       ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
-        ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent: extent})}
+        ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent: extent, anchors})}
       </div>
     </div>`;
 }
@@ -379,11 +391,13 @@ function notationMainView(props) {
 // - `resolveUrl`: cómo abrir un documento enlazado, fuera del contexto.
 // - `onSelectionChange(sel)`: avisa el clic en un glifo ({nodeId, doc, refs} o null).
 // - `focusRequest {nodeId, nonce?}`: centra ese nodo (una vez por nonce).
+// - `anchors`: marcas de ancla ya parseadas (lib/anchors.ts vía GraphEditor)
+//   para nodos/aristas; se dibujan como markers junto al glifo o la arista.
 // Sin `skin` el lienzo no pasa `colorMode` a React Flow: manda el tema de la
 // anfitriona (GraphEditor/Astryx). Con `skin` (mindmap) todo sigue igual.
 // Fuera de los contextos de mindmap `useSource()` da null: con props el
 // lienzo se basta; sin props ni cliente sigue el camino de siempre.
-export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest}) {
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
   const viewContext = useViewContext();
@@ -526,7 +540,11 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
     setCenter(target.x, target.y, {duration: 250});
   }, [focusKey, focusRequest, flowNodes, setCenter]);
   const ink = paletteInk(workingDocuments, state.view?.palette);
-  const styledNodes = useMemo(() => flowNodes.map(n => ({...n, data: {...n.data, skin: skin || 'light', ink}})), [flowNodes, skin, ink]);
+  const styledNodes = useMemo(() => flowNodes.map(n => {
+    const marks = anchorMarksForNode(anchors, n.id);
+    const glyph = marks.length ? {...n.data.glyph, markers: [...(n.data.glyph?.markers || []), ...marks]} : n.data.glyph;
+    return {...n, data: {...n.data, glyph, skin: skin || 'light', ink}};
+  }), [flowNodes, skin, ink, anchors]);
   const [hoveredEdge, setHoveredEdge] = useState(null);
   const [exporting, setExporting] = useState(null);
   const [exportError, setExportError] = useState(null);
@@ -557,7 +575,7 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   return html`<div className="notation" aria-label="Vista de notación">
     ${notationCatalogView({catalog, current, view: state.view, skin, ink, choose})}
     ${notationMainView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, exportError, selected, resolveUrl,
-      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin,
+      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin, anchors,
       onNodesChange: changes => setFlowNodes(ns => applyNodeChanges(changes, ns))})}
   </div>`;
 }

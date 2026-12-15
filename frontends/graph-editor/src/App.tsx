@@ -53,6 +53,11 @@ export function App() {
               view={fixture}
               onSelectionChange={setSelection}
               focusRequest={focusRequest}
+              anchors={[
+                {ref: `#node/${fixture.nodes[0].doc}`},
+                {ref: `#node/${fixture.nodes[1].doc}`, status: 'lost'},
+                {ref: `#edge/${fixture.links[0].doc}`, status: 'changed'},
+              ]}
             />
           </div>
         }
