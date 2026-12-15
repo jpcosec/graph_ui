@@ -4,9 +4,10 @@ import {assign, fromPromise, setup} from 'xstate';
  * Máquina de guardado común del editor (contrato de editores, punto 3):
  * borrador → propone → aplica → deshace. Adaptada de la prueba de sldb
  * `surface/dev/astryx-probe/lib/saveFlow.ts` (editing→validating→saved),
- * con el puerto de cambios que sldb todavía no expone por HTTP (§5.2 del
- * diseño G-A): la máquina NO habla HTTP ni conoce fetch; recibe por input
- * un `ChangesPort` y espera su veredicto.
+ * con el puerto de cambios que expone `sldb serve` por HTTP
+ * (`POST /changes/propose|apply|undo`): la máquina NO habla HTTP ni conoce
+ * fetch; recibe por input un `ChangesPort` (el adaptador real es
+ * `createSldbChangesPort` de `./sldb-client`) y espera su veredicto.
  *
  * Estados: idle, borrador, proponiendo, propuesto, aplicando, aplicado,
  * rechazado (con motivo en `context.reason`), conflicto y deshaciendo.
@@ -26,8 +27,9 @@ export interface ChangeVerdict {
 }
 
 /**
- * Puerto de cambios hacia sldb (todavía no existe en sldb: lo pondrá la
- * anfitriona; aquí solo se declara la forma). `propose` no escribe: solo
+ * Puerto de cambios hacia sldb (adaptador real: `createSldbChangesPort`
+ * de `./sldb-client`, sobre el cliente de `@sldb/surface-core`).
+ * `propose` no escribe: solo
  * pide veredicto sobre unos cambios; `apply` escribe la propuesta
  * aceptada; `undo` revierte lo aplicado.
  */
