@@ -4,10 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {pathToFileURL, fileURLToPath} from 'node:url';
-import {sceneFor, LANE} from '../frontends/mindmap/views/specs/notation/notation.mjs';
-import {bestLayout, absoluteBoxes, approximateMeasure} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {gridDrawing, laneDrawing} from '../frontends/mindmap/views/specs/notation/notation-draw.mjs';
-import {exportSvg} from '../frontends/mindmap/views/specs/notation/notation-svg.mjs';
+import {sceneFor, LANE} from '../frontends/graph-editor/lib/notation/notation.mjs';
+import {bestLayout, absoluteBoxes, approximateMeasure} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {gridDrawing, laneDrawing} from '../frontends/graph-editor/lib/notation/notation-draw.mjs';
+import {exportSvg} from '../frontends/graph-editor/lib/notation/notation-svg.mjs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const measure = approximateMeasure;

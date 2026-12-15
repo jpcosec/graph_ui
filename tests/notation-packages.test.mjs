@@ -11,9 +11,9 @@ import {mkdtempSync, copyFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
-import {elkGraph, containerHeader, headerId, approximateMeasure} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {containerOutline} from '../frontends/mindmap/views/specs/notation/notation-style.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
+import {elkGraph, containerHeader, headerId, approximateMeasure} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {containerOutline} from '../frontends/graph-editor/lib/notation/notation-style.mjs';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/notation-packages/class.packages.yml', import.meta.url));
 const SPEC = 'class.packages';

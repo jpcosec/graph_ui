@@ -4,7 +4,7 @@
 // Spec sintética: un ref a una TaskDoc y un atom, nunca documentos reales.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildScene, nodeDocumentLinks, documentHref, viewAsNotation} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {buildScene, nodeDocumentLinks, documentHref, viewAsNotation} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const REF = 'TaskDoc:task-sint-algo';
 const ATOM = 'AtomDoc:atom-sint-clave';

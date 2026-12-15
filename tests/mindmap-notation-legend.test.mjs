@@ -3,7 +3,7 @@
 // Spec sintética: nunca specs de MEPU.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visibleLegend} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {visibleLegend} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const COMMON = 'GlyphDoc:synthetic.box';
 const legend = {

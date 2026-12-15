@@ -37,6 +37,9 @@ import urllib.request
 SLDB_UPSTREAM = os.environ.get('SLDB_URL', 'http://127.0.0.1:8787')
 BACKEND_MODE = os.environ.get('GRAPH_UI_BACKEND', 'local')
 MINDMAP_DIR = Path(__file__).resolve().parent
+# Los módulos puros de notación viven en el paquete del editor (frontends/graph-editor/lib/notation/)
+# y mindmap los importa por ruta: se sirven bajo /graph-editor/ igual que el resto de estáticos.
+GRAPH_EDITOR_DIR = MINDMAP_DIR.parent / 'graph-editor'
 VIEW_FILENAME = 'mindmap-view.json'
 
 
@@ -83,6 +86,14 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(MINDMAP_DIR), **kwargs)
+
+    def translate_path(self, path):
+        route = urlparse(path).path
+        if route.startswith('/graph-editor/'):
+            candidate = (GRAPH_EDITOR_DIR / route.removeprefix('/graph-editor/')).resolve()
+            if candidate.is_relative_to(GRAPH_EDITOR_DIR.resolve()):
+                return str(candidate)
+        return super().translate_path(path)
 
     def json_response(self, data, status=200):
         from mindmap.http_util import send_json_response
@@ -176,7 +187,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         node = shutil.which('node')
         if not node:
             return self.json_response({'ok': False, 'error': 'node no está en el PATH: la exportación corre exportSvg vía node.'}, 501)
-        script = MINDMAP_DIR / 'views' / 'specs' / 'notation' / 'notation-export.mjs'
+        script = GRAPH_EDITOR_DIR / 'lib' / 'notation' / 'notation-export.mjs'
         try:
             proc = subprocess.run([node, str(script), '--format', fmt, '--skin', skin, '--spec', spec],
                                   input=json.dumps(view).encode(), capture_output=True, timeout=60)

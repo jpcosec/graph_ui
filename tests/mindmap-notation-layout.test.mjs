@@ -4,10 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
 import {wrapText, sizeGlyph, containerHeader, edgeLabelBox, gridEdges, elkGraph, fromElk, bestLayout, fitZoom, legibleZoom,
   approximateMeasure, DIAMOND_RATIO, GRID_MIN, FONT, MIN_TEXT_PX, headerId, diamondPorts, routeOf, placeLabels, layoutIssues,
-  LABEL_MAX_DISTANCE, LABEL_MARGIN, labelsOnNodes, placeEndLabels, isolatedNodes, packIsolated} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
+  LABEL_MAX_DISTANCE, LABEL_MARGIN, labelsOnNodes, placeEndLabels, isolatedNodes, packIsolated} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 

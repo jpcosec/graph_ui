@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createLocalGraphClient} from '../frontends/graph-editor/lib/client.ts';
-import {specCatalog, sceneFor, viewAsNotation} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {specCatalog, sceneFor, viewAsNotation} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/notation-view-class.json', import.meta.url)));
 const catalogDocuments = [

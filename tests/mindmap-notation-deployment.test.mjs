@@ -2,8 +2,8 @@
 // empaque anidado y ruteo ortogonal; lógica pura, sin ELK.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {siblingRanks, deploymentLayout} from '../frontends/mindmap/views/specs/notation/notation-deployment.mjs';
-import {layoutIssues, absoluteBoxes, labelsOnNodes} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
+import {siblingRanks, deploymentLayout} from '../frontends/graph-editor/lib/notation/notation-deployment.mjs';
+import {layoutIssues, absoluteBoxes, labelsOnNodes} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 const node = (id, parent = null, label = id) => ({id, parent, glyph: {shape: 'node-box', label, keyword: ''}});

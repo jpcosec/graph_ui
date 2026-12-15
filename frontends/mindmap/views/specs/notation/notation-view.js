@@ -3,13 +3,13 @@ import {ReactFlow, ReactFlowProvider, Controls, MiniMap, Handle, Position, Viewp
 import {html} from '../../../shared/html.js';
 import {useViewContext} from '../../../shell/view-context.js';
 import {useSource} from '../../../source/source.js';
-import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale, specFromRoute, isNotationRoute, resolveSpecId, urlWithSpec, nodeDocumentLinks, documentHref} from './notation.mjs';
-import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from './notation-draw.mjs';
-import {bestLayout, pathOf, POINT_SHAPES} from './notation-layout.mjs';
-import {glyphVars, paletteInk, themed, innerVars, containerOutline} from './notation-style.mjs';
+import {specCatalog, isViewRef, viewAsNotation, sceneFor, compartmentLine, LANE, TERMINALS, laneFitScale, specFromRoute, isNotationRoute, resolveSpecId, urlWithSpec, nodeDocumentLinks, documentHref} from '../../../../graph-editor/lib/notation/notation.mjs';
+import {TERMINAL_MARKERS, laneHeads, laneDrawing, gridModel} from '../../../../graph-editor/lib/notation/notation-draw.mjs';
+import {bestLayout, pathOf, POINT_SHAPES} from '../../../../graph-editor/lib/notation/notation-layout.mjs';
+import {glyphVars, paletteInk, themed, innerVars, containerOutline} from '../../../../graph-editor/lib/notation/notation-style.mjs';
 import {GlyphIcon, ShapeOutline, NotationLegend, useIcons} from './notation-style.js';
-import {exportSvg} from './notation-svg.mjs';
-import {exportHtml} from './notation-html.mjs';
+import {exportSvg} from '../../../../graph-editor/lib/notation/notation-svg.mjs';
+import {exportHtml} from '../../../../graph-editor/lib/notation/notation-html.mjs';
 
 // Vista genérica de notación: dibuja un spec del store tal como lo resuelve
 // GET /api/notation/view (resolve_view de sldb.api.notations). Nada aquí distingue UML,

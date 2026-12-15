@@ -13,10 +13,10 @@ import {exportHtml} from './notation-html.mjs';
 
 async function loadElk() {
   const dir = fileURLToPath(new URL('.', import.meta.url));
-  const roots = [process.env.NOTATION_ELK_JS, new URL('../../../vendor/elk.bundled.js', import.meta.url).href,
+  const roots = [process.env.NOTATION_ELK_JS, new URL('../../../mindmap/vendor/elk.bundled.js', import.meta.url).href,
     `${dir}node_modules/elkjs/lib/elk.bundled.js`,
-    `${dir}../../../../../node_modules/elkjs/lib/elk.bundled.js`,
-    `${dir}../../../../../../../apps/review-workbench/node_modules/elkjs/lib/elk.bundled.js`]
+    `${dir}../../../../node_modules/elkjs/lib/elk.bundled.js`,
+    `${dir}../../../../../../apps/review-workbench/node_modules/elkjs/lib/elk.bundled.js`]
     .filter(Boolean)
     .map(p => p.startsWith('file:') ? p : pathToFileURL(p).href);
   for (const href of roots) {

@@ -2,9 +2,9 @@
 // partición y ruteo ortogonal; lógica pura, sin ELK.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
-import {usesSwimlanes, layoutIssues, absoluteBoxes} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {flowRanks, swimlaneLayout} from '../frontends/mindmap/views/specs/notation/notation-swimlanes.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
+import {usesSwimlanes, layoutIssues, absoluteBoxes} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {flowRanks, swimlaneLayout} from '../frontends/graph-editor/lib/notation/notation-swimlanes.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 const step = (id, partition, extra = {}) => ({doc: `S.${id}`, label: id, shape: 'rounded-box', data: partition ? {partition, ...extra} : extra});

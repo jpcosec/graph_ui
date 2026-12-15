@@ -4,10 +4,10 @@
 // Lógica pura, sin ELK.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
-import {usesRings, bestLayout, absoluteBoxes} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {ringsLayout} from '../frontends/mindmap/views/specs/notation/notation-rings.mjs';
-import {exportSvg} from '../frontends/mindmap/views/specs/notation/notation-svg.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
+import {usesRings, bestLayout, absoluteBoxes} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {ringsLayout} from '../frontends/graph-editor/lib/notation/notation-rings.mjs';
+import {exportSvg} from '../frontends/graph-editor/lib/notation/notation-svg.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 const node = (id, anillo, extra = {}) => ({doc: `SpecNodeDoc:piezas.${id}`, label: id, shape: extra.shape || 'box',

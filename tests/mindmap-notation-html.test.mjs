@@ -2,7 +2,7 @@
 // referencias externas (nada que pedirle a un servidor al abrirlo como file://).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {exportHtml} from '../frontends/mindmap/views/specs/notation/notation-html.mjs';
+import {exportHtml} from '../frontends/graph-editor/lib/notation/notation-html.mjs';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><text>a&lt;b</text></svg>';
 

@@ -11,7 +11,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {viewAsNotation, laneFrames, LANE, LANE_TEXT, LANE_LEGIBLE, laneFitScale, wrapLabel, specCatalog, buildScene, sceneFor, laneScene, gridScene, cellKey, byDepth, compartmentLine, glyphSize} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {viewAsNotation, laneFrames, LANE, LANE_TEXT, LANE_LEGIBLE, laneFitScale, wrapLabel, specCatalog, buildScene, sceneFor, laneScene, gridScene, cellKey, byDepth, compartmentLine, glyphSize} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/notation-view-${name}.json`, import.meta.url)));
 const statechart = fixture('statechart'), sequence = fixture('sequence'), matrix = fixture('matrix'), coverage = fixture('matrix-coverage');

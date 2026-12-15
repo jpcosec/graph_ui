@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {themed, paletteInk, glyphVars, readableInk, luminance, iconKey, OUTLINE_SHAPES, OUTLINES, SHAPE_INNER, shapeBox, innerVars,
-  CONTOURS, clipToContour} from '../frontends/mindmap/views/specs/notation/notation-style.mjs';
-import {sizeGlyph} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+  CONTOURS, clipToContour} from '../frontends/graph-editor/lib/notation/notation-style.mjs';
+import {sizeGlyph} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 

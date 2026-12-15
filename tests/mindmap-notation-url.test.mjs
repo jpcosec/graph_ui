@@ -3,7 +3,7 @@
 // inventadas, nunca specs de mepu.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {specCatalog, specFromRoute, resolveSpecId, urlWithSpec, isNotationRoute} from '../frontends/mindmap/views/specs/notation/notation.mjs';
+import {specCatalog, specFromRoute, resolveSpecId, urlWithSpec, isNotationRoute} from '../frontends/graph-editor/lib/notation/notation.mjs';
 
 const docs = [
   {id: 'sint.alfa', model_name: 'SpecDoc', payload: {title: 'Alfa', diagram_type: 'class', notation: 'NotationDoc:uml'}},

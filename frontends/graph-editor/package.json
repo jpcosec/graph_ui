@@ -24,6 +24,7 @@
   "dependencies": {
     "@astryxdesign/theme-neutral": "^0.7.17",
     "@stylexjs/stylex": "^0.19.2",
+    "elkjs": "^0.11.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

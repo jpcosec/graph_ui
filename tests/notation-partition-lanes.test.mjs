@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {buildScene} from '../frontends/mindmap/views/specs/notation/notation.mjs';
-import {usesSwimlanes, absoluteBoxes, layoutIssues} from '../frontends/mindmap/views/specs/notation/notation-layout.mjs';
-import {swimlaneLayout} from '../frontends/mindmap/views/specs/notation/notation-swimlanes.mjs';
+import {buildScene} from '../frontends/graph-editor/lib/notation/notation.mjs';
+import {usesSwimlanes, absoluteBoxes, layoutIssues} from '../frontends/graph-editor/lib/notation/notation-layout.mjs';
+import {swimlaneLayout} from '../frontends/graph-editor/lib/notation/notation-swimlanes.mjs';
 
 const measure = (text, size) => (text || '').length * size * 0.5;
 const view = JSON.parse(readFileSync(new URL('./fixtures/notation-partition-lanes/view-components.json', import.meta.url)));
@@ -90,7 +90,7 @@ test('`by: parent` sin contains no inventa carriles: la escena queda para el gra
 });
 
 test('la carpeta notation/ no ramifica por nombre de notación ni por tipo de diagrama de carriles', () => {
-  const dir = new URL('../frontends/mindmap/views/specs/notation/', import.meta.url);
+  const dir = new URL('../frontends/graph-editor/lib/notation/', import.meta.url);
   for (const f of readdirSync(dir).filter(f => /\.(mjs|js)$/.test(f))) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.ok(!/(notation|diagramType|diagram_type)\s*(===|!==|==)\s*'activity'/.test(src), f);

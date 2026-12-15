@@ -74,6 +74,42 @@ def test_graph_editor_client_interface_and_local_adapter():
     assert not re.search(r"export interface GraphEditorClient", tsx)
 
 
+def test_pure_notation_modules_live_only_in_the_package_lib():
+    lib = PKG / "lib" / "notation"
+    for name in (
+        "notation.mjs", "notation-layout.mjs", "notation-style.mjs", "notation-svg.mjs",
+        "notation-html.mjs", "notation-draw.mjs", "notation-rings.mjs", "notation-swimlanes.mjs",
+        "notation-deployment.mjs", "notation-export.mjs",
+    ):
+        assert (lib / name).is_file(), name
+        assert not (ROOT / "frontends/mindmap/views/specs/notation" / name).exists(), name
+    # Un solo origen de sceneFor en frontends/ (sin copias).
+    origins = [
+        p for p in (ROOT / "frontends").rglob("*.mjs")
+        if "node_modules" not in p.parts and "export function sceneFor" in p.read_text(encoding="utf-8")
+    ]
+    assert origins == [lib / "notation.mjs"]
+    # mindmap importa los puros desde el paquete; su vista y su CSS quedan.
+    view = (ROOT / "frontends/mindmap/views/specs/notation/notation-view.js").read_text(encoding="utf-8")
+    assert "graph-editor/lib/notation/notation.mjs" in view
+    assert "graph-editor/lib/notation/notation-svg.mjs" in view
+    assert (ROOT / "frontends/mindmap/views/specs/notation/notation.css").is_file()
+    # serve.py sirve /graph-editor/ y corre el exportador desde el paquete.
+    serve = (ROOT / "frontends/mindmap/serve.py").read_text(encoding="utf-8")
+    assert "'/graph-editor/'" in serve
+    assert "'lib' / 'notation' / 'notation-export.mjs'" in serve
+    # El paquete carga el worker de ELK vía Vite; mindmap sigue con el vendorizado.
+    elk = (PKG / "lib" / "elk.ts").read_text(encoding="utf-8")
+    assert "new URL(" in elk and "import.meta.url" in elk and "elk-worker" in elk
+    assert "new URL('../../../vendor/elk-worker.min.js', import.meta.url)" in view
+    assert (ROOT / "frontends/mindmap/vendor/elk-worker.min.js").is_file()
+    # La demo dibuja un spec de fixture con los puros del paquete.
+    app = (PKG / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert "lib/notation/notation-svg.mjs" in app
+    assert "tests/fixtures/notation-view-class.json" in app
+    assert "elkWorkerUrl" in app
+
+
 def test_notation_canvas_accepts_data_by_props_and_is_exported():
     view = ROOT / "frontends/mindmap/views/specs/notation/notation-view.js"
     text = view.read_text(encoding="utf-8")

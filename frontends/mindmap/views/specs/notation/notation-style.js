@@ -1,8 +1,8 @@
 // Piezas visuales del estilo de notación (contrato §13): ícono lucide, contorno de forma y leyenda.
 import {useEffect, useState} from 'react';
 import {html} from '../../../shared/html.js';
-import {OUTLINES, OUTLINE_SHAPES, glyphVars, iconKey, themed} from './notation-style.mjs';
-import {TERMINALS, dash, visibleLegend} from './notation.mjs';
+import {OUTLINES, OUTLINE_SHAPES, glyphVars, iconKey, themed} from '../../../../graph-editor/lib/notation/notation-style.mjs';
+import {TERMINALS, dash, visibleLegend} from '../../../../graph-editor/lib/notation/notation.mjs';
 
 // La punta de un extremo, con el mismo <marker> que usa el diagrama (TerminalDefs).
 const marker = end => (TERMINALS.includes(end) ? `url(#nv-${end})` : undefined);
