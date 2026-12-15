@@ -462,9 +462,6 @@ include:
   - views/drawer.md
   - views/inbox.md
   - views/task.md
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-el-lienzo-de-la-notacion-vive-en-el-paquete-del-editor-de-grafo-y-mindmap-lo-importa-de-ahi.md
 graph_backend: networkx
 policy: {}
 seeds:
