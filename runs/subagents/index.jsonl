@@ -124,3 +124,4 @@
 {"task_id": "task-la-ui-de-deskops-en-astryx-sirve-el-board-con-filtros-por-tags-owner-y-host-desde-serve-py", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-la-ui-de-deskops-en-astryx-muestra-tarea-drawer-inbox-fases-y-revision-con-datos-reales", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-frontends-desk-queda-sin-el-shell-vanilla-una-vez-que-la-ui-astryx-cubre-sus-pantallas", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-la-ui-astryx-de-deskops-recupera-lo-que-tenia-el-shell-vanilla", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
