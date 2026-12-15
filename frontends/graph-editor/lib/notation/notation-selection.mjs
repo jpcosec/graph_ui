@@ -23,8 +23,8 @@ export function selectionFromFlowNodes(flowNodes, viewNodes) {
   return {nodeId: chosen.id, doc: node?.doc || chosen.id, refs};
 }
 
-// Centro absoluto del nodo pedido (sumando los padres, como el mapa de
-// mindmap), para centrarlo con setCenter. Null si el nodo todavía no está
+// Centro absoluto del nodo pedido (sumando los padres), para centrarlo
+// con setCenter. Null si el nodo todavía no está
 // en el lienzo (el layout sigue en curso) o si el pedido no trae nodo.
 export function focusCenterFor(flowNodes, focusRequest) {
   const nodeId = focusRequest?.nodeId;

@@ -1,9 +1,10 @@
 // CLI del exportador (lo invoca serve.py en GET /api/notation/export): lee por
 // stdin el payload de GET /api/notation/view y escribe por stdout el SVG, o el
 // HTML autocontenido que lo envuelve (--format html). Sin ELK en el servidor los
-// diagramas de grafo saldrían vacíos, así que ELK se busca en el elkjs vendorizado
-// (vendor/elk.bundled.js, la misma versión 0.11.1 del worker y del importmap) y,
-// si no, en un node_modules/elkjs; las secuencias, matrices y actividades con
+// diagramas de grafo saldrían vacíos, así que ELK se busca donde indique
+// NOTATION_ELK_JS (la anfitriona puede apuntar a su elkjs vendorizado, la
+// misma versión 0.11.1 del worker y del importmap) y, si no, en un
+// node_modules/elkjs; las secuencias, matrices y actividades con
 // carriles no lo necesitan. La medida es la aproximada de notation-layout.mjs,
 // la misma con la que se compara en las pruebas de node (sin canvas en el servidor).
 import {readFileSync, existsSync} from 'node:fs';
@@ -13,7 +14,7 @@ import {exportHtml} from './notation-html.mjs';
 
 async function loadElk() {
   const dir = fileURLToPath(new URL('.', import.meta.url));
-  const roots = [process.env.NOTATION_ELK_JS, new URL('../../../mindmap/vendor/elk.bundled.js', import.meta.url).href,
+  const roots = [process.env.NOTATION_ELK_JS,
     `${dir}node_modules/elkjs/lib/elk.bundled.js`,
     `${dir}../../../../node_modules/elkjs/lib/elk.bundled.js`,
     `${dir}../../../../../../apps/review-workbench/node_modules/elkjs/lib/elk.bundled.js`]

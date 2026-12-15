@@ -13,7 +13,7 @@ const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const editor = read('../frontends/graph-editor/components/GraphEditor.tsx');
 const doc = read('../frontends/graph-editor/components/GraphEditor.doc.mjs');
 const css = read('../frontends/graph-editor/components/GraphEditor.css');
-const canvas = read('../frontends/mindmap/views/specs/notation/notation-view.js');
+const canvas = read('../frontends/graph-editor/lib/notation/notation-view.js');
 const app = read('../frontends/graph-editor/src/App.tsx');
 
 test('parsea refs de nodo y de arista, con y sin ruta de documento', () => {

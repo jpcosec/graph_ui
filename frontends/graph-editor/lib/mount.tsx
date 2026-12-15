@@ -5,7 +5,7 @@ import type {GraphEditorProps} from '../components/GraphEditor';
 
 /**
  * Montaje fino para anfitrionas sin React (contrato de editores, punto 1):
- * una llamada en un contenedor ajeno, igual que `embed/mount()` de mindmap.
+ * una llamada en un contenedor ajeno, igual que el mount de paneles embebidos.
  * El tema lo sigue poniendo la anfitriona (p. ej. envolviendo su árbol en
  * `<Theme>` de Astryx); `mount` solo crea la raíz y dibuja `GraphEditor`
  * con las props dadas. Para re-dibujar con props nuevas, `update(next)`.

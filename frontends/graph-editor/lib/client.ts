@@ -45,7 +45,7 @@ function errorMessage(body: unknown, status: number): string {
 }
 
 /**
- * Adaptador local sobre las rutas `/api/*` que hoy usa mindmap:
+ * Adaptador local sobre las rutas `/api/*` de graph_ui:
  * `GET /api/graph` (documentos), `GET /api/notation/view?spec=` (vista) y
  * `GET /api/views/evaluate?view=` (ViewDoc evaluada, en crudo).
  *

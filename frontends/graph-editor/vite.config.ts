@@ -1,9 +1,9 @@
 import {defineConfig} from 'vitest/config';
 import {fileURLToPath} from 'node:url';
 
-// El lienzo interno (NotationCanvas) vive en mindmap y resuelve sus paquetes
-// por el importmap de aquella; en esta demo los mismos paquetes salen de
-// node_modules del paquete, no de la raíz del repo.
+// El lienzo interno (NotationCanvas, lib/notation/notation-view.js) resuelve
+// sus paquetes por el importmap de la anfitriona en runtime; en esta demo
+// los mismos paquetes salen de node_modules del paquete.
 const pkg = (name: string) => fileURLToPath(new URL(`./node_modules/${name}`, import.meta.url));
 
 export default defineConfig({

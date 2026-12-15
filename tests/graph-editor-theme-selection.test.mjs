@@ -14,7 +14,7 @@ import {selectionFromFlowNodes, focusCenterFor, focusRequestKey} from '../fronte
 const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const css = read('../frontends/graph-editor/components/GraphEditor.css');
 const editor = read('../frontends/graph-editor/components/GraphEditor.tsx');
-const canvas = read('../frontends/mindmap/views/specs/notation/notation-view.js');
+const canvas = read('../frontends/graph-editor/lib/notation/notation-view.js');
 
 test('GraphEditor.css no tiene literales de color y mapea tokens de Astryx', () => {
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'sin hex');

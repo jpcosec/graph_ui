@@ -13,12 +13,11 @@ import type {GraphAnchorInput} from '../lib/anchors';
 /** Anclas pedidas por prop: viven en `lib/anchors.ts` y se reexportan aquí. */
 export type {AnchorStatus, GraphAnchorInput} from '../lib/anchors';
 
-// El lienzo interno es NotationCanvas (el motor de la vista de notación de
-// mindmap, que acepta sus datos por props desde la tarea de la costura de
-// cliente): dibuja con él sin cambiar nada de mindmap. Sin tipos propios:
-// se consume tal cual por props.
-// @ts-ignore -- módulo .js (htm) de mindmap, sin tipos
-import {NotationCanvas as NotationCanvasImpl} from '../../mindmap/views/specs/notation/notation-view.js';
+// El lienzo interno es NotationCanvas (lib/notation/notation-view.js, del
+// paquete): acepta sus datos por props y dibuja tal cual. Sin tipos
+// propios: se consume tal cual por props.
+// @ts-ignore -- módulo .js (htm) del paquete, sin tipos
+import {NotationCanvas as NotationCanvasImpl} from '../lib/notation/notation-view.js';
 
 const NotationCanvas = NotationCanvasImpl as unknown as ComponentType<Record<string, unknown>>;
 

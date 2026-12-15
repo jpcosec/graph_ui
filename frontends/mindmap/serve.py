@@ -188,9 +188,12 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         if not node:
             return self.json_response({'ok': False, 'error': 'node no está en el PATH: la exportación corre exportSvg vía node.'}, 501)
         script = GRAPH_EDITOR_DIR / 'lib' / 'notation' / 'notation-export.mjs'
+        # El paquete no conoce esta ruta: el elkjs vendorizado se le pasa por
+        # NOTATION_ELK_JS, como hace cualquier anfitriona sin node_modules.
+        env = {**os.environ, 'NOTATION_ELK_JS': str(MINDMAP_DIR / 'vendor' / 'elk.bundled.js')}
         try:
             proc = subprocess.run([node, str(script), '--format', fmt, '--skin', skin, '--spec', spec],
-                                  input=json.dumps(view).encode(), capture_output=True, timeout=60)
+                                  input=json.dumps(view).encode(), capture_output=True, timeout=60, env=env)
         except (subprocess.TimeoutExpired, OSError) as exc:
             return self.json_response({'ok': False, 'error': f'No se pudo exportar el spec: {exc}'}, 500)
         if proc.returncode != 0:
