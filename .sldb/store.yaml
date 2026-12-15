@@ -465,6 +465,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-la-ui-astryx-de-deskops-recupera-lo-que-tenia-el-shell-vanilla.md
+  - desk/tasks/task-los-imports-de-sldb-pasan-a-la-raiz-de-sldb-api-sin-submodulos.md
 graph_backend: networkx
 policy: {}
 seeds:
