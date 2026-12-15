@@ -464,7 +464,6 @@ include:
   - views/task.md
 - model: TaskCodeDoc
   paths:
-  - desk/tasks/task-el-editor-de-grafo-toma-el-tema-de-astryx-y-avisa-seleccion-y-foco-hacia-afuera.md
   - desk/tasks/task-el-editor-de-grafo-trae-la-maquina-de-guardado-xstate-de-la-prueba-y-se-monta-con-mount.md
   - desk/tasks/task-el-editor-de-grafo-dibuja-anclas-pedidas-por-prop-junto-a-cada-glifo.md
 graph_backend: networkx
