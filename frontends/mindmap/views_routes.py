@@ -16,9 +16,9 @@ from typing import Any
 
 from mindmap.projection_views import VIEW_MODEL, ViewError, evaluate_view, find_view, list_views
 from mindmap.sldb_adapter import SLDBStoreError, WriteDocumentParams, ensure_model, is_sldb_store, write_document
+from mindmap.workspace_core import store_error_503
 
 VIEW_MODEL_REF = 'sldb.models.notation.view_doc:ViewDoc'
-STORE_NO_PREPARADO = 'store_no_preparado'  # el mismo estado que workspace_routes
 
 
 class RouteError(Exception):
@@ -82,9 +82,10 @@ def dispatch(method: str, route: str, query: dict[str, list[str]], body: dict[st
         return {'ok': False, 'error': str(exc)}, 422
     except SLDBStoreError as exc:
         # Las lecturas de vistas usan sldb.api.read_store, que no migra: un store con layout no
-        # canónico responde 503 con el texto de sldb. Cualquier otro error del store sigue igual.
-        if 'store not prepared' in str(exc):
-            return {'ok': False, 'error': str(exc), 'estado': STORE_NO_PREPARADO}, 503
+        # canónico (o inexistente) responde 503 con el texto de sldb. Otro error del store sigue igual.
+        error = store_error_503(exc)
+        if error is not None:
+            return {'ok': False, 'error': str(error), 'estado': error.estado}, error.status
         raise
 
 

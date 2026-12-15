@@ -5,7 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any
-from mindmap.workspace_core import EXPLORER_MAX_CANDIDATES, EXPLORER_MAX_FILES, EXPLORER_SKIP_PARTS, MODELO_NO_CARGA, STORE_NO_PREPARADO, WorkspaceError
+from mindmap.workspace_core import EXPLORER_MAX_CANDIDATES, EXPLORER_MAX_FILES, EXPLORER_SKIP_PARTS, MODELO_NO_CARGA, WorkspaceError, store_error_503
 
 
 class ExplorerMixin:
@@ -21,15 +21,17 @@ class ExplorerMixin:
     def _fresh_listing(self) -> None:
         """Inicio de operacion de un listado por la lectura publica sldb.api.read_store: el catalogo
         ve altas y bajas hechas por otros procesos. read_store no migra ni escribe el store; si su
-        layout no es canonico lanza 'store not prepared: run `sldb stores update`', que aqui responde
-        503 store_no_preparado con el mensaje de sldb. El store ya existe (lo comprueban los llamadores)."""
+        layout no es canonico lanza 'store not prepared: run `sldb stores update`' (o 'store not
+        found' si no hay directorio de store), que aqui responde 503 con su codigo y el mensaje de
+        sldb. El store ya existe (lo comprueban los llamadores)."""
         from sldb.api import read_store
         from sldb.core.exceptions import SLDBStoreError
         try:
             read_store(self.store_path)
         except SLDBStoreError as exc:
-            if 'store not prepared' in str(exc):
-                raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+            error = store_error_503(exc)
+            if error is not None:
+                raise error from exc
             raise
 
     @staticmethod

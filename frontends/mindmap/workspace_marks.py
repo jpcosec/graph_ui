@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 from typing import Any
-from mindmap.workspace_core import STORE_NO_PREPARADO, WorkspaceError
+from mindmap.workspace_core import WorkspaceError, store_error_503
 
 
 class MarksMixin:
@@ -146,7 +146,8 @@ class MarksMixin:
                 try:
                     adapter.refresh_for_concurrent_sessions()
                 except Exception as exc:
-                    if 'store not prepared' in str(exc):
-                        raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+                    error = store_error_503(exc)
+                    if error is not None:
+                        raise error from exc
                     raise
             return write_anchor(self.store_path, self._pythonpath(), target, block, claim.strip(), anchor_name)

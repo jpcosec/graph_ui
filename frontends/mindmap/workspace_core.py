@@ -67,6 +67,24 @@ SOURCE_STATE_HTTP = {
     'ambiguous': 409,
 }
 STORE_NO_PREPARADO = 'store_no_preparado'
+STORE_NO_ENCONTRADO = 'store_no_encontrado'
+
+
+def store_error_503(exc: Exception) -> WorkspaceError | None:
+    """Traduce el store no encontrado o no preparado de ``sldb.api`` a ``WorkspaceError`` 503.
+
+    sldb los distingue por tipo (``SLDBStoreNotFoundError``, ``SLDBStoreNotPreparedError``,
+    subclases de ``SLDBStoreError``). Cualquier otro error devuelve None y el llamador lo propaga.
+    """
+    from sldb.api import SLDBStoreNotFoundError, SLDBStoreNotPreparedError
+
+    if isinstance(exc, SLDBStoreNotFoundError):
+        return WorkspaceError(str(exc), 503, STORE_NO_ENCONTRADO)
+    if isinstance(exc, SLDBStoreNotPreparedError):
+        return WorkspaceError(str(exc), 503, STORE_NO_PREPARADO)
+    return None
+
+
 MODELO_NO_CARGA = 'modelo_no_carga'
 EXPLORER_DEFAULT_ROOTS = ('desk', 'docs')
 EXPLORER_MAX_FILES = 5000
@@ -369,8 +387,9 @@ class CoreMixin:
         try:
             refresh()
         except SLDBStoreError as exc:
-            if 'store not prepared' in str(exc):
-                raise WorkspaceError(str(exc), 503, STORE_NO_PREPARADO) from exc
+            error = store_error_503(exc)
+            if error is not None:
+                raise error from exc
             raise
 
     def _apply_changes(self, changes: list[dict[str, Any]]) -> Any:
