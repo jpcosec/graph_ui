@@ -103,3 +103,4 @@
 {"task_id": "task-las-funciones-python-de-graph-ui-no-superan-ccn-15", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-graph-ui-queda-sin-clones-de-codigo-en-frontends", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
 {"task_id": "task-graph-ui-adopta-las-reglas-b-c4-pie-ret-y-sim-de-ruff-y-queda-sin-avisos", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
+{"task_id": "task-los-tests-de-graph-ui-dejan-store-is-prepared-y-migrate-layout-miran-el-store-por-la-api-publica", "run_id": null, "run_dir": null, "session_sha256": null, "mode": "resolved-by", "commit": null}
