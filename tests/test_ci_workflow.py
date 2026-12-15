@@ -49,6 +49,37 @@ def test_review_workbench_job_runs_the_toolchain_the_local_tests_run():
         assert local_args in local
 
 
+def test_graph_editor_job_builds_surface_core_from_the_sibling_sldb_checkout():
+    """frontends/graph-editor depends on @sldb/surface-core by file:../../../../sldb/...
+    (see its package.json), and surface-core exports its built dist/, so CI must check out
+    sldb beside UIs/graph_ui, run build:core there, and only then the editor toolchain."""
+    import json
+    import posixpath
+
+    job = _jobs()["graph-editor"]
+    assert job["defaults"]["run"]["working-directory"] == "UIs/graph_ui/frontends/graph-editor"
+    checkouts = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout")]
+    assert {s["with"]["path"] for s in checkouts} == {"UIs/graph_ui", "sldb"}
+    assert next(s["with"]["path"] for s in checkouts if s["with"].get("repository") == "jpcosec/sldb") == "sldb"
+    # The CI layout is the workstation layout the file: dependency resolves against.
+    package = json.loads((ROOT / "frontends/graph-editor/package.json").read_text(encoding="utf-8"))
+    file_dep = package["dependencies"]["@sldb/surface-core"]
+    assert file_dep == "file:../../../../sldb/surface/packages/surface-core"
+    resolved = posixpath.normpath(posixpath.join("UIs/graph_ui/frontends/graph-editor", file_dep.removeprefix("file:")))
+    assert resolved == "sldb/surface/packages/surface-core"
+    setup_node = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/setup-node"))
+    assert setup_node["with"]["node-version"] == "22" and setup_node["with"]["cache"] == "npm"
+    assert "UIs/graph_ui/frontends/graph-editor/package-lock.json" in setup_node["with"]["cache-dependency-path"]
+    assert "sldb/surface/package-lock.json" in setup_node["with"]["cache-dependency-path"]
+    steps = job["steps"]
+    build_core = next(s for s in steps if s.get("working-directory") == "sldb/surface")
+    assert build_core["run"].splitlines() == ["npm ci", "npm run build:core"]
+    editor_runs = [s["run"] for s in steps if "run" in s and s.get("working-directory") != "sldb/surface"]
+    assert editor_runs == ["npm ci", "npm run typecheck", "npm test", "npm run build"]
+    # surface-core (its dist/) must exist before the editor installs/typechecks against it.
+    assert steps.index(build_core) < next(i for i, s in enumerate(steps) if s.get("run") == "npm ci")
+
+
 def test_e2e_job_is_separate_and_installs_chromium():
     runs = _runs(_jobs()["e2e"])
     assert any("playwright install --with-deps chromium" in r for r in runs)

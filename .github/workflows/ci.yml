@@ -81,6 +81,45 @@ jobs:
       - name: Architecture lint
         run: node scripts/lint-architecture.mjs
 
+  graph-editor:
+    name: graph-editor (surface-core, typecheck, test, build)
+    runs-on: ubuntu-latest
+    # frontends/graph-editor/package.json depends on @sldb/surface-core by
+    # file:../../../../sldb/surface/packages/surface-core, so graph_ui is checked out at
+    # UIs/graph_ui with sldb beside it at sldb — the same relative layout as on a
+    # workstation (and as deskops in the mindmap/e2e jobs). The package exports its
+    # dist/, so surface-core must be built before graph-editor's npm ci/typecheck/test.
+    defaults:
+      run:
+        working-directory: UIs/graph_ui/frontends/graph-editor
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: UIs/graph_ui
+      - uses: actions/checkout@v4
+        with:
+          repository: jpcosec/sldb
+          path: sldb
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            UIs/graph_ui/frontends/graph-editor/package-lock.json
+            sldb/surface/package-lock.json
+      - name: Build @sldb/surface-core from the sibling sldb checkout
+        working-directory: sldb/surface
+        run: |
+          npm ci
+          npm run build:core
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: test
+        run: npm test
+      - name: Build
+        run: npm run build
+
   e2e:
     name: e2e (Playwright, chromium, py${{ matrix.python-version }})
     runs-on: ubuntu-latest
