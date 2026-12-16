@@ -465,6 +465,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-los-ids-de-nodo-de-sldb-se-arman-y-cortan-con-los-helpers-de-sldb-api.md
+  - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
 graph_backend: networkx
 policy: {}
 seeds:
