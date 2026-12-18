@@ -1,22 +1,13 @@
 """Board-scoped workflow projection; persistence and gates belong to Deskops/SLDB.
 
-The task view (gates and its revision, the advance guard) is the deskops `task` ViewDoc
-read from `sldb serve` (`GET /views/task?id=...`, with ETag) and projected to the
-deskops contract by `deskops.surfaces.cli.commands.view.project` in process (deskops CC34);
-the actions still go through deskops in process.
+The board and the task (gates, next ritual and its revision, the advance guard) are deskops'
+`board` and `task` views (`deskops.operations.interface.view`), and an advance is its
+`advance_task` with that revision as `version`: graph_ui projects, deskops decides.
 """
 import json
 from pathlib import Path
 from threading import RLock
 from urllib.parse import parse_qs, urlparse
-
-
-"""Board-scoped workflow projection; persistence and gates belong to Deskops/SLDB.
-
-The board and the task (gates, next ritual and its revision, the advance guard) are deskops'
-`board` and `task` views (`deskops.operations.interface.view`), and an advance is its
-`advance_task` with that revision as `version`: graph_ui projects, deskops decides.
-"""
 
 COMPLETE = 'complete'
 BOARD_FIELDS = ('id', 'path', 'title', 'status', 'current_node', 'goal')
