@@ -25,6 +25,7 @@ from sldb.api import (add_model, create_document, describe_model_fields, get_sto
                       load_registered_model, load_runtime_documents, registered_models, resolve_model_ref,
                       save_document_payload, serialize_document, untrack_document)
 from sldb.api import SLDBError, SLDBStoreError  # noqa: F401  # re-exportada: el resto de mindmap no importa sldb
+from sldb.api import bare, doc_node_id, kind  # noqa: F401  # ids de nodo de sldb: armar y cortar sin literales
 from sldb.store.io import load_store_index
 from sldb.runtime.validation import render_model_markdown, validate_model_input_roundtrip
 

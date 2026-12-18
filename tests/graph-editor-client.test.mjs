@@ -18,11 +18,11 @@ const catalogDocuments = [
 const evaluatedFixture = {
   view: {title: 'Herencia mínima'},
   layout: {kind: 'graph'},
-  nodes: [{id: 'sldb://document/ModelDoc:A', name: 'A', title: 'A', model: 'ModelDoc', payload: {}}],
+  nodes: [{id: 'st/ModelDoc/A', name: 'A', title: 'A', model: 'ModelDoc', payload: {}}],
   edges: [],
   notation: {
     notation: 'NotationDoc:uml-class',
-    nodes: {'sldb://document/ModelDoc:A': {glyph: 'GlyphDoc:uml-class.class', shape: 'class-box', function: 'class', label: 'A'}},
+    nodes: {'st/ModelDoc/A': {glyph: 'GlyphDoc:uml-class.class', shape: 'class-box', function: 'class', label: 'A'}},
     edges: [],
   },
 };

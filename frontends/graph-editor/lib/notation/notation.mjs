@@ -95,7 +95,10 @@ export const documentHref = ref => `/workspace/node?id=${encodeURIComponent(ref)
 // dibuje el mismo camino (sceneFor + layout). Único punto de adaptación: los nodos son documentos
 // `Model:name` con su glifo ya resuelto por sldb (notation.nodes por id) y las aristas llevan su link
 // en `notation.edges` por posición. Una notación que no resuelve se lanza como error, no se inventa.
-const plainDoc = ref => String(ref || '').replace(/^sldb:\/\/document\//, '');
+// A document's node id (`[store:]st/Model/name`) as its export id (`[store:]Model:name`); any
+// other ref comes back unchanged.
+const DOCUMENT_NODE = /^(?:([A-Za-z0-9][A-Za-z0-9._-]*):)?st\/([A-Za-z_][A-Za-z0-9_]*)\/([^/@#\s]+)$/;
+const plainDoc = ref => String(ref || '').replace(DOCUMENT_NODE, (_, store, model, name) => `${store ? store + ':' : ''}${model}:${name}`);
 function notationNode(n, g) {
   return {doc: plainDoc(n.id), element: n.name, title: n.title, kind: n.model, collection: n.model, data: n.payload || {},
     glyph: g.glyph || '', shape: g.shape, function: g.function || '', label: g.label || n.title || n.name,

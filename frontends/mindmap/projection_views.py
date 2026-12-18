@@ -22,11 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from mindmap.sldb_adapter import notation_documents, relation_edges, runtime_documents, where_holds
+from mindmap.sldb_adapter import bare, doc_node_id, kind, notation_documents, relation_edges, runtime_documents, where_holds
 
 VIEW_MODEL = 'ViewDoc'
 DIRECTIONS = ('both', 'outgoing', 'incoming')
-DOCUMENT_PREFIX = 'sldb://document/'
 
 
 @dataclass(frozen=True)
@@ -46,8 +45,8 @@ class ViewError(ValueError):
 
 
 def node_id(model: str, name: str) -> str:
-    """The edge-index id of a document: ``sldb://document/<Model>:<name>``."""
-    return f'{DOCUMENT_PREFIX}{model}:{name}'
+    """The edge-index id of a document (``st/<Model>/<name>``), as sldb builds it."""
+    return doc_node_id(f'{model}:{name}')
 
 
 def _entries(view: dict[str, Any]) -> list[dict[str, str]]:
@@ -107,7 +106,7 @@ def _notation(context: _NotationContext) -> dict[str, Any]:
     styled = {n['id']: {k: by_doc[ref].get(k) for k in keys}
               for n in nodes if (ref := f"{n['model']}:{n['name']}") in by_doc}
     links = {(link['source'], link['target'], link['relation']): link for link in resolved['links']}
-    plain = lambda ref: ref[len(DOCUMENT_PREFIX):] if ref.startswith(DOCUMENT_PREFIX) else ref  # noqa: E731
+    plain = lambda ref: bare(ref) if kind(ref) == 'document' else ref  # noqa: E731
     keys = ('link', 'draw', 'line', 'color', 'source_end', 'target_end', 'label')
     edge_styles = [{k: link.get(k) for k in keys} if (link := links.get((plain(e['source']), plain(e['target']), e['relation_type']))) else None
                    for e in edges]

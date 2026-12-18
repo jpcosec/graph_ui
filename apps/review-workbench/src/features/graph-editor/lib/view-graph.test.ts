@@ -8,10 +8,10 @@ const result: EvaluatedView = {
   store: '/tmp/s/.sldb',
   view: { nodes: [{ model: 'SpecNodeDoc', where: '' }], relations: ['inherits'], direction: 'both' },
   nodes: [
-    { id: 'sldb://document/SpecNodeDoc:a', model: 'SpecNodeDoc', name: 'a', title: 'Alpha', payload: { kind: 'core', tags: ['x'] } },
-    { id: 'sldb://document/SpecNodeDoc:b', model: 'SpecNodeDoc', name: 'b', title: 'Beta', payload: { kind: 'boundary' } },
+    { id: 'st/SpecNodeDoc/a', model: 'SpecNodeDoc', name: 'a', title: 'Alpha', payload: { kind: 'core', tags: ['x'] } },
+    { id: 'st/SpecNodeDoc/b', model: 'SpecNodeDoc', name: 'b', title: 'Beta', payload: { kind: 'boundary' } },
   ],
-  edges: [{ source: 'sldb://document/SpecNodeDoc:a', target: 'sldb://document/SpecNodeDoc:b', relation_type: 'inherits' }],
+  edges: [{ source: 'st/SpecNodeDoc/a', target: 'st/SpecNodeDoc/b', relation_type: 'inherits' }],
   layout: {},
 };
 
@@ -30,8 +30,10 @@ describe('viewResultToGraph', () => {
   });
 
   it('strips only the sldb document prefix', () => {
-    expect(docRef('sldb://document/ViewDoc:x')).toBe('ViewDoc:x');
+    expect(docRef('st/ViewDoc/x')).toBe('ViewDoc:x');
     expect(docRef('ViewDoc:x')).toBe('ViewDoc:x');
+    expect(docRef('b:st/ViewDoc/x')).toBe('b:ViewDoc:x');
+    expect(docRef('se/type.x')).toBe('se/type.x');
   });
 
   it('carries the notation the server applied: each node its glyph and style, each edge its link', () => {
@@ -40,7 +42,7 @@ describe('viewResultToGraph', () => {
       notation: {
         notation: 'NotationDoc:infra',
         ink: { light: '#1f2328', dark: '#e6edf3' },
-        nodes: { 'sldb://document/SpecNodeDoc:a': { glyph: 'GlyphDoc:infra.hot', shape: 'box', style: { fill: { light: '#fff1c2', dark: '#fff1c2' }, icon: 'workflow' } } },
+        nodes: { 'st/SpecNodeDoc/a': { glyph: 'GlyphDoc:infra.hot', shape: 'box', style: { fill: { light: '#fff1c2', dark: '#fff1c2' }, icon: 'workflow' } } },
         edges: [{ link: 'LinkDoc:infra.reads', line: 'dashed', color: { light: '#0072b2', dark: '#0072b2' } }],
         legend: { glyphs: [], links: [], kinds: [] },
       },

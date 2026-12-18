@@ -206,13 +206,13 @@ test('R11: el rótulo de un mensaje se parte en palabras y el hueco entre carril
 const evaluated = {
   view: {title: 'Mis cosas', notation: 'NotationDoc:n'},
   layout: {kind: 'graph', direction: 'LR'},
-  nodes: [{id: 'sldb://document/Thing:a', model: 'Thing', name: 'a', title: 'A', payload: {x: 1}},
-    {id: 'sldb://document/Thing:b', model: 'Thing', name: 'b', title: 'B', payload: {}},
-    {id: 'sldb://document/Thing:c', model: 'Thing', name: 'c', title: 'C', payload: {}}],
-  edges: [{source: 'sldb://document/Thing:a', target: 'sldb://document/Thing:b', relation_type: 'next'}],
+  nodes: [{id: 'st/Thing/a', model: 'Thing', name: 'a', title: 'A', payload: {x: 1}},
+    {id: 'st/Thing/b', model: 'Thing', name: 'b', title: 'B', payload: {}},
+    {id: 'st/Thing/c', model: 'Thing', name: 'c', title: 'C', payload: {}}],
+  edges: [{source: 'st/Thing/a', target: 'st/Thing/b', relation_type: 'next'}],
   notation: {notation: 'NotationDoc:n', palette: '', nodes: {
-    'sldb://document/Thing:a': {glyph: 'GlyphDoc:n.t', shape: 'box', function: 't', keyword: '', label: 'A', style: {}},
-    'sldb://document/Thing:b': {glyph: 'GlyphDoc:n.t', shape: 'box', function: 't', keyword: '', label: 'B', style: {}}},
+    'st/Thing/a': {glyph: 'GlyphDoc:n.t', shape: 'box', function: 't', keyword: '', label: 'A', style: {}},
+    'st/Thing/b': {glyph: 'GlyphDoc:n.t', shape: 'box', function: 't', keyword: '', label: 'B', style: {}}},
     edges: [{link: 'LinkDoc:n.next', draw: 'line', line: 'dashed', target_end: 'open-arrow', label: 'sigue'}], legend: {}, skipped: []},
 };
 

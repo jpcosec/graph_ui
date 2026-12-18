@@ -46,9 +46,9 @@ test('cada enlace abre su documento en el workspace (?id= de workspace/node)', (
 
 test('una vista evaluada conserva los refs/atom_refs del payload en vez de perderlos', () => {
   const notation = viewAsNotation({
-    notation: {notation: 'NotationDoc:sint', nodes: {'sldb://document/TaskDoc:task-sint-algo': {shape: 'box', glyph: 'GlyphDoc:sint.box'}},
+    notation: {notation: 'NotationDoc:sint', nodes: {'st/TaskDoc/task-sint-algo': {shape: 'box', glyph: 'GlyphDoc:sint.box'}},
       edges: [], legend: {glyphs: [], links: [], kinds: []}, skipped: []},
-    nodes: [{id: 'sldb://document/TaskDoc:task-sint-algo', name: 'task-sint-algo', title: 'Algo', model: 'TaskDoc',
+    nodes: [{id: 'st/TaskDoc/task-sint-algo', name: 'task-sint-algo', title: 'Algo', model: 'TaskDoc',
       payload: {refs: [REF], atom_refs: [ATOM]}}],
     edges: [], layout: {kind: 'graph'}, view: {title: 'Sintética'},
   }, 'ViewDoc:sint');

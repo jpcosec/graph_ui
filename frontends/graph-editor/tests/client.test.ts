@@ -8,7 +8,7 @@ const documents = [{id: 'spec1', model_name: 'SpecDoc', path: 'docs/spec1.md', p
 const notationView = {spec: 'SpecDoc:spec1', title: 'Spec 1', nodes: [{doc: 'SpecNodeDoc:spec1.n1'}], links: [], legend: {glyphs: [], links: [], kinds: []}};
 const evaluated: EvaluatedView = {
   view: {title: 'Main'},
-  nodes: [{id: 'sldb://document/AtomDoc:a1', model: 'AtomDoc', name: 'a1', title: 'A1', payload: {}}],
+  nodes: [{id: 'st/AtomDoc/a1', model: 'AtomDoc', name: 'a1', title: 'A1', payload: {}}],
   edges: [],
   layout: {},
   spec: {id: 'main', title: 'Main', type: 'component', version: '1', metadata: {description: ''}, data: {nodes: {}, edges: []}},

@@ -2,6 +2,7 @@
 
 import hashlib
 from typing import Any
+from mindmap.sldb_adapter import bare, doc_node_id, kind
 from mindmap.workspace_core import STORE_NO_PREPARADO, WorkspaceError
 
 
@@ -138,7 +139,7 @@ class GraphMixin:
         falta del índice: sin shard, sldb descarta como colgantes las aristas hacia él, así que
         no se puede probar que esté fuera. Ante la duda, se bloquea.
         """
-        unplaced = [sid for sid in stale if f'sldb://document/{sid}' not in idx.nodes]
+        unplaced = [sid for sid in stale if doc_node_id(sid) not in idx.nodes]
         touched = [sid for sid in stale if sid in nodes]
         return touched + [sid for sid in unplaced if sid not in touched]
 
@@ -178,14 +179,13 @@ class GraphMixin:
         (el source del registro, para origen schema); relation_doc y structural no tienen
         campo ni dueño (`owner` None).
         """
-        prefix = 'sldb://document/'
         merged: dict[tuple, dict[str, Any]] = {}
         for rec in idx.edges:
-            if not (rec.source.startswith(prefix) and rec.target.startswith(prefix)):
+            if not (kind(rec.source) == 'document' and kind(rec.target) == 'document'):
                 continue
             meta = dict(rec.metadata or {})
             relation_doc = meta.get('relation_doc')
-            source, target = rec.source[len(prefix):], rec.target[len(prefix):]
+            source, target = bare(rec.source), bare(rec.target)
             key = (source, target, rec.relation, relation_doc)
             edge = merged.get(key)
             if edge is None:

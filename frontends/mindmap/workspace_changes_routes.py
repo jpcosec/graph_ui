@@ -1,6 +1,7 @@
 """Mixin de WorkspaceRoutes: workspace_changes_routes."""
 
 from typing import Any
+from mindmap.sldb_adapter import bare, doc_node_id, kind
 from mindmap.workspace_core import WorkspaceError
 
 
@@ -66,15 +67,14 @@ class ChangesMixin:
         # Las entrantes de un stale sin shard no están en el índice compuesto; se suman
         # normalizadas al mismo formato documento-a-documento para que _dependents_of
         # las recorra igual (p. ej. el dependiente directo de un stale con shard borrado).
-        _prefix = 'sldb://document/'
         _seen_edges = {(e.get('source'), e.get('target'), e.get('type')) for e in edges}
         for sid, incoming in incoming_edges.items():
             for edge in incoming or []:
                 source = str(edge.get('source') or '')
-                target = str(edge.get('target') or f'{_prefix}{sid}')
-                if not (source.startswith(_prefix) and target.startswith(_prefix)):
+                target = str(edge.get('target') or doc_node_id(sid))
+                if not (kind(source) == 'document' and kind(target) == 'document'):
                     continue
-                normalized = (source[len(_prefix):], target[len(_prefix):], str(edge.get('relation') or ''))
+                normalized = (bare(source), bare(target), str(edge.get('relation') or ''))
                 if normalized in _seen_edges:
                     continue
                 _seen_edges.add(normalized)

@@ -2,6 +2,7 @@
 
 import re
 from typing import Any
+from mindmap.sldb_adapter import bare, doc_node_id, kind
 from mindmap.workspace_core import ResolvedNodeDoc, SOURCE_STATE_HTTP, WorkspaceError
 
 
@@ -95,18 +96,18 @@ class ResolveMixin:
 
     def _fallback_target(self, ident: str, idx: Any):
         """(modelo, nombre) en el índice de aristas, o None; identidad pelada ambigua es 400."""
-        target_key = f"sldb://document/{ident}" if ':' in ident else None
+        target_key = doc_node_id(ident) if ':' in ident else None
         m_name, d_name = ident.split(':', 1) if ':' in ident else (None, ident)
         if target_key and target_key in idx.nodes:
             return (m_name, d_name)
         if m_name:
             return None
-        candidates = [k for k in idx.nodes if k.startswith('sldb://document/') and k.endswith(f":{d_name}")]
+        candidates = [bare(k) for k in idx.nodes if k.startswith('st/') and kind(k) == 'document' and bare(k).endswith(f":{d_name}")]
         if len(candidates) > 1:
-            models = [c.replace('sldb://document/', '').split(':', 1)[0] for c in candidates]
+            models = [c.split(':', 1)[0] for c in candidates]
             raise WorkspaceError(f'Identidad ambigua: {ident} existe en múltiples modelos ({", ".join(models)}). Use Model:name.', 400)
         if len(candidates) == 1:
-            return candidates[0].replace('sldb://document/', '').split(':', 1)
+            return candidates[0].split(':', 1)
         return None
 
     def _fallback_doc(self, resolved_target, markdown_only: bool) -> ResolvedNodeDoc:

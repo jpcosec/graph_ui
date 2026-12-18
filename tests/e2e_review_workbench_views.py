@@ -35,6 +35,7 @@ from pathlib import Path
 import pytest
 
 from notation_sync import sync_specs
+from sldb.api import bare
 
 try:
     from playwright.sync_api import sync_playwright
@@ -425,7 +426,7 @@ def test_a_view_with_a_notation_draws_glyph_styles_link_colours_and_the_legend(s
     with urllib.request.urlopen(request, timeout=60) as response:
         assert response.status == 200
     expected = evaluate_view(stack["styled"], INFRA)
-    styles = {key.removeprefix("sldb://document/"): value for key, value in expected["notation"]["nodes"].items()}
+    styles = {bare(key): value for key, value in expected["notation"]["nodes"].items()}
     dark = lambda themed: themed and (themed.get("dark") or themed.get("light"))  # noqa: E731  (review-workbench es oscuro)
 
     with sync_playwright() as pw:

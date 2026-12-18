@@ -3,11 +3,13 @@ import type { ASTEdge, ASTNode } from '@/stores/types';
 
 import type { EvaluatedView } from './views-provider';
 
-const DOCUMENT_PREFIX = 'sldb://document/';
+/** A document's node id (`[store:]st/Model/name`) -> its export id (`[store:]Model:name`), the
+ *  doc ref sldb serve's /save accepts; any other id comes back unchanged. */
+const DOCUMENT_NODE = /^(?:([A-Za-z0-9][A-Za-z0-9._-]*):)?st\/([A-Za-z_][A-Za-z0-9_]*)\/([^/@#\s]+)$/;
 
-/** `sldb://document/Model:name` -> `Model:name`, the doc ref sldb serve's /save accepts. */
 export function docRef(nodeId: string): string {
-  return nodeId.startsWith(DOCUMENT_PREFIX) ? nodeId.slice(DOCUMENT_PREFIX.length) : nodeId;
+  const match = DOCUMENT_NODE.exec(nodeId);
+  return match ? `${match[1] ? `${match[1]}:` : ''}${match[2]}:${match[3]}` : nodeId;
 }
 
 export function modelTypeId(model: string): string {
