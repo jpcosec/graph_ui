@@ -316,7 +316,6 @@ include:
   paths:
   - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
   - desk/tasks/task-anotar-un-diagrama-o-un-nodo-desde-la-vista-specs-guardado-en-el-store.md
-  - desk/tasks/task-editar-un-documento-desde-el-diagrama-en-la-vista-specs-guardado-en-el-store.md
 - model: RelationTypeDoc
   glob: desk/lifecycle/type-*.md
 - model: RelationDoc
