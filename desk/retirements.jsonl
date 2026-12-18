@@ -51,3 +51,6 @@
 {"path": "desk/inbox/20261209-170254-suggestion-leyenda-de-specs-legible-para-quien-no-conoce-la-notaci-n.md", "reason": "nota ya procesada; cerrado no es estado del desk (JP 2026-12-16)", "refs": ["a3e5c56"]}
 {"path": "desk/inbox/20261210-204330-suggestion-las-vistas-drawer-e-inbox-de-deskops-ya-salen-del-store-h10-de-cc34.md", "reason": "nota ya procesada; cerrado no es estado del desk (JP 2026-12-16)", "refs": ["a3e5c56"]}
 {"path": "desk/inbox/20261214-213557-suggestion-sldb-retira-stores-migrate-layout-y-store-is-prepared-los-tests-de-graph-ui-los-usan.md", "reason": "nota ya procesada; cerrado no es estado del desk (JP 2026-12-16)", "refs": ["a3e5c56"]}
+{"path": "desk/inbox/20261217-163216-suggestion-migrar-a-la-direcci-n-can-nica-de-sldb-ad08.md", "reason": "AD08 hecha en graph_ui: 9fef43304 (ids con doc_node_id/kind/bare; front lee st/).", "refs": []}
+{"path": "desk/inbox/20261217-164747-suggestion-correcci-n-a-ad08-y-funciones-p-blicas-de-la-direcci-n.md", "reason": "AD08 hecha en graph_ui: 9fef43304 (ids con doc_node_id/kind/bare; front lee st/).", "refs": []}
+{"path": "desk/inbox/20261217-192623-suggestion-ad07-y-ad08-en-main-de-sldb-address-en-las-salidas-y-edges-canonicalize.md", "reason": "AD08 hecha en graph_ui: 9fef43304 (ids con doc_node_id/kind/bare; front lee st/).", "refs": []}
