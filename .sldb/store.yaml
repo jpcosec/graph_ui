@@ -312,9 +312,6 @@ include:
   - views/inbox.md
   - views/task.md
   - views/agents.md
-- model: TaskCodeDoc
-  paths:
-  - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
 - model: RelationTypeDoc
   glob: desk/lifecycle/type-*.md
 - model: RelationDoc
