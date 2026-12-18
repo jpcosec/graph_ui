@@ -4,84 +4,90 @@ links:
   path: ../../deskops/.sldb
 models:
 - name: TaskDoc
-  model_ref: deskops.core.models:TaskDoc
+  model_ref: deskops.models:TaskDoc
   origin: deskops
 - name: BoardDoc
-  model_ref: deskops.core.models:BoardDoc
+  model_ref: deskops.models:BoardDoc
   origin: deskops
 - name: PillDoc
-  model_ref: deskops.core.models:PillDoc
+  model_ref: deskops.models:PillDoc
   origin: deskops
 - name: AtomDoc
-  model_ref: deskops.core.models:AtomDoc
+  model_ref: deskops.models:AtomDoc
   origin: deskops
 - name: RitualDoc
-  model_ref: deskops.core.models:RitualDoc
+  model_ref: deskops.models:RitualDoc
   origin: deskops
 - name: InboxNoteDoc
-  model_ref: deskops.core.models:InboxNoteDoc
+  model_ref: deskops.models:InboxNoteDoc
   origin: deskops
 - name: MaterializationContractDoc
-  model_ref: deskops.core.models:MaterializationContractDoc
+  model_ref: deskops.models:MaterializationContractDoc
   origin: deskops
 - name: RoleDoc
-  model_ref: deskops.core.models:RoleDoc
+  model_ref: deskops.models:RoleDoc
   origin: deskops
 - name: StepDoc
-  model_ref: deskops.core.models:StepDoc
+  model_ref: deskops.models:StepDoc
   origin: deskops
 - name: RepositoryDoc
-  model_ref: deskops.core.models:RepositoryDoc
+  model_ref: deskops.models:RepositoryDoc
   origin: deskops
 - name: ProtoAtomDoc
-  model_ref: deskops.core.models:ProtoAtomDoc
+  model_ref: deskops.models:ProtoAtomDoc
   origin: deskops
 - name: CrossroadDoc
-  model_ref: deskops.core.models:CrossroadDoc
+  model_ref: deskops.models:CrossroadDoc
   origin: deskops
 - name: RelationTypeDoc
   model_ref: sldb.models.relation_type_doc:RelationTypeDoc
 - name: RelationDoc
   model_ref: sldb.models.relation_doc:RelationDoc
 - name: RunDoc
-  model_ref: deskops.core.models:RunDoc
+  model_ref: deskops.models:RunDoc
   origin: deskops
 - name: RuntimeProfileDoc
-  model_ref: deskops.core.models:RuntimeProfileDoc
+  model_ref: deskops.models:RuntimeProfileDoc
   origin: deskops
 - name: DeskFAQDoc
-  model_ref: deskops.core.models:DeskFAQDoc
+  model_ref: deskops.models:DeskFAQDoc
   origin: deskops
 - name: ReviewDoc
-  model_ref: deskops.core.models:ReviewDoc
+  model_ref: deskops.models:ReviewDoc
   origin: deskops
 - name: TaskAggregateDoc
-  model_ref: deskops.core.models:TaskAggregateDoc
+  model_ref: deskops.models:TaskAggregateDoc
   origin: deskops
 - name: TaskCodeDoc
-  model_ref: deskops.core.models:TaskCodeDoc
+  model_ref: deskops.models:TaskCodeDoc
   origin: deskops
 - name: TaskDebugDoc
-  model_ref: deskops.core.models:TaskDebugDoc
+  model_ref: deskops.models:TaskDebugDoc
   origin: deskops
 - name: TaskDecisionDoc
-  model_ref: deskops.core.models:TaskDecisionDoc
+  model_ref: deskops.models:TaskDecisionDoc
   origin: deskops
 - name: TaskDocsDoc
-  model_ref: deskops.core.models:TaskDocsDoc
+  model_ref: deskops.models:TaskDocsDoc
   origin: deskops
 - name: TaskExternalDoc
-  model_ref: deskops.core.models:TaskExternalDoc
+  model_ref: deskops.models:TaskExternalDoc
   origin: deskops
 - name: TaskRefactorDoc
-  model_ref: deskops.core.models:TaskRefactorDoc
+  model_ref: deskops.models:TaskRefactorDoc
   origin: deskops
 - name: RuleDoc
   model_ref: sldb.models.rule_doc:RuleDoc
 - name: AtomAdrDoc
-  model_ref: deskops.core.models:AtomAdrDoc
+  model_ref: deskops.models:AtomAdrDoc
 - name: ViewDoc
   model_ref: sldb.models.notation_models:ViewDoc
+- name: CommentDoc
+  model_ref: deskops.models:CommentDoc
+- name: LightDecisionDoc
+  model_ref: deskops.models:LightDecisionDoc
+- name: QuestionDoc
+  model_ref: deskops.models:QuestionDoc
 predicates:
   applies_to_source:
     axis: WHAT
@@ -308,10 +314,11 @@ include:
   name_prefix: drawer-
 - model: ViewDoc
   paths:
-  - views/board.md
   - views/drawer.md
+  - views/board.md
   - views/inbox.md
   - views/task.md
+  - views/agents.md
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
@@ -338,18 +345,31 @@ seeds:
         select:
           path_glob: desk/tasks/Board.md
         fields:
-        - tasks
+        - phases
         - pills
         edges:
-        - relation: tasks
-          direction: out
-          as: tasks
         - relation: pills
           direction: out
           as: pills
         group_by: ''
         group_order: []
         rules: []
+        joins:
+        - over: self
+          from_field: pills
+          section: pills
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          source: board
+          as: pill_docs
+        - over: phases
+          from_field: tasks
+          section: tasks
+          back_by: phase
+          unresolved: error
+          error: 'phase task does not resolve: {ref} is not a task of the desk'
+          complete: complete
+          as: tasks
         transitions: null
       - key: tasks
         select:
@@ -361,11 +381,18 @@ seeds:
         - status
         - current_node
         - task_type
+        - why
+        - goal
         - phase
         - closeout_evidence
+        - files
+        - validation
+        - atoms
+        - references
         - pills__effective
         - atoms__effective
         - references__effective
+        - tags__effective
         edges:
         - relation: pills
           direction: out
@@ -382,6 +409,34 @@ seeds:
         - ritual-testing
         - ritual-closeout
         rules: []
+        computed:
+        - name: owner
+          tag_prefix: 'owner:'
+          expr: ''
+        - name: host
+          tag_prefix: 'host:'
+          expr: ''
+        - name: complete
+          tag_prefix: ''
+          expr: status = "closed" or current_node = "complete"
+        joins:
+        - over: self
+          from_field: pills__effective
+          section: pills
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          source: task
+          also:
+            section: board
+            from_field: pills
+            source: board
+          as: pill_docs
+        - over: self
+          from_field: atoms__effective
+          section: atoms
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          as: atom_docs
         transitions:
           from_field: current_node
           relation:
@@ -390,6 +445,21 @@ seeds:
           - task_returns_to_execution
           - task_completes
           from_model: RitualDoc
+          gates: gates
+      - key: rituals
+        select:
+          model: RitualDoc
+        fields:
+        - purpose
+        - trigger
+        - next_actions
+        - steps
+        - advance_when
+        edges: []
+        group_by: ''
+        group_order: []
+        rules: []
+        transitions: null
       - key: pills
         select:
           model: PillDoc
@@ -436,8 +506,10 @@ seeds:
         board). deskops view board la proyecta al contrato. La evidencia de cierre de cada tarjeta son
         sus recibos `evidence` (los que lee la regla de cierre); la vista previa de `closeout verify`
         queda en la vista de tarea. Los gates de cada tarjeta son las transiciones que sldb evalúa en
-        la sección (`holding`, `blocked`, `waiting`) y las pills y átomos heredados salen de `__effective`
-        (`__inherits__` de TaskDoc): el board no lee ninguna tarea en Python.'
+        la sección (`holding`, `blocked`, `waiting`) y las pills, átomos, referencias y tags heredados
+        salen de `__effective` (`__inherits__` de TaskDoc): el board no lee ninguna tarea en Python. `why`,
+        `goal` y el siguiente paso (acciones del ritual del nodo) viajan en la tarjeta; `owner` y `host`
+        son campos computados (`tag_prefix`) de los tags propios.'
   track: true
 - path: views/drawer.md
   mode: managed
@@ -505,6 +577,10 @@ seeds:
         group_by: ''
         group_order: []
         rules: []
+        computed:
+        - name: acknowledged
+          tag_prefix: ''
+          expr: status = "closed"
         transitions: null
       description: Las notas del inbox (`desk/inbox/`), trackeadas como InboxNoteDoc al escribirse. deskops
         view inbox la proyecta al contrato de docs/deskops-ui.md; la revisión de cada nota (sha256 de
@@ -528,6 +604,9 @@ seeds:
       - name: id
         required: true
         default: null
+      - name: needle
+        required: true
+        default: null
       sections:
       - key: board
         select:
@@ -545,6 +624,14 @@ seeds:
         group_by: ''
         group_order: []
         rules: []
+        joins:
+        - over: self
+          from_field: pills
+          section: pills
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          source: board
+          as: pill_docs
         transitions: null
       - key: task
         select:
@@ -563,6 +650,73 @@ seeds:
         - relation: tasks
           direction: in
           as: boards
+        group_by: ''
+        group_order: []
+        rules: []
+        computed:
+        - name: owner
+          tag_prefix: 'owner:'
+          expr: ''
+        - name: host
+          tag_prefix: 'host:'
+          expr: ''
+        joins:
+        - over: self
+          from_field: pills__effective
+          section: pills
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          source: task
+          also:
+            section: board
+            from_field: pills
+            source: board
+          as: pill_docs
+        - over: self
+          from_field: atoms__effective
+          section: atoms
+          unresolved: skip
+          error: '{as} reference does not resolve: {ref}'
+          as: atom_docs
+        transitions:
+          from_field: current_node
+          relation:
+          - task_hands_to_testing
+          - task_hands_to_closeout
+          - task_returns_to_execution
+          - task_completes
+          from_model: RitualDoc
+          gates: gates
+      - key: receipts
+        select:
+          model: ReviewDoc
+          where: '{needle} in subject'
+        fields:
+        - id
+        - kind
+        - verdict
+        - subject
+        - subject__anchor_state
+        - created_at
+        - engine
+        - actor
+        - reason
+        - summary
+        - disposed_at
+        - disposed_by
+        edges: []
+        group_by: ''
+        group_order: []
+        rules: []
+        transitions: null
+      - key: rituals
+        select:
+          model: RitualDoc
+        fields:
+        - next_actions
+        - steps
+        - advance_when
+        edges: []
         group_by: ''
         group_order: []
         rules: []
@@ -595,6 +749,38 @@ seeds:
         rules: []
         transitions: null
       description: Una tarea por id con sus campos (contrato de docs/deskops-ui.md, vista task).
+  track: true
+- path: views/agents.md
+  mode: managed
+  document:
+    model: ViewDoc
+    name: agents
+    payload:
+      id: agents
+      name: agents
+      title: Agents del desk
+      nodes: []
+      relations: []
+      direction: both
+      notation: ''
+      layout: {}
+      params: []
+      sections:
+      - key: tasks
+        select:
+          model: TaskDoc
+          path_glob: desk/tasks/**/*.md
+        fields:
+        - id
+        edges: []
+        group_by: ''
+        group_order: []
+        rules: []
+        transitions: null
+      description: Las tareas del tablero (`desk/tasks/`), para decir si la tarea de cada corrida sigue
+        en el board (`on_board`). Los agentes vivos (Herdr) y las corridas (`runs/subagents/index.jsonl`)
+        no son documentos y los lee `deskops view agents` fuera de la vista (contrato de docs/deskops-ui.md,
+        vista agents).
   track: true
 project_graph:
   document_extractor: desk_doc_nodes_v1

@@ -25,6 +25,10 @@ sections:
   group_by: ''
   group_order: []
   rules: []
+  computed:
+  - name: acknowledged
+    tag_prefix: ''
+    expr: status = "closed"
   transitions: null
 ---
 
