@@ -246,15 +246,56 @@ function edgesOf(edges, selected, hovered, setHovered, skin = 'light', anchors) 
   });
 }
 
-// Panel del nodo seleccionado (solo navegación): lista los documentos que la
-// vista resuelta trae en sus refs/atoms y cada uno abre su documento en el
-// workspace; sin enlazados lo dice, no inventa ninguno.
-function NodeLinksPanel({node, resolveUrl}) {
+// Panel del nodo seleccionado: lista los documentos que la vista resuelta trae en sus
+// refs/atoms (cada uno abre su documento en el workspace; sin enlazados lo dice, no
+// inventa ninguno) y, si la anfitriona pasa `editor`, deja editar ahí mismo el título y la
+// descripción del documento del nodo. `editor.revision(doc)` da la revisión con que se
+// abrió el documento y `editor.save(doc, campo, valor, revisión)` lo guarda en el store;
+// un conflicto (409) o un rechazo se muestran en el panel y no se pierde lo escrito.
+const EDITABLE_FIELDS = [['title', 'Título', 'notation-edit-title'], ['description', 'Descripción', 'notation-edit-description']];
+function useNodeEditor(node, editor, onSaved) {
+  const doc = node?.doc || '';
+  const stored = {title: node?.title ?? node?.label ?? '', description: node?.description ?? node?.data?.description ?? ''};
+  const [draft, setDraft] = useState(stored);
+  const [revision, setRevision] = useState('');
+  const [status, setStatus] = useState({kind: 'idle', message: ''});
+  useEffect(() => {
+    setDraft({title: node?.title ?? node?.label ?? '', description: node?.description ?? node?.data?.description ?? ''});
+    setStatus({kind: 'idle', message: ''}); setRevision('');
+    if (!editor || !doc) return undefined;
+    let cancelled = false;
+    editor.revision(doc).then(r => { if (!cancelled) setRevision(r); })
+      .catch(e => { if (!cancelled) setStatus({kind: 'error', message: errorMessageOf(e, 'No se pudo abrir el documento para editar')}); });
+    return () => { cancelled = true; };
+  }, [doc, editor]);
+  const save = async (field, value) => {
+    setStatus({kind: 'saving', message: ''});
+    try {
+      const result = await editor.save(doc, field, value, revision);
+      setRevision(result.revision || revision);
+      setStatus({kind: 'saved', message: 'Guardado'});
+      onSaved && onSaved(doc);
+    } catch (e) {
+      setStatus({kind: e.body?.estado === 'revision_obsoleta' ? 'conflict' : 'error', message: errorMessageOf(e, 'No se pudo guardar')});
+    }
+  };
+  return {draft, setDraft, stored, revision, status, save};
+}
+function NodeLinksPanel({node, resolveUrl, editor, onSaved}) {
+  const state = useNodeEditor(node, editor, onSaved);
   if (!node) return '';
   const links = nodeDocumentLinks(node);
   const href = ref => resolveUrl ? resolveUrl(documentHref(ref)) : documentHref(ref);
+  const {draft, setDraft, stored, revision, status, save} = state;
+  const field = ([key, label, testid]) => html`<form key=${key} className="notation-edit-field" onSubmit=${e => { e.preventDefault(); save(key, draft[key]); }}>
+      <label>${label} <input data-testid=${testid} data-field=${key} value=${draft[key]} disabled=${!revision}
+        onInput=${e => setDraft({...draft, [key]: e.target.value})}/></label>
+      <button type="submit" data-testid=${testid + '-save'} disabled=${!revision || status.kind === 'saving' || draft[key] === stored[key]}>Guardar</button>
+    </form>`;
   return html`<aside className="notation-node-panel" aria-label="Documentos del nodo seleccionado" data-node=${node.doc || ''}>
     <strong>${node.label || node.title || node.doc}</strong>
+    ${editor ? html`<div className="notation-edit" data-testid="notation-edit">${EDITABLE_FIELDS.map(field)}
+      <span className="notation-edit-status" role="status" data-testid="notation-edit-status" data-status=${status.kind}>${status.message}</span></div>` : ''}
     ${links.length ? html`<ul>${links.map(l => html`<li key=${l.ref}><a href=${href(l.ref)} data-testid=${'notation-node-link-' + l.ref.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()} data-ref=${l.ref} data-kind=${l.kind}>${l.label}</a> <small>${l.kind === 'atom' ? 'atom' : 'ref'}</small></li>`)}</ul>`
       : html`<p>Sin refs ni atoms.</p>`}
   </aside>`;
@@ -384,7 +425,7 @@ function notationMainView(props) {
       ${notationBarView(props)}
       ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
       ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
-      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl}/>` : ''}
+      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl} editor=${props.editor} onSaved=${props.onSaved}/>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
         ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent: extent, anchors})}
@@ -461,18 +502,21 @@ function viewPromiseFor({client, request, current}) {
   if (request) return requestViewPromise(request, current);
   return Promise.reject(new Error('El lienzo necesita un `client` o un `request` de la anfitriona'));
 }
-function useLoadedViewState(current, client, request, controlledView) {
+function useLoadedViewState(current, client, request, controlledView, reloadKey = 0) {
   const [state, setState] = useState({phase: 'idle', view: null, error: null});
+  const loadedFor = useRef(null);
   useEffect(() => {
     if (!current) return undefined;
     if (controlledView) { setState({phase: 'ok', view: controlledView, error: null}); return undefined; }
     let cancelled = false;
-    setState({phase: 'loading', view: null, error: null});
+    // Una recarga tras guardar conserva la vista previa hasta que llega la nueva.
+    setState(s => (s.phase === 'ok' && loadedFor.current === current ? s : {phase: 'loading', view: null, error: null}));
+    loadedFor.current = current;
     viewPromiseFor({client, request, current})
       .then(view => { if (!cancelled) setState({phase: 'ok', view, error: null}); })
       .catch(error => { if (!cancelled) setState({phase: 'error', view: null, error: errorMessageOf(error, 'No se pudo resolver el spec')}); });
     return () => { cancelled = true; };
-  }, [current, client, controlledView]);
+  }, [current, client, controlledView, reloadKey]);
   return state;
 }
 function useSelectionEmission(flowNodes, state, selected, onSelectionChange) {
@@ -508,7 +552,7 @@ function laneScaleFor(scene, laneFit, canvasSize) {
   return scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
 }
 
-export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors}) {
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors, editor}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
   const resolveUrl = resolveUrlProp;
@@ -524,7 +568,9 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   // embed/notation.js) y luego lo último elegido en este navegador.
   const [specId, setSpecId] = useState(() => specFromRoute(location.pathname, location.search) || initialSpec || specProp || storedItem(STORAGE_KEY));
   const current = currentSpecFor(specIds, specId, controlledView);
-  const state = useLoadedViewState(current, client, request, controlledView);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reselect = useRef(null);
+  const state = useLoadedViewState(current, client, request, controlledView, reloadKey);
   const {fitView, setViewport, getNodes, getNodesBounds, setCenter} = useReactFlow();
   const nodesMeasured = useNodesInitialized();
   const [extent, setExtent] = useState(null);
@@ -563,7 +609,7 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
     setFlowNodes([]); setFlowEdges([]); setExtent(null);
     if (!scene || scene.kind !== 'graph' || !canvasRef.current) return;
     layoutGraph(scene, canvasRef.current).then(result => {
-      if (!cancelled) { setFlowNodes(result.nodes); setFlowEdges(result.edges); setExtent({width: result.width, height: result.height, rings: result.rings, engine: result.engine}); }
+      if (!cancelled) { setFlowNodes(result.nodes.map(n => n.id === reselect.current ? {...n, selected: true} : n)); setFlowEdges(result.edges); setExtent({width: result.width, height: result.height, rings: result.rings, engine: result.engine}); }
     });
     return () => { cancelled = true; };
   }, [scene]);
@@ -628,7 +674,8 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   return html`<div className="notation" aria-label="Vista de notación">
     ${notationCatalogView({catalog, current, view: state.view, skin, ink, choose})}
     ${notationMainView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, exportError, selected, resolveUrl,
-      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin, anchors,
+      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin, anchors, editor,
+      onSaved: doc => { reselect.current = doc; setReloadKey(k => k + 1); },
       onNodesChange: changes => setFlowNodes(ns => applyNodeChanges(changes, ns))})}
   </div>`;
 }
