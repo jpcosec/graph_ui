@@ -2,6 +2,7 @@
 import {describe, expect, it, vi} from 'vitest';
 declare const process: {env: Record<string, string | undefined>};
 import {createSldbGraphClient} from '../lib/sldb-client';
+import {withApiDoc} from './api-doc';
 import type {EvaluatedView, GraphEditorClient} from '../lib/client';
 
 const documents = [{id: 'spec1', model_name: 'SpecDoc', path: 'docs/spec1.md', payload: {title: 'Spec 1'}}];
@@ -28,7 +29,7 @@ describe('createSldbGraphClient (@sldb/surface-core)', () => {
           : evaluated;
       return new Response(JSON.stringify(body), {status: 200, headers: {'Content-Type': 'application/json'}});
     });
-    const client: GraphEditorClient = createSldbGraphClient('http://sldb', fetchImpl as typeof fetch);
+    const client: GraphEditorClient = createSldbGraphClient('http://sldb', withApiDoc(fetchImpl) as typeof fetch);
 
     await expect(client.documents()).resolves.toEqual(documents);
     await expect(client.notationView('SpecDoc:spec1')).resolves.toMatchObject({spec: 'SpecDoc:spec1'});

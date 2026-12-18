@@ -5,6 +5,7 @@ declare const process: {env: Record<string, string | undefined>};
 import {createHttpClient, createSldbChangesPort} from '../lib/sldb-client';
 import {saveFlow} from '../lib/saveFlow';
 import type {ChangesPort} from '../lib/saveFlow';
+import {withApiDoc} from './api-doc';
 
 type Body = Record<string, unknown>;
 
@@ -49,7 +50,7 @@ function fakeServe() {
     }
     throw new Error(`ruta inesperada: ${url}`);
   });
-  return {fetchImpl: fetchImpl as typeof fetch, seen, store};
+  return {fetchImpl: withApiDoc(fetchImpl) as typeof fetch, seen, store};
 }
 
 const start = (port: ChangesPort) => {
