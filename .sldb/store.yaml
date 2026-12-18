@@ -55,27 +55,6 @@ models:
 - name: ReviewDoc
   model_ref: deskops.models:ReviewDoc
   origin: deskops
-- name: TaskAggregateDoc
-  model_ref: deskops.models:TaskAggregateDoc
-  origin: deskops
-- name: TaskCodeDoc
-  model_ref: deskops.models:TaskCodeDoc
-  origin: deskops
-- name: TaskDebugDoc
-  model_ref: deskops.models:TaskDebugDoc
-  origin: deskops
-- name: TaskDecisionDoc
-  model_ref: deskops.models:TaskDecisionDoc
-  origin: deskops
-- name: TaskDocsDoc
-  model_ref: deskops.models:TaskDocsDoc
-  origin: deskops
-- name: TaskExternalDoc
-  model_ref: deskops.models:TaskExternalDoc
-  origin: deskops
-- name: TaskRefactorDoc
-  model_ref: deskops.models:TaskRefactorDoc
-  origin: deskops
 - name: RuleDoc
   model_ref: sldb.models.rule_doc:RuleDoc
 - name: AtomAdrDoc
@@ -88,6 +67,20 @@ models:
   model_ref: deskops.models:LightDecisionDoc
 - name: QuestionDoc
   model_ref: deskops.models:QuestionDoc
+- name: TaskCodeDoc
+  model_ref: sldb_generated.task_code_doc:TaskCodeDoc
+- name: TaskDocsDoc
+  model_ref: sldb_generated.task_docs_doc:TaskDocsDoc
+- name: TaskDebugDoc
+  model_ref: sldb_generated.task_debug_doc:TaskDebugDoc
+- name: TaskDecisionDoc
+  model_ref: sldb_generated.task_decision_doc:TaskDecisionDoc
+- name: TaskAggregateDoc
+  model_ref: sldb_generated.task_aggregate_doc:TaskAggregateDoc
+- name: TaskExternalDoc
+  model_ref: sldb_generated.task_external_doc:TaskExternalDoc
+- name: TaskRefactorDoc
+  model_ref: sldb_generated.task_refactor_doc:TaskRefactorDoc
 predicates:
   applies_to_source:
     axis: WHAT
@@ -325,6 +318,52 @@ include:
   - desk/tasks/task-migrar-el-codigo-y-los-tests-de-graph-ui-al-paquete-nuevo-de-deskops.md
   - desk/tasks/task-pruebas-de-aceptacion-e2e-para-las-capacidades-1-a-6-que-specir-acredita-en-graph-ui.md
   - desk/tasks/task-graph-ui-descubre-las-operaciones-de-sldb-serve-desde-su-hydra-apidocumentation.md
+- model: RelationTypeDoc
+  glob: desk/lifecycle/type-*.md
+- model: RelationDoc
+  paths:
+  - desk/lifecycle/execution-task_hands_to_testing.md
+  - desk/lifecycle/testing-task_hands_to_closeout.md
+  - desk/lifecycle/testing-task_returns_to_execution.md
+  - desk/lifecycle/closeout-task_completes.md
+  - desk/lifecycle/execution-superseded.md
+  - desk/lifecycle/execution-resolved-by.md
+  - desk/lifecycle/testing-superseded.md
+  - desk/lifecycle/testing-resolved-by.md
+  - desk/lifecycle/closeout-superseded.md
+  - desk/lifecycle/closeout-resolved-by.md
+- model: RuleDoc
+  glob: desk/lifecycle/rule-activation-*.md
+- model: RuleDoc
+  glob: desk/lifecycle/rule-closeout-*.md
+- model: RuleDoc
+  glob: desk/lifecycle/rule-adr-*.md
+- model: RitualDoc
+  paths:
+  - path: desk/rituals/phase.md
+    name: ritual-phase
+  - path: desk/rituals/execution.md
+    name: ritual-execution
+  - path: desk/rituals/testing.md
+    name: ritual-testing
+  - path: desk/rituals/closeout.md
+    name: ritual-closeout
+- model: BoardDoc
+  glob: desk/tasks/board-*.md
+- model: PillDoc
+  glob: desk/contexts/pill-*.md
+- model: RitualDoc
+  glob: desk/rituals/ritual-*.md
+- model: AtomDoc
+  glob: desk/atoms/atom-*.md
+- model: ProtoAtomDoc
+  glob: desk/atoms/proto-*.md
+- model: RoleDoc
+  glob: desk/roles/*.md
+- model: StepDoc
+  glob: desk/steps/*.md
+- model: DeskFAQDoc
+  glob: desk/faq/*.md
 graph_backend: networkx
 policy: {}
 seeds:
@@ -1277,3 +1316,10 @@ tag_namespaces:
 - name: workspace
   hierarchical: false
   folder_axis: false
+- name: owner
+  hierarchical: false
+  folder_axis: false
+  definition: persona responsable de la tarea
+  scope_note: 'Use when: una tarea tiene responsable humano o agente. Not when: atoms y pills'
+  examples:
+  - owner:jp
