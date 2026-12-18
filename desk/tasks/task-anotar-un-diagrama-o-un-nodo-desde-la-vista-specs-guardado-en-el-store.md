@@ -1,16 +1,17 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-18T06:38:17Z'
+  at: '2026-12-18T06:41:04Z'
   authority: generated
-  via: create_document
+  via: save_document_payload
 id: task-anotar-un-diagrama-o-un-nodo-desde-la-vista-specs-guardado-en-el-store
 status: draft
 summary: ''
 tags: []
 current_node: ritual-execution
 history: []
-references: []
+references:
+- sldb:task-annotationdoc-anotar-cualquier-documento-del-store-segun-w3c-web-annotation
 depends_on: []
 pills: []
 files: []
