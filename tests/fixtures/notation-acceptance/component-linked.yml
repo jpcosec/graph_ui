@@ -1,0 +1,25 @@
+# Spec sintética para las pruebas de aceptación: un nodo con una referencia a otro nodo del
+# mismo store y con dos atoms.
+id: component.acceptance-linked
+title: "Componentes enlazados (aceptación)"
+type: component
+version: "0.1"
+metadata:
+  description: "Dos componentes; Writer referencia a Reader y declara dos atoms."
+data:
+  nodes:
+    reader:
+      label: Reader
+      kind: core
+    writer:
+      label: Writer
+      kind: core
+      refs:
+        - SpecNodeDoc:component.acceptance-linked.reader
+      atoms:
+        - atom-acceptance-writes
+        - atom-acceptance-flushes
+  edges:
+    - from: writer
+      to: reader
+      relation: uses
