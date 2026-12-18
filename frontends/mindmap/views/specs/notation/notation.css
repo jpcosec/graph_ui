@@ -21,7 +21,7 @@
 /* Anillos concéntricos (`style: rings`): círculos detrás de los nodos, en coordenadas del lienzo. */
 .notation-rings{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .notation-rings circle{stroke:var(--text-muted);stroke-width:1}
-.notation-rings text{font-size:12px;font-weight:600;fill:var(--text-muted)
+.notation-rings text{font-size:12px;font-weight:600;fill:var(--text-muted)}
 /* Panel del nodo seleccionado: sus refs/atoms resueltos, cada uno abre su documento (solo navegación). */
 .notation-node-panel{flex:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:8px 18px;background:var(--surface-panel);border-bottom:1px solid var(--border);font-size:12px}
 .notation-node-panel ul{display:flex;gap:12px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
