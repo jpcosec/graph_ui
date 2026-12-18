@@ -1,16 +1,17 @@
 ---
 sldb:
   by: agent
-  at: '2026-12-18T04:56:05Z'
+  at: '2026-12-18T06:32:58Z'
   authority: generated
-  via: create_document
+  via: save_document_payload
 id: task-graph-ui-descubre-las-operaciones-de-sldb-serve-desde-su-hydra-apidocumentation
 status: draft
 summary: ''
 tags: []
 current_node: ritual-execution
 history: []
-references: []
+references:
+- sldb:task-sldb-serve-documenta-todas-sus-rutas-en-api-doc-y-el-cliente-de-surface-core-las-descubre-ahi
 depends_on: []
 pills: []
 files: []
