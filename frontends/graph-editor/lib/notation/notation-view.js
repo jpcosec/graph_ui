@@ -281,7 +281,56 @@ function useNodeEditor(node, editor, onSaved) {
   };
   return {draft, setDraft, stored, revision, status, save};
 }
-function NodeLinksPanel({node, resolveUrl, editor, onSaved}) {
+// Anotaciones de un documento (el diagrama es su SpecDoc, un nodo su SpecNodeDoc): la lista que el
+// store ya tiene y un campo para añadir otra. `annotator.list(target)` y
+// `annotator.create(target, body)` los pone la anfitriona; sin `annotator` no se pinta nada.
+function AnnotationsSection({target, annotator, testid}) {
+  const [items, setItems] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [status, setStatus] = useState({kind: 'idle', message: ''});
+  useEffect(() => {
+    setItems(null); setDraft(''); setStatus({kind: 'idle', message: ''});
+    if (!annotator || !target) return undefined;
+    let cancelled = false;
+    annotator.list(target).then(list => { if (!cancelled) setItems(list); })
+      .catch(e => { if (!cancelled) { setItems([]); setStatus({kind: 'error', message: errorMessageOf(e, 'No se pudieron leer las anotaciones')}); } });
+    return () => { cancelled = true; };
+  }, [target, annotator]);
+  if (!annotator || !target) return '';
+  const add = async e => {
+    e.preventDefault();
+    setStatus({kind: 'saving', message: ''});
+    try {
+      await annotator.create(target, draft);
+      setItems(await annotator.list(target)); setDraft('');
+      setStatus({kind: 'saved', message: 'Anotación guardada'});
+    } catch (err) {
+      setStatus({kind: 'error', message: errorMessageOf(err, 'No se pudo guardar la anotación')});
+    }
+  };
+  return html`<section className="notation-annotations" data-testid=${testid} data-target=${target} data-count=${items ? items.length : ''}>
+    <h4>Anotaciones${items ? ` (${items.length})` : ''}</h4>
+    ${items && items.length ? html`<ul>${items.map(a => html`<li key=${a.id} data-testid="notation-annotation" data-annotation=${a.id}><span>${a.body}</span> <small>${a.creator}</small></li>`)}</ul>`
+      : html`<p className="notation-annotations-empty">${items ? 'Sin anotaciones.' : 'Cargando…'}</p>`}
+    <form className="notation-annotation-form" onSubmit=${add}>
+      <textarea data-testid=${testid + '-text'} rows="2" aria-label="Nueva anotación" value=${draft} onInput=${e => setDraft(e.target.value)}></textarea>
+      <button type="submit" data-testid=${testid + '-add'} disabled=${!draft.trim() || status.kind === 'saving'}>Anotar</button>
+    </form>
+    <span className="notation-annotation-status" role="status" data-testid=${testid + '-status'} data-status=${status.kind}>${status.message}</span>
+  </section>`;
+}
+
+// Anotaciones del diagrama entero (su SpecDoc), desde un botón de la barra.
+function DiagramAnnotations({current, annotator}) {
+  const [open, setOpen] = useState(false);
+  if (!annotator || !current) return '';
+  return html`<div className="notation-diagram-annotations">
+    <button type="button" data-testid="notation-diagram-annotations-toggle" aria-expanded=${open ? 'true' : 'false'} onClick=${() => setOpen(!open)}>Anotar el diagrama</button>
+    ${open ? html`<${AnnotationsSection} target=${'SpecDoc:' + current} annotator=${annotator} testid="notation-diagram-annotations"/>` : ''}
+  </div>`;
+}
+
+function NodeLinksPanel({node, resolveUrl, editor, onSaved, annotator}) {
   const state = useNodeEditor(node, editor, onSaved);
   if (!node) return '';
   const links = nodeDocumentLinks(node);
@@ -298,6 +347,7 @@ function NodeLinksPanel({node, resolveUrl, editor, onSaved}) {
       <span className="notation-edit-status" role="status" data-testid="notation-edit-status" data-status=${status.kind}>${status.message}</span></div>` : ''}
     ${links.length ? html`<ul>${links.map(l => html`<li key=${l.ref}><a href=${href(l.ref)} data-testid=${'notation-node-link-' + l.ref.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()} data-ref=${l.ref} data-kind=${l.kind}>${l.label}</a> <small>${l.kind === 'atom' ? 'atom' : 'ref'}</small></li>`)}</ul>`
       : html`<p>Sin refs ni atoms.</p>`}
+    <${AnnotationsSection} target=${node.doc} annotator=${annotator} testid="notation-node-annotations"/>
   </aside>`;
 }
 
@@ -361,7 +411,7 @@ function notationCatalogView({catalog, current, view, skin, ink, choose}) {
     </nav>`;
 }
 
-function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode}) {
+function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, annotator}) {
   return html`<div className="notation-bar" role="toolbar" aria-label="Herramientas de la vista">
         <strong>${view ? view.title : current || 'Specs'}</strong>
         ${view ? html`<span className="notation-meta">${String(view.notation).replace(/^NotationDoc:/, '')} · ${view.nodes.length} elementos · ${view.links.length} relaciones</span>` : ''}
@@ -371,6 +421,7 @@ function notationBarView({view, current, scene, laneFit, setLaneFit, minimap, to
           <button type="button" data-testid="notation-minimap-toggle" className="notation-minimap-toggle" aria-pressed=${minimap ? 'true' : 'false'} onClick=${toggleMinimap}>${minimap ? 'Ocultar minimapa' : 'Minimapa'}</button>` : ''}
         ${view ? html`<button type="button" data-testid="notation-export-html" data-export="html" disabled=${exporting} onClick=${() => exportMode('html')}>Exportar HTML</button>
           <button type="button" data-testid="notation-export-svg" data-export="svg" disabled=${exporting} onClick=${() => exportMode('svg')}>Exportar SVG</button>` : ''}
+        <${DiagramAnnotations} current=${current} annotator=${annotator}/>
       </div>`;
 }
 
@@ -425,7 +476,7 @@ function notationMainView(props) {
       ${notationBarView(props)}
       ${exportError ? html`<div className="notation-notices" role="alert"><p>${exportError}</p></div>` : ''}
       ${scene && scene.notices.length ? html`<div className="notation-notices" role="status">${scene.notices.map(n => html`<p key=${n}>${n}</p>`)}</div>` : ''}
-      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl} editor=${props.editor} onSaved=${props.onSaved}/>` : ''}
+      ${selected ? html`<${NodeLinksPanel} node=${(view?.nodes || []).find(n => n.doc === selected)} resolveUrl=${resolveUrl} editor=${props.editor} onSaved=${props.onSaved} annotator=${props.annotator}/>` : ''}
       <div className="notation-canvas" ref=${canvasRef} data-layout=${extent?.engine || ''}>
         <${TerminalDefs}/>
         ${notationCanvasContent({current, documents, state, scene, laneFit, laneScale, styledNodes, flowEdges, selected, hoveredEdge, setHoveredEdge, minimap, skin, onNodesChange, ringsExtent: extent, anchors})}
@@ -552,7 +603,7 @@ function laneScaleFor(scene, laneFit, canvasSize) {
   return scene?.kind === 'lanes' && laneFit && canvasSize ? laneFitScale(scene, canvasSize) : 1;
 }
 
-export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors, editor}) {
+export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 'kb', client, request, documents: documentsProp, view: controlledView, resolveUrl: resolveUrlProp, onSelectionChange, focusRequest, anchors, editor, annotator}) {
   const prefix = storageKey || 'kb';
   const STORAGE_KEY = specKeyFor(prefix), MINIMAP_KEY = minimapKeyFor(prefix);
   const resolveUrl = resolveUrlProp;
@@ -674,7 +725,7 @@ export function NotationCanvas({skin, initialSpec, spec: specProp, storageKey = 
   return html`<div className="notation" aria-label="Vista de notación">
     ${notationCatalogView({catalog, current, view: state.view, skin, ink, choose})}
     ${notationMainView({view, current, scene, laneFit, setLaneFit, minimap, toggleMinimap, fitAll, exporting, exportMode, exportError, selected, resolveUrl,
-      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin, anchors, editor,
+      canvasRef, extent, documents, state, laneScale, styledNodes, flowEdges, hoveredEdge, setHoveredEdge, skin, anchors, editor, annotator,
       onSaved: doc => { reselect.current = doc; setReloadKey(k => k + 1); },
       onNodesChange: changes => setFlowNodes(ns => applyNodeChanges(changes, ns))})}
   </div>`;

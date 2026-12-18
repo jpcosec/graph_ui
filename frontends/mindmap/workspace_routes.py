@@ -14,6 +14,7 @@ compone la clase publica y reexporta sus nombres.
 from pathlib import Path
 from typing import Any
 
+from mindmap.workspace_annotations import AnnotationsMixin
 from mindmap.workspace_changes_routes import ChangesMixin
 from mindmap.workspace_core import (
     ANCLA_INEXISTENTE,
@@ -73,6 +74,7 @@ class WorkspaceRoutes(
     EditMixin,
     RelationsMixin,
     MarksMixin,
+    AnnotationsMixin,
     ExplorerMixin,
     ResolveMixin,
     GraphMixin,

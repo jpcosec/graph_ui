@@ -480,7 +480,7 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             return self.json_response({'ok': False, 'error': 'La edición del workspace solo existe en modo local.'}, 501)
         if not self._origin_allowed():
             return self.json_response({'ok': False, 'error': 'Origen no permitido.'}, 403)
-        if route not in ('/api/workspace/field', '/api/workspace/relation', '/api/workspace/selection', '/api/workspace/mark'):
+        if route not in ('/api/workspace/field', '/api/workspace/relation', '/api/workspace/selection', '/api/workspace/mark', '/api/workspace/annotation'):
             return self.json_response({'ok': False, 'error': f'Método POST no permitido en {route}.'}, 405)
         request = self._read_remote_body()
         if request is not None:

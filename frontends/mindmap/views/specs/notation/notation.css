@@ -158,3 +158,13 @@
 .notation-edit-field input{font:inherit;padding:2px 6px;border:1px solid var(--border);background:var(--surface-panel);color:inherit}
 .notation-edit-status{color:var(--text-muted)}
 .notation-edit-status[data-status="conflict"],.notation-edit-status[data-status="error"]{color:var(--danger, var(--accent))}
+.notation-annotations{margin-top:8px;padding-top:6px;border-top:1px solid var(--border)}
+.notation-annotations h4{margin:0 0 4px}
+.notation-annotations ul{list-style:none;margin:0;padding:0}
+.notation-annotations li{padding:2px 0}
+.notation-annotations small,.notation-annotations-empty,.notation-annotation-status{color:var(--text-muted)}
+.notation-annotation-form{display:flex;gap:6px;align-items:flex-start}
+.notation-annotation-form textarea{flex:1;font:inherit;padding:2px 6px;border:1px solid var(--border);background:var(--surface-panel);color:inherit}
+.notation-annotation-status[data-status="error"]{color:var(--danger, var(--accent))}
+.notation-diagram-annotations{position:relative}
+.notation-diagram-annotations .notation-annotations{position:absolute;top:100%;right:0;z-index:10;min-width:320px;margin-top:4px;padding:8px;border:1px solid var(--border);background:var(--surface-panel)}

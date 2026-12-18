@@ -195,6 +195,7 @@ class CoreMixin:
             '/api/workspace/explorer': lambda q: self.workspace_explorer(),
             '/api/workspace/relation-options': self._get_relation_options,
             '/api/workspace/source': self._get_source,
+            '/api/workspace/annotations': self._get_annotations,
         }
         handler = routes.get(route)
         if handler is None:
@@ -234,6 +235,7 @@ class CoreMixin:
             '/api/workspace/relation': self.workspace_edit_relation,
             '/api/workspace/selection': self.workspace_resolve_selection,
             '/api/workspace/mark': self.workspace_mark_selection,
+            '/api/workspace/annotation': self.workspace_create_annotation,
         }
         handler = routes.get(route)
         if handler is None:

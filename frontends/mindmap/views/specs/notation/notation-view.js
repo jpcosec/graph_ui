@@ -22,11 +22,18 @@ const documentEditor = request => ({
   },
 });
 
+// Anotaciones: las rutas del workspace que llaman a sldb.api.create_annotation / list_annotations.
+const annotationsOf = request => ({
+  list: async target => (await request(`/api/workspace/annotations?target=${encodeURIComponent(target)}`)).annotations,
+  create: (target, body) => request('/api/workspace/annotation', {...JSON_POST, body: JSON.stringify({target, body})}),
+});
+
 function NotationView(props) {
   const {request, resolveUrl} = useViewContext();
   const kb = useSource();
   const editor = useMemo(() => documentEditor(request), [request]);
-  return html`<${ReactFlowProvider}><${NotationCanvas} request=${request} resolveUrl=${resolveUrl} documents=${kb?.documents} editor=${editor} ...${props}/></${ReactFlowProvider}>`;
+  const annotator = useMemo(() => annotationsOf(request), [request]);
+  return html`<${ReactFlowProvider}><${NotationCanvas} request=${request} resolveUrl=${resolveUrl} documents=${kb?.documents} editor=${editor} annotator=${annotator} ...${props}/></${ReactFlowProvider}>`;
 }
 
 export const notationView = {id: 'notation', facet: 'specs', label: '🧩 Specs', component: NotationView, shell: {primary: false, workers: 'collapsed'}, styles: ['/views/specs/notation/notation.css']};
