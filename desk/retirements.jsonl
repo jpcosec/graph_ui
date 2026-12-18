@@ -58,3 +58,5 @@
 {"path": "desk/inbox/20261217-230131-alert-migrar-recibos-de-review-a-sujeto-can-nico-antes-de-ad09.md", "reason": "Sin recibos con sujeto doc:Modelo:nombre en desk/ (0); desk update solo reporta testing-task_hands_to_closeout.md distinto del paquete. AD09 dejó doc:Modelo:nombre válido igual.", "refs": []}
 {"path": "desk/inbox/20261217-224234-suggestion-specir-pide-pruebas-de-aceptaci-n-para-5-capacidades-y-e2e-notation-export-est-rojo.md", "reason": "Pasada a tarea: pruebas e2e de aceptación de las capacidades 1-6 (UI: va al final, por decisión de JP).", "refs": []}
 {"path": "desk/inbox/20261217-111329-suggestion-hydra-como-est-ndar-para-describir-apis-en-todos-nuestros-sistemas.md", "reason": "sldb serve ya publica su hydra:ApiDocumentation: pasada a tarea de graph_ui (UI, va al final).", "refs": []}
+{"path": "desk/contexts/pill-guardrail-no-mocks-no-stubs-no-fake-data-in-deliverables.md", "reason": "graduada a átomo", "refs": ["atom-ningun-entregable-lleva-mocks-stubs-ni-datos-inventados"]}
+{"path": "desk/contexts/pill-guardrail-the-model-descriptor-is-a-real-contract-mirror-not-a-mock.md", "reason": "su spike (review-workbench) se retiró", "refs": []}

@@ -141,10 +141,6 @@ include:
   glob: desk/atoms/*.md
 - model: InboxNoteDoc
   glob: desk/inbox/*.md
-- model: PillDoc
-  paths:
-  - desk/contexts/pill-guardrail-no-mocks-no-stubs-no-fake-data-in-deliverables.md
-  - desk/contexts/pill-guardrail-the-model-descriptor-is-a-real-contract-mirror-not-a-mock.md
 - model: RelationDoc
   paths:
   - desk/lifecycle/closeout-task_completes.md
