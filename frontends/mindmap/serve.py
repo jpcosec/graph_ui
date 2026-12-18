@@ -644,8 +644,9 @@ def make_server(port=8088, store=None):
         handler = _build_local_handler(
             store or os.environ.get('SLDB_STORE', str(MINDMAP_DIR.parent.parent / '.sldb')))
     handler.desk_routes = configured_routes(selected_store, BACKEND_MODE, os.environ.get('DESKOPS_ROOT'))
-    from mindmap.workspace_routes import configured_workspace_routes
-    handler.workspace_routes = configured_workspace_routes(selected_store, getattr(handler, 'editor_store', None))
+    if BACKEND_MODE != 'remote':  # remote answers /api/workspace/ with 501 and must start without sldb
+        from mindmap.workspace_routes import configured_workspace_routes
+        handler.workspace_routes = configured_workspace_routes(selected_store, getattr(handler, 'editor_store', None))
     return ThreadingHTTPServer(('127.0.0.1', port), handler)
 
 
