@@ -145,7 +145,7 @@ def test_html_opens_as_file_without_server_at_the_same_relative_positions(served
         page.wait_for_selector("#stage svg .nv-node", timeout=15000)
         assert page.locator("#stage svg .nv-node").count() == len(exported)
         assert all(url.startswith("file:") for url in requests), requests
-        assert page.locator("h1").inner_text()
+        assert page.locator("h1").text_content().strip()
         before = page.evaluate("() => document.getElementById('stage').style.transform")
         page.mouse.move(600, 500)
         page.mouse.wheel(0, -600)
