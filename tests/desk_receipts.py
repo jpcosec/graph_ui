@@ -17,29 +17,21 @@ from pathlib import Path
 KINDS_BY_TYPE = {
     'code': ('preflight', 'bundle'),
     'debug': ('preflight', 'reproduction'),
+    'docs': ('preflight',),
 }
 DEFAULT_KINDS = ('preflight',)
 
 
 def _tracked_task(root, task_id):
-    """``(model, task_type)`` of a tracked task: the store's model and the file's ``task_type``."""
-    from sldb.api import doc_status
-    from sldb.runtime.validation import extract_model_data
+    """``(model, task_type)`` of a tracked task, as deskops resolves and reads it."""
+    from deskops import read, resolve
 
-    from deskops.core.models import TaskDoc
-
-    path = root / "desk" / "tasks" / f"{task_id}.md"
-    status = doc_status(root / ".sldb", path.relative_to(root).as_posix())
-    assert status.model, f"{task_id} is not tracked in {root / '.sldb'}"
-    payload = extract_model_data(TaskDoc, path.read_text(encoding="utf-8"))
-    return status.model, str(payload.get("task_type") or "")
+    return resolve(root, task_id)['model'], str(read(root, task_id).get('task_type') or '')
 
 
 def accept_activation_receipts(root, task_id, task_type='code'):
     """Record and accept the receipts `task_type` needs to leave ritual-execution."""
     from sldb.api import transaction
-
-    from deskops.core.paths import package_pythonpath
 
     root = Path(root)
     evidence = f"desk/tasks/{task_id}.md"
@@ -51,7 +43,7 @@ def accept_activation_receipts(root, task_id, task_type='code'):
     now = datetime.now(UTC).isoformat()
     review_dir = root / "desk" / "reviews" / task_id
     written = []
-    with transaction(root / ".sldb", pythonpath=package_pythonpath()) as tx:
+    with transaction(root / ".sldb", pythonpath=str(root)) as tx:
         for kind in kinds:
             n = len(list(review_dir.glob(f"{kind}-*.md"))) + 1 if review_dir.exists() else 1
             review_id = f"review-{task_id}-{kind}-{n}"
@@ -59,7 +51,7 @@ def accept_activation_receipts(root, task_id, task_type='code'):
                 "id": review_id,
                 "title": f"{kind.capitalize()} review of {task_id}",
                 "kind": kind,
-                "subject": f"doc:{model}:{task_id}",
+                "subject": f"doc:st/{model}/{task_id}",
                 "subject_ref": "",
                 # A model-side receipt: the activation rules' preflight/bundle clauses
                 # require a non-human engine (N9); the helper simulates the engine.
