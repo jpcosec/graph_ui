@@ -315,8 +315,9 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
-  - desk/tasks/task-pruebas-de-aceptacion-e2e-para-las-capacidades-1-a-6-que-specir-acredita-en-graph-ui.md
   - desk/tasks/task-graph-ui-descubre-las-operaciones-de-sldb-serve-desde-su-hydra-apidocumentation.md
+  - desk/tasks/task-anotar-un-diagrama-o-un-nodo-desde-la-vista-specs-guardado-en-el-store.md
+  - desk/tasks/task-editar-un-documento-desde-el-diagrama-en-la-vista-specs-guardado-en-el-store.md
 - model: RelationTypeDoc
   glob: desk/lifecycle/type-*.md
 - model: RelationDoc
