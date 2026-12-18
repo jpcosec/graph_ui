@@ -318,6 +318,7 @@ include:
   - desk/tasks/task-migrar-el-codigo-y-los-tests-de-graph-ui-al-paquete-nuevo-de-deskops.md
   - desk/tasks/task-pruebas-de-aceptacion-e2e-para-las-capacidades-1-a-6-que-specir-acredita-en-graph-ui.md
   - desk/tasks/task-graph-ui-descubre-las-operaciones-de-sldb-serve-desde-su-hydra-apidocumentation.md
+  - desk/tasks/task-el-modo-remoto-de-mindmap-arranca-sin-sldb-instalado.md
 - model: RelationTypeDoc
   glob: desk/lifecycle/type-*.md
 - model: RelationDoc
