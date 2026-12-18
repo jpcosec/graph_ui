@@ -322,6 +322,7 @@ include:
 - model: TaskCodeDoc
   paths:
   - desk/tasks/task-el-inbox-del-desk-ui-asume-que-el-ack-borra-la-nota.md
+  - desk/tasks/task-migrar-el-codigo-y-los-tests-de-graph-ui-al-paquete-nuevo-de-deskops.md
 graph_backend: networkx
 policy: {}
 seeds:
