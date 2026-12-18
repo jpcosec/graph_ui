@@ -26,7 +26,7 @@ def store(tmp_path):
     ``seeds=[]`` como en ``e2e_mindmap_document_dialog._aislar_de_stores_reales``: las ViewDocs
     sembradas no hacen falta para comprobar la captura rápida.
     """
-    from deskops.core.models.registry import package_declaration
+    from deskops.models.registry import package_declaration
     from sldb.api import init_store, install_package
 
     root = tmp_path / "repo"

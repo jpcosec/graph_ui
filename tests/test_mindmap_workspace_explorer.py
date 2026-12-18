@@ -7,6 +7,7 @@ modulo vive en un directorio que el servidor no tiene en su ruta de importacion.
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -16,10 +17,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.operations import DeskopsOperations
-from deskops.ops.desk_seed import seed_desk
+from deskops import init_desk
+from desk_receipts import make_git_desk, new_task
 from mindmap import serve
 from sldb.api import extract_sections
 
@@ -64,19 +63,6 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def git_init(root: Path) -> None:
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
-
-
-def prepare_store(root: Path) -> DeskopsOperations:
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    return DeskopsOperations(root)
-
-
 def add_bad_model(root: Path, tmp_path: Path) -> None:
     models = tmp_path / 'modelos'
     models.mkdir()
@@ -86,6 +72,25 @@ def add_bad_model(root: Path, tmp_path: Path) -> None:
     # Comprobacion de que de verdad no es importable desde este proceso ni desde el servidor.
     probe = subprocess.run([sys.executable, '-c', 'import ws132_bitacora'], capture_output=True, text=True)
     assert probe.returncode != 0 and 'ws132_bitacora' in probe.stderr
+
+
+def git_init(root: Path) -> None:
+    subprocess.run(['git', 'init', '-q', str(root)], check=True, capture_output=True)
+
+
+def prepare_store(root: Path) -> None:
+    """The desk through deskops' ``init_desk``, which wants a git repo; the repo is dropped
+    again when the test asked for a desk without one."""
+    had_git = (root / '.git').exists()
+    git_init(root)
+    init_desk(root)
+    if not had_git:
+        shutil.rmtree(root / '.git')
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
 
 
 def write(root: Path, rel: str, text: str = '# t\n') -> None:
@@ -99,15 +104,12 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     monkeypatch.delenv('WORKSPACE_EXPLORER_ROOTS', raising=False)
     monkeypatch.delenv('SLDB_PYTHONPATH', raising=False)
-    root = tmp_path / 'repo'
-    root.mkdir()
-    git_init(root)
+    root = make_git_desk(tmp_path / 'repo', monkeypatch)
     (root / '.gitignore').write_text('desk/privado/\nignorado.md\n', encoding='utf-8')
-    ops = prepare_store(root)
-    task = ops.create_task_bundle({
+    task = new_task(root, {
         'title': 'Tarea sana', 'goal': 'Meta', 'scope': 'Desk temporal', 'implementation_path': 'P',
         'validation': ['pytest'], 'done_when': 'listo',
-    }).task_id
+    })
     add_bad_model(root, tmp_path)
 
     write(root, 'desk/notas/uno.md', '# Uno\n\nTexto uno.\n')
@@ -300,7 +302,6 @@ def test_allowlist_defaults_omit_absent_desk_and_docs(tmp_path, monkeypatch):
     root.mkdir()
     git_init(root)
     prepare_store(root)
-    import shutil
     shutil.rmtree(root / 'desk')
     write(root, 'otra/n.md')
     srv = Srv(root)
@@ -314,19 +315,17 @@ def test_allowlist_defaults_omit_absent_desk_and_docs(tmp_path, monkeypatch):
 def test_refresh_shows_new_modeled_and_unmodeled_without_restart(env, server, tmp_path):
     root, task = env
     _, before = get(server, '/api/workspace/explorer')
-    ops = DeskopsOperations(root)
-    new_task = ops.create_task_bundle({
-        'title': 'Tarea nueva', 'goal': 'Meta', 'scope': 'S', 'implementation_path': 'P', 'validation': ['pytest'], 'done_when': 'ok',
-    }).task_id
+    # El store tiene un modelo que este proceso no puede importar: la alta va por otro proceso.
+    fresh = other_process(root, 'create', 'Tarea nueva')
     write(root, 'docs/nuevo.md', '# Nuevo\n')
     _, after = get(server, '/api/workspace/explorer')
-    assert f'TaskCodeDoc:{new_task}' not in {m['id'] for m in before['modeled']}
-    assert f'TaskCodeDoc:{new_task}' in {m['id'] for m in after['modeled']}
+    assert f'TaskCodeDoc:{fresh}' not in {m['id'] for m in before['modeled']}
+    assert f'TaskCodeDoc:{fresh}' in {m['id'] for m in after['modeled']}
     assert 'docs/nuevo.md' not in paths(before) and 'docs/nuevo.md' in paths(after)
     assert f'desk/tasks/{new_task}.md' not in paths(after)
     # y el catalogo /nodes tambien
     _, nodes = get(server, '/api/workspace/nodes')
-    assert f'TaskCodeDoc:{new_task}' in {n['id'] for n in nodes['nodes']}
+    assert f'TaskCodeDoc:{fresh}' in {n['id'] for n in nodes['nodes']}
 
 
 def test_without_git_repo_reports_sin_git_and_lists(tmp_path, monkeypatch):
@@ -485,24 +484,30 @@ import sys, json
 from pathlib import Path
 root, action, arg = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 if action == 'create':
-    from deskops.operations import DeskopsOperations
-    r = DeskopsOperations(root).create_task_bundle(dict(
-        title=arg, goal='Meta', scope='S', implementation_path='P', validation=['pytest'], done_when='ok'))
-    print(r.task_id)
+    from deskops.operations import interface
+    print(interface.add_task(root=str(root), title=arg, goal='Meta', scope='S', implementation_path='P',
+                             validation=['pytest'], done_when='ok')['id'])
 elif action == 'untrack':
     from sldb.api import untrack_document
     untrack_document(root / '.sldb', arg)
 elif action == 'track':
     from sldb.api import track_document_file
-    track_document_file(root / '.sldb', 'TaskCodeDoc', arg)
+    track_document_file(root / '.sldb', 'TaskCodeDoc', arg, pythonpath=str(root))
 elif action == 'delete':
     from sldb.api import delete_document
     delete_document(root / '.sldb', arg)
 '''
 
 
+def _env_with_models(root):
+    """The other process imports the store's models, so it needs the broken one's directory too."""
+    models = str(Path(root).parent / 'modelos')
+    return {**os.environ, 'PYTHONPATH': os.pathsep.join(filter(None, [models, os.environ.get('PYTHONPATH', '')]))}
+
+
 def other_process(root: Path, action: str, arg: str) -> str:
-    res = subprocess.run([sys.executable, '-c', OTHER_PROCESS, str(root), action, arg], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, '-c', OTHER_PROCESS, str(root), action, arg], capture_output=True, text=True,
+                         env=_env_with_models(root))
     assert res.returncode == 0, res.stderr
     return res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ''
 

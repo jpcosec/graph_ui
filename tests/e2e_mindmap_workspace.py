@@ -10,10 +10,9 @@ import hashlib
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.operations import DeskopsOperations
-from deskops.ops.desk_seed import seed_desk
+from deskops import read, resolve
+from deskops.operations import interface
+from desk_receipts import make_git_desk, new_task
 from mindmap.serve import make_server
 
 
@@ -27,7 +26,7 @@ def _aislar_de_stores_reales(root):
     desechable (mismos modelos por `model_ref`, sin enlaces): los modelos se siguen
     importando igual y la prueba solo ve su propio desk."""
     from sldb.api import build_store, init_store, install_package, link_store, store_links
-    from deskops.core.models.registry import package_declaration
+    from deskops.models.registry import package_declaration
     store = root / '.sldb'
     if not any(link['name'] == 'deskops' for link in store_links(store)):
         return
@@ -42,21 +41,9 @@ def _aislar_de_stores_reales(root):
 
 @pytest.fixture
 def workspace_e2e_server(tmp_path, monkeypatch):
-    root = tmp_path / "workspace-e2e"
-    root.mkdir()
-
-    # Inicializar git real
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
-
+    root = make_git_desk(tmp_path / "workspace-e2e", monkeypatch)
     (root / '.gitignore').write_text('secrets.env\n', encoding='utf-8')
-
-    assert SLDBBootstrap().init_local_store(root) == 0
     _aislar_de_stores_reales(root)
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
 
     # Crear archivo de código real
     src_dir = root / 'src'
@@ -71,7 +58,7 @@ def workspace_e2e_server(tmp_path, monkeypatch):
     )
 
     # Crear tareas con relación e hipervínculo a código en 'files'
-    bundle_target = ops.create_task_bundle({
+    bundle_target = new_task(root, {
         'title': 'Tarea Destino',
         'goal': 'Objetivo del destino',
         'scope': 'Scope temporal',
@@ -80,12 +67,12 @@ def workspace_e2e_server(tmp_path, monkeypatch):
         'done_when': 'Completada',
     })
 
-    bundle_source = ops.create_task_bundle({
+    bundle_source = new_task(root, {
         'title': 'Tarea Origen',
         'goal': 'Objetivo del origen',
         'scope': 'Scope temporal',
         'files': ['src/app.py:2'],
-        'depends_on': [f'desk/tasks/{bundle_target.task_id}.md'],
+        'depends_on': [f'desk/tasks/{bundle_target}.md'],
         'validation': ['pytest'],
         'done_when': 'Completada',
     })
@@ -96,7 +83,7 @@ def workspace_e2e_server(tmp_path, monkeypatch):
     thread.start()
 
     try:
-        yield f"http://127.0.0.1:{server.server_port}", bundle_source.task_id, bundle_target.task_id
+        yield f"http://127.0.0.1:{server.server_port}", bundle_source, bundle_target
     finally:
         server.shutdown()
         server.server_close()
@@ -236,16 +223,7 @@ OTRO_MD = '# Otro documento\n\nCuerpo breve.\n\n## Segunda parte\n\nDestino del 
 
 @pytest.fixture
 def reader_e2e_server(tmp_path, monkeypatch):
-    root = tmp_path / "reader-e2e"
-    root.mkdir()
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
-
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
+    root = make_git_desk(tmp_path / "reader-e2e", monkeypatch)
 
     (root / 'src').mkdir()
     (root / 'src' / 'app.py').write_text(''.join(f'linea {n}\n' for n in range(1, 13)), encoding='utf-8')
@@ -253,14 +231,14 @@ def reader_e2e_server(tmp_path, monkeypatch):
     (root / 'docs' / 'guia.md').write_text(GUIA_MD, encoding='utf-8')
     (root / 'docs' / 'otro.md').write_text(OTRO_MD, encoding='utf-8')
 
-    target = ops.create_task_bundle({
+    target = new_task(root, {
         'title': 'Tarea Destino', 'goal': 'Objetivo del destino', 'scope': 'Scope temporal',
         'validation': ['pytest'], 'done_when': 'Completada',
     })
-    source = ops.create_task_bundle({
+    source = new_task(root, {
         'title': 'Tarea Origen', 'goal': 'Objetivo del origen', 'scope': 'Scope temporal',
         'files': ['src/app.py:6'], 'references': ['docs/guia.md'],
-        'depends_on': [target.task_id], 'inherits_from': [target.task_id],
+        'depends_on': [target], 'inherits_from': [target],
         'validation': ['pytest'], 'done_when': 'Completada',
     })
 
@@ -269,7 +247,7 @@ def reader_e2e_server(tmp_path, monkeypatch):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", source.task_id, target.task_id
+        yield f"http://127.0.0.1:{server.server_port}", source, target
     finally:
         server.shutdown()
         server.server_close()
@@ -883,24 +861,16 @@ create_document(root / '.sldb', 'Bitacora', 'bitacoras/b1.md',
 '''
 
 
-def _explorer_repo(tmp_path, name):
-    root = tmp_path / name
-    root.mkdir()
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+def _explorer_repo(tmp_path, name, monkeypatch):
+    root = make_git_desk(tmp_path / name, monkeypatch)
     (root / '.gitignore').write_text('desk/privado/\n', encoding='utf-8')
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     return root
 
 
 @pytest.fixture
 def explorer_e2e_server(tmp_path, monkeypatch):
-    root = _explorer_repo(tmp_path, 'explorer-e2e')
-    ops = DeskopsOperations(root)
-    task = ops.create_task_bundle({
+    root = _explorer_repo(tmp_path, 'explorer-e2e', monkeypatch)
+    task = new_task(root, {
         'title': 'Tarea sana', 'goal': 'Objetivo sano', 'scope': 'Scope temporal',
         'validation': ['pytest'], 'done_when': 'Completada',
     })
@@ -923,7 +893,7 @@ def explorer_e2e_server(tmp_path, monkeypatch):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", root, task.task_id
+        yield f"http://127.0.0.1:{server.server_port}", root, task
     finally:
         server.shutdown()
         server.server_close()
@@ -991,16 +961,14 @@ def test_explorer_opens_modeled_and_unmodeled_without_ids_and_refreshes(explorer
         page.locator('[data-testid="explorer-filter"]').fill('')
 
         # alta de un modelado y de un .md fuera del request, sin reiniciar: aparecen tras refrescar
-        new_task = DeskopsOperations(root).create_task_bundle({
-            'title': 'Tarea nueva', 'goal': 'Objetivo nuevo', 'scope': 'Scope temporal',
-            'validation': ['pytest'], 'done_when': 'Completada',
-        })
+        # El store tiene un modelo que este proceso no puede importar: la alta va por otro proceso.
+        fresh = _other_process(root, 'create', 'Tarea nueva')
         (root / 'docs' / 'nuevo.md').write_text('# Nuevo\n\nContenido nuevo.\n', encoding='utf-8')
-        assert page.locator(f'[data-id="TaskCodeDoc:{new_task.task_id}"]').count() == 0
+        assert page.locator(f'[data-id="TaskCodeDoc:{fresh}"]').count() == 0
         assert page.locator('[data-path="docs/nuevo.md"]').count() == 0
         before = len(requests)
         refresh.click()
-        expect(page.locator(f'[data-id="TaskCodeDoc:{new_task.task_id}"]')).to_be_visible()
+        expect(page.locator(f'[data-id="TaskCodeDoc:{fresh}"]')).to_be_visible()
         expect(page.locator('[data-path="docs/nuevo.md"]')).to_be_visible()
         refreshed = [u for m, u in requests[before:]]
         assert any(u.endswith('/api/workspace/nodes') for u in refreshed), refreshed
@@ -1048,7 +1016,7 @@ def test_explorer_relations_notice_is_visible_in_graph_and_context_not_explorer(
 
 
 def test_explorer_shows_truncation_and_invalid_roots(tmp_path, monkeypatch):
-    root = _explorer_repo(tmp_path, 'explorer-trunc')
+    root = _explorer_repo(tmp_path, 'explorer-trunc', monkeypatch)
     (root / 'docs').mkdir()
     for i in range(5001):
         d = root / 'docs' / f'd{i // 500}'
@@ -1087,17 +1055,24 @@ import sys
 from pathlib import Path
 root, action, arg = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 if action == 'create':
-    from deskops.operations import DeskopsOperations
-    print(DeskopsOperations(root).create_task_bundle(dict(
-        title=arg, goal='Meta', scope='S', implementation_path='P', validation=['pytest'], done_when='ok')).task_id)
+    from deskops.operations import interface
+    print(interface.add_task(root=str(root), title=arg, goal='Meta', scope='S', implementation_path='P',
+                             validation=['pytest'], done_when='ok')['id'])
 elif action == 'untrack':
     from sldb.api import untrack_document
     untrack_document(root / '.sldb', arg)
 '''
 
 
+def _env_with_models(root):
+    """The other process imports the store's models, so it needs the broken one's directory too."""
+    models = str(Path(root).parent / 'modelos')
+    return {**os.environ, 'PYTHONPATH': os.pathsep.join(filter(None, [models, os.environ.get('PYTHONPATH', '')]))}
+
+
 def _other_process(root, action, arg):
-    res = subprocess.run([sys.executable, '-c', OTHER_PROCESS, str(root), action, arg], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, '-c', OTHER_PROCESS, str(root), action, arg], capture_output=True, text=True,
+                         env=_env_with_models(root))
     assert res.returncode == 0, res.stderr
     return res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ''
 
@@ -1137,18 +1112,15 @@ def test_explorer_refresh_shows_changes_made_by_another_process(explorer_e2e_ser
 
 def test_explorer_equal_titles_show_distinct_visible_paths_and_open_their_origin(explorer_e2e_server):
     url, root, task_id = explorer_e2e_server
-    ops = DeskopsOperations(root)
     # Dos documentos modelados REALES con el mismo titulo y modelos, ids y rutas distintos
-    task = ops.create_task_bundle({
+    task = new_task(root, {
         'title': 'ActionsSection', 'goal': 'Objetivo de la tarea', 'scope': 'Scope temporal',
         'validation': ['pytest'], 'done_when': 'Completada',
     })
-    atom = ops.create_artifact('artifact.atom', {
-        'title': 'ActionsSection', 'five_wh_one_plus': 'what', 'answer': 'Respuesta del atom.',
-    })
+    interface.add_atom(title='ActionsSection', five_wh_one_plus='what', answer='Respuesta del atom.', root=str(root))
     expected = {
-        f'TaskCodeDoc:{task.task_id}': task.task_path.relative_to(root).as_posix(),
-        'AtomDoc:' + atom.doc_id: atom.path.relative_to(root).as_posix(),
+        f'TaskCodeDoc:{task}': resolve(root, f'TaskCodeDoc:{task}')['path'],
+        'AtomDoc:atom-actionssection': resolve(root, 'AtomDoc:atom-actionssection')['path'],
     }
     assert len(set(expected.values())) == 2
     for d in ('desk/notas/alfa', 'desk/notas/beta'):
@@ -1326,12 +1298,9 @@ def test_workspace_edit_field_conflict_keeps_local_and_reapply(workspace_e2e_ser
         field_input.fill("Titulo local E2E")
 
         # Otro proceso cambia el mismo campo despues de leerlo: la escritura debe dar 409.
-        from deskops.core import doc_access
-        from deskops.core.models import TaskCodeDoc
         from sldb.api import save_document_payload
 
-        task_path = root / 'desk' / 'tasks' / f'{source_id}.md'
-        external = doc_access.read_doc(task_path, TaskCodeDoc)
+        external = read(root, f'TaskCodeDoc:{source_id}')
         external['title'] = 'Titulo externo E2E'
         save_document_payload(root / '.sldb', 'TaskCodeDoc', source_id, external)
 

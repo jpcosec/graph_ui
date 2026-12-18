@@ -9,34 +9,19 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops.core import doc_access
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.core.models import PillDoc, TaskDoc
-from deskops.operations import DeskopsOperations
-from deskops.ops.desk_seed import seed_desk
+from deskops import create, update_field
+from desk_receipts import make_git_desk, new_task
 from mindmap import serve
 
 
 @pytest.fixture
 def test_env(tmp_path, monkeypatch):
-    monkeypatch.delenv('DESKOPS_ROOT', raising=False)
     root = tmp_path / 'repo'
-    root.mkdir()
-
-    # Inicializar git para pruebas de gitignore y fronteras
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+    make_git_desk(root, monkeypatch)
 
     # .gitignore real con secrets.json
     (root / '.gitignore').write_text('secrets.json\n*.secret\n', encoding='utf-8')
     (root / 'secrets.json').write_text('API_KEY=top_secret_123\n', encoding='utf-8')
-
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
 
     # Archivo de código real y archivo sin extensión
     code_dir = root / 'src'
@@ -54,16 +39,16 @@ def test_env(tmp_path, monkeypatch):
         escaped_symlink.symlink_to(outside_file)
 
     # Cadena y ciclo real: task_c -> task_b -> task_a -> task_c
-    task_c = ops.create_task_bundle({
+    task_c = new_task(root, {
         'title': 'Tarea C',
         'goal': 'Tercer eslabon',
         'scope': 'Desk temporal',
         'implementation_path': 'C',
         'validation': ['pytest'],
         'done_when': 'C listo'
-    }).task_id
+    })
 
-    task_b = ops.create_task_bundle({
+    task_b = new_task(root, {
         'title': 'Tarea B',
         'goal': 'Segundo eslabon',
         'scope': 'Desk temporal',
@@ -71,9 +56,9 @@ def test_env(tmp_path, monkeypatch):
         'validation': ['pytest'],
         'done_when': 'B listo',
         'depends_on': [task_c]
-    }).task_id
+    })
 
-    task_a = ops.create_task_bundle({
+    task_a = new_task(root, {
         'title': 'Tarea A',
         'goal': 'Primer eslabon con codigo',
         'scope': 'Desk temporal',
@@ -83,13 +68,10 @@ def test_env(tmp_path, monkeypatch):
         'depends_on': [task_b],
         'files': ['src/sample.py', 'src/sample.py:3', 'Makefile', 'secrets.json', 'leak_symlink.txt', 'src/missing.py', 'src/'],
         'references': ['atom-identificador-logico', '/etc/passwd', '../outside.py']
-    }).task_id
+    })
 
     # Cerrar el ciclo: task_c depende de task_a
-    c_path = root / 'desk' / 'tasks' / f'{task_c}.md'
-    c_payload = doc_access.read_doc(c_path, TaskDoc)
-    c_payload['depends_on'] = [task_a]
-    doc_access.write_doc(ops.root, c_path, TaskDoc, c_payload)
+    update_field(root, f'TaskCodeDoc:{task_c}', 'depends_on', [task_a])
 
     # Crear una PillDoc con el MISMO id y filename que task_a para probar colisión / ambigüedad
     pill_path = root / 'desk' / 'contexts' / f'{task_a}.md'
@@ -104,15 +86,14 @@ def test_env(tmp_path, monkeypatch):
         'how': 'Aplicar reglas',
         'how_not': 'No omitir verificaciones'
     }
-    doc_access.write_new_doc(ops.root, pill_path, PillDoc, pill_payload)
-    doc_access.track_created_document(ops.root, PillDoc, pill_path, task_a)
+    create(root, 'PillDoc', pill_payload, path=pill_path.relative_to(root))
 
-    return root, ops, task_a, task_b, task_c
+    return root, task_a, task_b, task_c
 
 
 @pytest.fixture
 def server(test_env):
-    root, _, _, _, _ = test_env
+    root = test_env[0]
     instance = serve.make_server(0, root / '.sldb')
     thread = threading.Thread(target=instance.serve_forever, daemon=True)
     thread.start()
@@ -133,7 +114,7 @@ def http_get(server, path):
 
 
 def test_workspace_node_success(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Consultar por identidad canónica
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
     assert status == 200
@@ -214,7 +195,7 @@ def _store_snapshot(root):
 
 
 def test_workspace_cycle_and_2hops_real_edges(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Conducta retirada: el GET ya no reconstruye el indice. La preparacion del store es
     # explicita y externa al request (rebuild_edges publico), antes del GET.
     from sldb.api import rebuild_edges
@@ -267,7 +248,7 @@ def _hand_edit_is_error(root: Path) -> None:
 
 
 def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Store sin preparar: el indice de aristas de un documento atrasado (shard ausente)
     stale_id = _mark_stale(root, task_c)
     before = _store_snapshot(root)
@@ -284,13 +265,13 @@ def test_workspace_cycle_on_unprepared_store_is_rejected_not_rebuilt(test_env, s
 
 
 def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Una tarea sin relaciones con el ciclo c -> b -> a -> c, con su shard ausente. sldb no
     # tiene su nodo y descarta como colgantes las aristas hacia ella: no se puede probar que
     # esté fuera de la vecindad, así que el grafo se bloquea (el lado seguro).
-    task_d = ops.create_task_bundle({
+    task_d = new_task(root, {
         'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
-        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'})
     stale_id = _mark_stale(root, task_d)
     before = _store_snapshot(root)
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=1')
@@ -309,7 +290,7 @@ def test_workspace_stale_without_shard_blocks_even_outside_the_neighborhood(test
 
 
 def test_workspace_ambiguous_name_resolution(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Pedir el nombre bare {task_a} debe rechazar con 400 por ser ambiguo (TaskDoc y PillDoc)
     status, data = http_get(server, f'/api/workspace/node?id={task_a}')
     assert status == 400
@@ -327,7 +308,7 @@ def test_workspace_ambiguous_name_resolution(test_env, server):
 
 
 def test_workspace_broken_ir_keeps_graph(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Escribir documento con frontmatter pero sin headings requeridos para que document_ir falle de forma natural (validation error)
     _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_b}.md'
@@ -354,7 +335,7 @@ No headings here
 
 
 def test_workspace_canonical_identity(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     status1, data1 = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_b}')
     status2, data2 = http_get(server, f'/api/workspace/node?id={task_b}')
     assert status1 == 200 and status2 == 200
@@ -369,7 +350,7 @@ def test_workspace_node_not_found(server):
 
 
 def test_workspace_depth_validation(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     status, data = http_get(server, f'/api/workspace/node?id=TaskDoc:{task_a}&depth=3')
     assert status == 400
     assert data['ok'] is False
@@ -377,7 +358,7 @@ def test_workspace_depth_validation(test_env, server):
 
 
 def test_workspace_nodes_catalog(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     status, data = http_get(server, '/api/workspace/nodes')
     assert status == 200
     assert data['ok'] is True
@@ -434,7 +415,7 @@ def test_workspace_path_traversal_rejected(server):
 
 
 def test_workspace_rejected_relation_reported_in_problems(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     from sldb.api import create_document
 
     # Crear una RelationDoc que apunte a un nodo inexistente
@@ -468,7 +449,7 @@ def test_workspace_rejected_relation_reported_in_problems(test_env, server):
 
 
 def test_workspace_broken_doc_catalog_degrades_that_entry_and_keeps_healthy_ones(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Corromper task_c eliminando sus campos para romper la validación pydantic del store
     broken_doc = root / f'desk/tasks/{task_c}.md'
     broken_doc.write_text('---\nid: invalid\nstatus: active\n---\nSin titulo requerido\n', encoding='utf-8')
@@ -492,11 +473,11 @@ def test_workspace_broken_doc_catalog_degrades_that_entry_and_keeps_healthy_ones
 
 
 def test_workspace_broken_and_healthy_docs_coexistence(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # Una tarea sana sin relaciones con el ciclo c -> b -> a -> c
-    task_d = ops.create_task_bundle({
+    task_d = new_task(root, {
         'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
-        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'})
     # Corromper task_c en disco
     _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'
@@ -537,12 +518,12 @@ def test_workspace_broken_and_healthy_docs_coexistence(test_env, server):
 
 
 def test_workspace_relations_state_scoped_like_the_graph(test_env, server):
-    root, ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     # task_d depende de task_a: el stale task_c (vecino de task_a) queda a dos saltos de task_d.
-    task_d = ops.create_task_bundle({
+    task_d = new_task(root, {
         'title': 'Tarea D', 'goal': 'Fuera del ciclo', 'scope': 'Desk temporal',
         'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista',
-        'depends_on': [task_a]}).task_id
+        'depends_on': [task_a]})
     # Edición externa de task_c: desde sldb GO04 deja stale su documento (su nodo sigue en el índice).
     _hand_edit_is_error(root)
     broken_doc = root / f'desk/tasks/{task_c}.md'

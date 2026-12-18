@@ -9,10 +9,7 @@ import threading
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.operations import DeskopsOperations
-from deskops.ops.desk_seed import seed_desk
+from desk_receipts import make_git_desk
 from mindmap.serve import make_server
 from mindmap.sldb_adapter import SldbAdapter
 
@@ -26,7 +23,7 @@ def _aislar_de_stores_reales(root):
     por un store dueño mínimo y desechable (mismos modelos por `model_ref`, sin enlaces):
     los modelos se siguen importando igual y la prueba solo ve su propio desk."""
     from sldb.api import build_store, init_store, install_package, link_store, store_links
-    from deskops.core.models.registry import package_declaration
+    from deskops.models.registry import package_declaration
     store = root / '.sldb'
     if not any(link['name'] == 'deskops' for link in store_links(store)):
         return
@@ -41,12 +38,8 @@ def _aislar_de_stores_reales(root):
 
 @pytest.fixture
 def editor_server(tmp_path, monkeypatch):
-    root = tmp_path / "desk-dialog"
-    root.mkdir()
-    assert SLDBBootstrap().init_local_store(root) == 0
+    root = make_git_desk(tmp_path / "desk-dialog", monkeypatch)
     _aislar_de_stores_reales(root)
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
     monkeypatch.setenv("DESKOPS_ROOT", str(root))
     server = make_server(0, root / ".sldb")
     thread = threading.Thread(target=server.serve_forever, daemon=True)

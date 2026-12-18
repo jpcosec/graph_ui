@@ -1,37 +1,23 @@
 """Tests reales para el servidor paralelo frontends/workspace/serve.py."""
 import json
-import subprocess
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.operations import DeskopsOperations
-from deskops.ops.desk_seed import seed_desk
+from desk_receipts import make_git_desk, new_task
 from workspace import serve as ws_serve
 
 
 @pytest.fixture
 def parallel_env(tmp_path, monkeypatch):
-    monkeypatch.delenv('DESKOPS_ROOT', raising=False)
-    root = tmp_path / 'repo'
-    root.mkdir()
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
-
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
+    root = make_git_desk(tmp_path / 'repo', monkeypatch)
 
     src_dir = root / 'src'
     src_dir.mkdir()
     (src_dir / 'engine.py').write_text('def run_engine():\n    return 42\n', encoding='utf-8')
 
-    t1 = ops.create_task_bundle({
+    t1 = new_task(root, {
         'title': 'Tarea Base Paralela',
         'goal': 'Objetivo de prueba en servidor paralelo',
         'scope': 'Solo workspace paralelo',
@@ -39,7 +25,7 @@ def parallel_env(tmp_path, monkeypatch):
         'validation': ['pytest'],
         'done_when': 'Servidor paralelo responde con prosa y grafo',
         'files': ['src/engine.py:1'],
-    }).task_id
+    })
 
     return root, t1
 

@@ -10,6 +10,8 @@ longer activates anything. So, like deskops' own test helper
 and ``update`` saves it again through ``save_document_payload``, the step that pins
 ``subject`` with the task's contract hash.
 """
+import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -74,3 +76,28 @@ def accept_activation_receipts(root, task_id, task_type='code'):
             tx.update(review_id, payload)
             written.append(review_id)
     return written
+
+
+def make_git_desk(root, monkeypatch=None, tmp_home=None):
+    """A git repo at ``root`` with a full desk (store, lifecycle, views) from deskops' ``init_desk``.
+
+    With ``monkeypatch`` the desk is isolated from the real HOME and ``DESKOPS_ROOT``."""
+    from deskops import init_desk
+
+    root = Path(root)
+    if monkeypatch is not None:
+        monkeypatch.delenv('DESKOPS_ROOT', raising=False)
+        monkeypatch.setenv('HOME', str(tmp_home or root.parent / 'home'))
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(root)], check=True, capture_output=True)
+    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
+    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+    init_desk(root)
+    return root
+
+
+def new_task(root, fields=None, **more):
+    """Create a task through deskops' public ``add_task`` and return its id."""
+    from deskops.operations import interface
+
+    return interface.add_task(json.dumps({**(fields or {}), **more}), root=str(root))['id']

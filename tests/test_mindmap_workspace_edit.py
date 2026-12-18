@@ -5,51 +5,36 @@ falta aquí (el e2e vive en tests/e2e_mindmap_workspace.py).
 """
 import hashlib
 import json
-import subprocess
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
-from deskops.core import doc_access
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.ops.desk_seed import seed_desk
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.core.models import PillDoc, TaskCodeDoc
-from deskops.operations import DeskopsOperations
+from deskops import create, read
+from desk_receipts import make_git_desk, new_task
 from mindmap import serve
 
 
 @pytest.fixture
 def test_env(tmp_path, monkeypatch):
-    monkeypatch.delenv('DESKOPS_ROOT', raising=False)
-    root = tmp_path / 'repo'
-    root.mkdir()
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
-    task_c = ops.create_task_bundle({
+    root = make_git_desk(tmp_path / 'repo', monkeypatch)
+    task_c = new_task(root, {
         'title': 'Tarea C', 'goal': 'Tercero', 'scope': 'Desk temporal', 'implementation_path': 'C',
-        'validation': ['pytest'], 'done_when': 'C listo'}).task_id
-    task_b = ops.create_task_bundle({
+        'validation': ['pytest'], 'done_when': 'C listo'})
+    task_b = new_task(root, {
         'title': 'Tarea B', 'goal': 'Segundo', 'scope': 'Desk temporal', 'implementation_path': 'B',
-        'validation': ['pytest'], 'done_when': 'B listo', 'depends_on': [task_c]}).task_id
-    task_a = ops.create_task_bundle({
+        'validation': ['pytest'], 'done_when': 'B listo', 'depends_on': [task_c]})
+    task_a = new_task(root, {
         'title': 'Tarea A', 'goal': 'Primero', 'scope': 'Desk temporal', 'implementation_path': 'A',
-        'validation': ['pytest'], 'done_when': 'A listo', 'depends_on': [task_b]}).task_id
+        'validation': ['pytest'], 'done_when': 'A listo', 'depends_on': [task_b]})
     # homónimo PillDoc con el mismo id que task_a (no debe cruzarse)
     pill_path = root / 'desk' / 'contexts' / f'{task_a}.md'
-    doc_access.write_new_doc(ops.root, pill_path, PillDoc, {
+    create(root, 'PillDoc', {
         'id': task_a, 'title': 'Pill homónima', 'tags': ['workspace:desk'],
         'what': 'Definicion', 'why': 'Justificacion', 'when': 'Siempre',
         'where': 'Todo el repositorio', 'how': 'Aplicar reglas', 'how_not': 'No omitir',
-    })
-    doc_access.track_created_document(ops.root, PillDoc, pill_path, task_a)
-    return root, ops, task_a, task_b, task_c
+    }, path=pill_path.relative_to(root))
+    return root, task_a, task_b, task_c
 
 
 @pytest.fixture
@@ -103,7 +88,7 @@ def sentinel_view(root):
 
 
 def test_edit_field_persists_and_survives_new_server(test_env, server):
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     before_view = sentinel_view(root)
     revision, _src = source_revision(server, f'TaskCodeDoc:{task_a}')
     status, data = post(server, '/api/workspace/field', {
@@ -130,7 +115,7 @@ def test_edit_field_persists_and_survives_new_server(test_env, server):
 
 
 def test_edit_field_remove_and_invalid(test_env, server):
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     status, data = post(server, '/api/workspace/field', {
         'id': f'TaskCodeDoc:{task_a}', 'field_path': 'summary',
@@ -151,11 +136,11 @@ def test_edit_field_remove_and_invalid(test_env, server):
 
 
 def test_stale_revision_409_without_touching_file(test_env, server):
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     before_view = sentinel_view(root)
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     path = root / 'desk' / 'tasks' / f'{task_a}.md'
-    payload = doc_access.read_doc(path, TaskCodeDoc)
+    payload = read(root, f'TaskCodeDoc:{task_a}')
     payload['title'] = 'Titulo externo'
     from sldb.api import save_document_payload
     save_document_payload(root / '.sldb', 'TaskCodeDoc', task_a, payload)
@@ -179,7 +164,7 @@ def test_stale_revision_409_without_touching_file(test_env, server):
 
 
 def test_pill_homonym_not_crossed(test_env, server):
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskDoc:{task_a}')
     status, data = post(server, '/api/workspace/field', {
         'id': f'TaskDoc:{task_a}', 'field_path': 'title',
@@ -191,7 +176,7 @@ def test_pill_homonym_not_crossed(test_env, server):
 
 
 def test_field_relation_add_remove_and_validation(test_env, server):
-    root, _ops, task_a, task_b, task_c = test_env
+    root, task_a, task_b, task_c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     # agregar task_c a depends_on (canónica TaskCodeDoc:<id>)
     status, data = post(server, '/api/workspace/relation', {
@@ -227,7 +212,7 @@ def test_field_relation_add_remove_and_validation(test_env, server):
 
 
 def test_relation_options_endpoint(test_env, server):
-    _root, _ops, task_a, task_b, _c = test_env
+    _root, task_a, task_b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     status, data = get(server, f'/api/workspace/relation-options?id=TaskCodeDoc:{task_a}')
     assert status == 200, data
@@ -238,7 +223,7 @@ def test_relation_options_endpoint(test_env, server):
 
 
 def test_relation_doc_add_remove_and_validation(test_env, server):
-    root, _ops, task_a, task_b, _c = test_env
+    root, task_a, task_b, _c = test_env
     # tomar del propio endpoint un tipo relation_doc que admita este par
     status, options = get(server, f'/api/workspace/relation-options?id=TaskCodeDoc:{task_a}')
     assert status == 200, options
@@ -277,7 +262,7 @@ def test_relation_doc_add_remove_and_validation(test_env, server):
 
 
 def test_relation_doc_stale_revision_409(test_env, server):
-    _root, _ops, task_a, task_b, _c = test_env
+    _root, task_a, task_b, _c = test_env
     status, options = get(server, f'/api/workspace/relation-options?id=TaskCodeDoc:{task_a}')
     choice = next((o for o in options['options'] if o['kind'] == 'relation_doc'
                    and f'TaskCodeDoc:{task_b}' in o['targets']), None)
@@ -293,10 +278,10 @@ def test_relation_doc_stale_revision_409(test_env, server):
 
 
 def test_prose_edge_cannot_be_removed(test_env, server):
-    _root, ops, _a, task_b, _c = test_env
-    task_d = ops.create_task_bundle({
+    root, _a, task_b, _c = test_env
+    task_d = new_task(root, {
         'title': 'Tarea D', 'goal': f'Ver [[{task_b}]] para el detalle', 'scope': 'Desk temporal',
-        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'}).task_id
+        'implementation_path': 'D', 'validation': ['pytest'], 'done_when': 'D lista'})
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_d}')
     status, data = post(server, '/api/workspace/relation', {
         'id': f'TaskCodeDoc:{task_d}', 'action': 'remove', 'kind': 'field',
@@ -307,10 +292,10 @@ def test_prose_edge_cannot_be_removed(test_env, server):
 
 def _relation_doc_payloads(root):
     # El payload indexado de RelationDoc viene vacio: se lee el documento trackeado.
-    from sldb.api import RelationDoc, indexed_payloads
+    from sldb.api import indexed_payloads
     out = []
     for row in indexed_payloads(root / '.sldb', 'RelationDoc'):
-        out.append(doc_access.read_doc(root / row['path'], RelationDoc))
+        out.append(read(root, row['name']))
     return out
 
 
@@ -318,7 +303,7 @@ def test_edit_field_guards_the_batch_with_doc_version(test_env, server, monkeypa
     """El lote de edición guarda con expected_version=doc_version, no con el payload."""
     from types import SimpleNamespace
     import sldb.api as sldb_api
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     version_before = sldb_api.doc_version(SimpleNamespace(
         store_path=root / '.sldb', model_name='TaskCodeDoc', name=task_a))
     assert version_before
@@ -347,7 +332,7 @@ def test_reapply_after_raw_external_write_does_not_conflict_again(test_env, serv
     debe guardar en el primer intento: la guarda se lee tras refrescar el store,
     no antes (si no, el refresco de `_apply_changes` resincroniza el shard y el
     lote rebota con un segundo 409 y el aviso de conflicto no se va nunca)."""
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     task_path = root / 'desk' / 'tasks' / f'{task_a}.md'
     text = task_path.read_text(encoding='utf-8')
@@ -373,10 +358,10 @@ def test_reapply_after_api_external_write_does_not_conflict_again(test_env, serv
     (save_document_payload, no un write crudo) y el reaplicar con la revision
     vigente que devuelve el 409 debe guardar al primer intento."""
     from sldb.api import save_document_payload
-    root, _ops, task_a, _b, _c = test_env
+    root, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     task_path = root / 'desk' / 'tasks' / f'{task_a}.md'
-    external = doc_access.read_doc(task_path, TaskCodeDoc)
+    external = read(root, f'TaskCodeDoc:{task_a}')
     external['title'] = 'Titulo externo E2E'
     save_document_payload(root / '.sldb', 'TaskCodeDoc', task_a, external)
     status, data = post(server, '/api/workspace/field', {
@@ -392,7 +377,7 @@ def test_reapply_after_api_external_write_does_not_conflict_again(test_env, serv
 
 
 def test_cross_origin_post_rejected(test_env, server):
-    _root, _ops, task_a, _b, _c = test_env
+    _root, task_a, _b, _c = test_env
     revision, _ = source_revision(server, f'TaskCodeDoc:{task_a}')
     status, data = post(server, '/api/workspace/field', {
         'id': f'TaskCodeDoc:{task_a}', 'field_path': 'title', 'value': 'x',

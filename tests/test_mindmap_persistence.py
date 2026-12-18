@@ -13,8 +13,8 @@ spec.loader.exec_module(persistence)
 @pytest.fixture
 def store(tmp_path):
     assert cli(['stores', 'init', '--path', str(tmp_path)]) == 0
-    for model in ('board:BoardDoc', 'task:TaskDoc', 'ritual:RitualDoc', 'step:StepDoc'):
-        assert cli(['models', 'add', 'deskops.core.models.' + model, '--store', str(tmp_path / '.sldb')]) == 0
+    for model in ('BoardDoc', 'TaskDoc', 'RitualDoc', 'StepDoc'):
+        assert cli(['models', 'add', 'deskops.models:' + model, '--store', str(tmp_path / '.sldb')]) == 0
     return persistence.EditorStore(tmp_path / '.sldb')
 
 

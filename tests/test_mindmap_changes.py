@@ -11,7 +11,6 @@ calcularlo (salvo la cache runtime y el wal de sqlite, que la lectura toca).
 """
 import hashlib
 import json
-import subprocess
 import threading
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -21,10 +20,7 @@ import pytest
 import sldb.api as api
 from sldb.api import record_anchor, write_anchor
 from sldb.code.runtime import available
-from deskops.ops.bootstrap import SLDBBootstrap
-from deskops.ops.desk_seed import seed_desk
-from deskops.core.lifecycle import write_lifecycle_graph
-from deskops.operations import DeskopsOperations
+from desk_receipts import make_git_desk, new_task
 from mindmap import serve
 
 pytestmark = pytest.mark.skipif(not available(), reason="tree-sitter runtime not installed (extra [code])")
@@ -33,22 +29,14 @@ CODE = 'def watch(a):\n    """Watch."""\n    return a\n'
 
 
 @pytest.fixture
-def world(tmp_path):
-    root = tmp_path / 'repo'
-    root.mkdir()
-    subprocess.run(['git', 'init', str(root)], check=True, capture_output=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.name', 'test'], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'user.email', 'test@example.com'], check=True)
+def world(tmp_path, monkeypatch):
+    root = make_git_desk(tmp_path / 'repo', monkeypatch)
     (root / '.gitignore').write_text('secrets.env\n', encoding='utf-8')
-    assert SLDBBootstrap().init_local_store(root) == 0
-    seed_desk(root)
-    write_lifecycle_graph(root, seeder=DeskopsOperations(root))
-    ops = DeskopsOperations(root)
 
     def new(title, **kw):
-        return ops.create_task_bundle(dict(
-            title=title, goal=f'{title} meta', scope='Desk temporal', implementation_path='x',
-            validation=['pytest'], done_when='listo', **kw)).task_id
+        return new_task(
+            root, title=title, goal=f'{title} meta', scope='Desk temporal', implementation_path='x',
+            validation=['pytest'], done_when='listo', **kw)
 
     base = new('Base Title')
     mid = new('Mid Title', depends_on=[base])
@@ -146,7 +134,7 @@ def test_changes_after_manual_doc_edit_and_anchor_body_edit(world, server):
     # recupera sus aristas entrantes de los shards, así que la tarjeta lista
     # dependientes a 1 salto en vez de la lista vacía que salía del índice solo.
     # Ya no se espera al Board: deskops calcula las tareas del board desde el
-    # store y `create_task_bundle` ya no escribe `Board.md` (campo `tasks`
+    # store y `add_task` ya no escribe `Board.md` (campo `tasks`
     # legacy de BoardDoc), así que el shard del Board no tiene arista a `mid`.
     api.mark_document_stale(root / '.sldb', 'TaskCodeDoc', mid)
     status, data = http_get(server, '/api/workspace/changes')
